@@ -4,7 +4,12 @@ Thư viện thông minh UTH
 ## Khung thư mục dự án
 
 Mỗi khối chia đúng 4 phần. Bên trong mỗi phần là khung nhỏ, team tự phát triển thêm.
-Mã UC-xx khớp tài liệu Phân tích yêu cầu theo actor. Chưa chọn ngôn ngữ/framework nên khung giữ trung lập.
+Mã UC-xx khớp tài liệu Phân tích yêu cầu theo actor.
+
+| Khối | Trạng thái | Công nghệ |
+| --- | --- | --- |
+| BE 1 | Đã có code, xem [be1-thu-vien-in-an/README.md](be1-thu-vien-in-an/README.md) | Node.js 22, NestJS, PostgreSQL |
+| BE 2, FE | Khung thư mục | Chưa chọn |
 
 ```
 be1-thu-vien-in-an/   BE 1 – Thư viện lõi và In ấn

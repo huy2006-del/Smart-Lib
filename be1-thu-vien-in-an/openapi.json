@@ -1,0 +1,3392 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "HealthController_health",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Hệ thống"
+        ]
+      }
+    },
+    "/auth/google": {
+      "post": {
+        "operationId": "XacThucController_dangNhap",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DangNhapGoogleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "UC-01 Đăng nhập bằng Google (SQ-01)",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
+    "/auth/dev-login": {
+      "post": {
+        "operationId": "XacThucController_dangNhapDev",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DangNhapDevDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Đăng nhập thử cho dev/test (chỉ bật khi AUTH_DEV_LOGIN=true)",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "operationId": "XacThucController_lamMoi",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LamMoiDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Đổi refresh token lấy access token mới",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "XacThucController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-02 Hồ sơ, quyền mượn/in, trạng thái đồng ý dữ liệu",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
+    "/me/consents": {
+      "post": {
+        "operationId": "XacThucController_dongY",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DongYDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-02 Đồng ý thu thập dữ liệu theo phiên bản hiện hành",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
+    "/me/qr-token": {
+      "post": {
+        "operationId": "XacThucController_qr",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-03 Lấy QR động thay thẻ (hết hạn sau QR_TOKEN_TTL_SECONDS, dùng một lần)",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
+    "/campuses": {
+      "get": {
+        "operationId": "XacThucController_coSo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Danh sách cơ sở",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
+    "/admin/readers": {
+      "get": {
+        "operationId": "QuanTriNguoiDungController_tim",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-32 Tra cứu bạn đọc theo tên, email, mã số SV, mã thẻ",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/admin/readers/{id}/cards": {
+      "post": {
+        "operationId": "QuanTriNguoiDungController_themThe",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThemTheDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Gắn thẻ từ/NFC/mã vạch cho bạn đọc",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/admin/cards/{cardId}": {
+      "delete": {
+        "operationId": "QuanTriNguoiDungController_khoaThe",
+        "parameters": [
+          {
+            "name": "cardId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Khóa thẻ (mất thẻ)",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/admin/staff": {
+      "get": {
+        "operationId": "QuanTriNguoiDungController_dsNhanSu",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-47 Danh sách nhân sự",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/admin/staff/{userId}": {
+      "put": {
+        "operationId": "QuanTriNguoiDungController_datNhanSu",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatNhanSuDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-47 Gán vai trò, cơ sở, mạng được phép cho nhân sự",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      },
+      "delete": {
+        "operationId": "QuanTriNguoiDungController_xoaNhanSu",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-47 Thu hồi quyền nhân sự",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/admin/campuses": {
+      "post": {
+        "operationId": "QuanTriNguoiDungController_taoCoSo",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaoCoSoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Thêm cơ sở",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/titles": {
+      "get": {
+        "operationId": "ThuVienController_tim",
+        "parameters": [
+          {
+            "name": "campus_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-04 Tra cứu sách và tồn kho theo cơ sở",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/titles/{id}": {
+      "get": {
+        "operationId": "ThuVienController_chiTiet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Chi tiết đầu sách, tồn kho từng cơ sở, vị trí kệ",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/loans": {
+      "post": {
+        "operationId": "ThuVienController_muon",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID do client sinh, gửi lại khi thử lại",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-05 Tự mượn bằng quét mã vạch (SQ-02)",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/returns": {
+      "post": {
+        "operationId": "ThuVienController_tra",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID do client sinh, gửi lại khi thử lại",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-06 Tự trả sách bằng quét mã vạch",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/loans/{id}/renew": {
+      "post": {
+        "operationId": "ThuVienController_giaHan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-07 Gia hạn",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/me/loans": {
+      "get": {
+        "operationId": "ThuVienController_cuaToi",
+        "parameters": [
+          {
+            "name": "due_within",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sách đang mượn và lịch sử. due_within=7: sắp đến hạn trong 7 ngày (dùng cho trợ lý AI)",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/reservations": {
+      "post": {
+        "operationId": "ThuVienController_dat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatTruocDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-08 Đặt trước sách đang có người mượn",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/me/reservations": {
+      "get": {
+        "operationId": "ThuVienController_datCuaToi",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lượt đặt trước của tôi, kèm vị trí hàng đợi",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/reservations/{id}": {
+      "delete": {
+        "operationId": "ThuVienController_huy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Hủy đặt trước",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/me/fines": {
+      "get": {
+        "operationId": "ThuVienController_phatCuaToi",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "UNPAID",
+                "PAID",
+                "WAIVED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-10 Xem tiền phạt",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/fines/{id}/pay": {
+      "post": {
+        "operationId": "ThuVienController_traPhat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID do client sinh, gửi lại khi thử lại",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-10 Trả phạt bằng ví (SQ-11)",
+        "tags": [
+          "02 Thư viện – bạn đọc"
+        ]
+      }
+    },
+    "/counter/loans": {
+      "post": {
+        "operationId": "QuanTriThuVienController_muon",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuonTaiQuayDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-31 Mượn tại quầy",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/counter/returns": {
+      "post": {
+        "operationId": "QuanTriThuVienController_tra",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-31 Trả tại quầy",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/counter/sync": {
+      "post": {
+        "operationId": "QuanTriThuVienController_dongBo",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DongBoOfflineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-31 Đồng bộ lô giao dịch ghi tạm khi mất mạng (SQ-09)",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/counter/conflicts": {
+      "get": {
+        "operationId": "QuanTriThuVienController_xungDot",
+        "parameters": [
+          {
+            "name": "campus_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Giao dịch offline bị xung đột chờ xử lý tay",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/counter/conflicts/{id}/resolve": {
+      "post": {
+        "operationId": "QuanTriThuVienController_giaiQuyet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GiaiQuyetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Đánh dấu đã xử lý xung đột",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/loans": {
+      "get": {
+        "operationId": "QuanTriThuVienController_dsMuon",
+        "parameters": [
+          {
+            "name": "campus_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "overdue",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Theo dõi mượn/trả tại cơ sở",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/titles": {
+      "post": {
+        "operationId": "QuanTriThuVienController_taoDauSach",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DauSachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-30 Thêm đầu sách",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/titles/{id}": {
+      "patch": {
+        "operationId": "QuanTriThuVienController_suaDauSach",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuaDauSachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sửa đầu sách",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/copies": {
+      "post": {
+        "operationId": "QuanTriThuVienController_taoBanSach",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BanSachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-30 Thêm bản sách với mã vạch",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/copies/{id}/shelf": {
+      "patch": {
+        "operationId": "QuanTriThuVienController_chuyenKe",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChuyenKeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Chuyển kệ",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/copies/{id}/loss": {
+      "post": {
+        "operationId": "QuanTriThuVienController_baoMat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaoMatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Báo mất/hỏng sách đang mượn, phát sinh tiền đền",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/catalog/import": {
+      "post": {
+        "operationId": "QuanTriThuVienController_nhap",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NhapHangLoatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Nhập danh mục hàng loạt, dry_run để kiểm tra chất lượng dữ liệu trước",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/fines/{id}/waive": {
+      "post": {
+        "operationId": "QuanTriThuVienController_mien",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MienPhatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Miễn phạt (thủ thư tối đa 20.000đ, lớn hơn cần quản trị)",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/loan-policies": {
+      "get": {
+        "operationId": "QuanTriThuVienController_dsChinhSach",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-41 Danh sách chính sách mượn trả",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      },
+      "post": {
+        "operationId": "QuanTriThuVienController_taoChinhSach",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChinhSachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-41 Thêm chính sách (không chồng ngày hiệu lực)",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/loan-policies/{id}/end": {
+      "post": {
+        "operationId": "QuanTriThuVienController_ketThuc",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KetThucChinhSachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-41 Kết thúc hiệu lực chính sách",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/admin/reports/library": {
+      "get": {
+        "operationId": "QuanTriThuVienController_baoCaoTv",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "campus_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Báo cáo thư viện: lượt mượn/trả, tỷ lệ qua app, quá hạn, sách mượn nhiều, phạt",
+        "tags": [
+          "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/print-files": {
+      "post": {
+        "operationId": "InAnController_khoiTao",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KhoiTaoTepDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-11 Xin URL tải file lên (PUT thẳng lên kho S3)",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-files/{id}/complete": {
+      "post": {
+        "operationId": "InAnController_hoanTat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-11 Báo đã tải xong; BE kiểm tra, quét virus, chuyển PDF, đếm trang",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-files/{id}": {
+      "get": {
+        "operationId": "InAnController_tepChiTiet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Trạng thái xử lý file (PROCESSING → READY / REJECTED), số trang",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-files/{id}/preview": {
+      "get": {
+        "operationId": "InAnController_xemTruoc",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "URL tạm xem trước bản PDF (chỉ chủ file)",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-jobs/quote": {
+      "post": {
+        "operationId": "InAnController_baoGia",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuyChonInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-12 Xem giá: tách phần miễn phí và phần trả tiền, giá chốt trong 15 phút",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-jobs": {
+      "post": {
+        "operationId": "InAnController_tao",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID do client sinh, gửi lại khi thử lại",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaoLenhDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-13 Gửi lệnh và giữ tiền (SQ-03). 402 nếu không đủ số dư",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-jobs/{id}/retry-hold": {
+      "post": {
+        "operationId": "InAnController_giuLai",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-15 Giữ lại tiền sau khi nạp thêm (lệnh HOLD_FAILED)",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/me/print-jobs": {
+      "get": {
+        "operationId": "InAnController_cuaToi",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-16 Theo dõi lệnh in của tôi",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-jobs/{id}": {
+      "get": {
+        "operationId": "InAnController_chiTiet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Chi tiết lệnh in (theo id hoặc mã P-xxxxx), kèm sự kiện agent",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/print-jobs/{id}/cancel": {
+      "post": {
+        "operationId": "InAnController_huy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-16 Hủy lệnh chưa in, nhả tiền và tờ miễn phí",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/me/free-quota": {
+      "get": {
+        "operationId": "InAnController_toMienPhi",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-18 Số tờ miễn phí tháng này",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/admin/print-jobs": {
+      "get": {
+        "operationId": "InAnController_dsQuanTri",
+        "parameters": [
+          {
+            "name": "campus_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-32 Theo dõi lệnh in tại cơ sở (không có tên/nội dung file)",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/admin/print-jobs/stuck": {
+      "get": {
+        "operationId": "InAnController_treo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lệnh đã nhả quá 2 giờ chưa có kết quả từ agent (cần kiểm tra)",
+        "tags": [
+          "03 In ấn – bạn đọc"
+        ]
+      }
+    },
+    "/internal/users/{id}": {
+      "get": {
+        "operationId": "NoiBoController_user",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Nhóm và trạng thái người dùng (BE 2 cần biết ai đang in để tính giá)",
+        "tags": [
+          "Nội bộ – BE 2 gọi"
+        ]
+      }
+    },
+    "/internal/print-jobs/{id}": {
+      "get": {
+        "operationId": "NoiBoController_job",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Thông tin lệnh in cho hoàn tiền / hỗ trợ (không có nội dung file)",
+        "tags": [
+          "Nội bộ – BE 2 gọi"
+        ]
+      }
+    },
+    "/internal/print-jobs/{id}/refund-free-sheets": {
+      "post": {
+        "operationId": "NoiBoController_hoanTo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "SQ-07 Hoàn tờ miễn phí khi hoàn tiền in lỗi (một lần mỗi lệnh)",
+        "tags": [
+          "Nội bộ – BE 2 gọi"
+        ]
+      }
+    },
+    "/agent/heartbeat": {
+      "post": {
+        "operationId": "AgentController_heartbeat",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Báo sống, trạng thái máy in; nhận cấu hình sự cố và mã cục bộ (băm)",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/agent/identify": {
+      "post": {
+        "operationId": "AgentController_nhanDien",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NhanDienDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "UC-14 Xác thực người dùng tại máy bằng thẻ hoặc QR động; trả lệnh chờ in",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/agent/jobs/{id}/release": {
+      "post": {
+        "operationId": "AgentController_nha",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NhaLenhDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "UC-14 Nhả lệnh tới máy in (HELD → RELEASED, chặn nhả hai lần); trả URL PDF ngắn hạn",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/agent/events": {
+      "post": {
+        "operationId": "AgentController_suKien",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuiSuKienDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Sự kiện in (PROGRESS, DONE, JAM...). Chống trùng theo event_id. DONE/JAM thì chốt và trừ tiền",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/agent/jobs/{id}/topup-qr": {
+      "post": {
+        "operationId": "AgentController_napTaiMay",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NapTaiMayDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "UC-15 Tạo QR ngân hàng để nạp tại máy khi thiếu tiền",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/agent/jobs/{id}/retry-hold": {
+      "post": {
+        "operationId": "AgentController_giuLai",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "UC-15 Giữ lại tiền sau khi nạp tại máy",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/agent/offline-cache": {
+      "get": {
+        "operationId": "AgentController_boDem",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Bộ đệm lệnh HELD tại cơ sở để vẫn in được khi server sập (băm mã thẻ, không gửi mã gốc)",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/agent/incidents/sync": {
+      "post": {
+        "operationId": "AgentController_dongBo",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Agent <agent_id>:<secret>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DongBoSuCoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "SQ-08 Đồng bộ các đợt sự cố bật bằng mã cục bộ và các lần in miễn phí",
+        "tags": [
+          "04 Agent tại cơ sở"
+        ]
+      }
+    },
+    "/incidents/active": {
+      "get": {
+        "operationId": "QuanTriAgentController_dangBat",
+        "parameters": [
+          {
+            "name": "campus_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Chế độ sự cố đang bật tại cơ sở (app hiển thị banner)",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/incidents": {
+      "post": {
+        "operationId": "QuanTriAgentController_bat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatSuCoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-45 Bật chế độ in miễn phí khi sự cố (toàn hệ thống hoặc theo cơ sở)",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      },
+      "get": {
+        "operationId": "QuanTriAgentController_ds",
+        "parameters": [
+          {
+            "name": "campus_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lịch sử các đợt sự cố, số tờ và thất thu",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/incidents/{id}/end": {
+      "post": {
+        "operationId": "QuanTriAgentController_tat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-45 Tắt chế độ sự cố",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/incidents/{id}/report": {
+      "get": {
+        "operationId": "QuanTriAgentController_baoCao",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Báo cáo thất thu của một đợt sự cố",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/agents": {
+      "get": {
+        "operationId": "QuanTriAgentController_dsAgent",
+        "parameters": [
+          {
+            "name": "campus_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Agent và máy in, trạng thái kết nối",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      },
+      "post": {
+        "operationId": "QuanTriAgentController_dangKy",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DangKyAgentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Đăng ký agent mới; khóa bí mật chỉ hiện một lần",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/agents/{id}/rotate-secret": {
+      "post": {
+        "operationId": "QuanTriAgentController_doiKhoa",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Đổi khóa bí mật agent",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/agents/{id}/local-code": {
+      "put": {
+        "operationId": "QuanTriAgentController_maCucBo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaCucBoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-50 Đặt mã công tắc sự cố cục bộ (chỉ lưu bản băm)",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/printers": {
+      "post": {
+        "operationId": "QuanTriAgentController_themMay",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MayInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Thêm máy in (theo kết quả khảo sát hãng, model, năng lực)",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    },
+    "/admin/printers/{id}": {
+      "patch": {
+        "operationId": "QuanTriAgentController_suaMay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuaMayInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sửa máy in, tạm ngưng (DISABLED) hoặc mở lại",
+        "tags": [
+          "04 Agent, máy in, sự cố – quản trị"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Smart-Lib BE 1 – Thư viện lõi và In ấn",
+    "description": "API cho FE Android, iOS, Web quản trị và agent tại cơ sở. Lỗi trả dạng { code, message, details }.",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "DangNhapGoogleDto": {
+        "type": "object",
+        "properties": {
+          "id_token": {
+            "type": "string",
+            "description": "ID token lấy từ Google Sign-In trên app/web"
+          }
+        },
+        "required": [
+          "id_token"
+        ]
+      },
+      "DangNhapDevDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "anh.nm22@truong.edu.vn"
+          },
+          "full_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "LamMoiDto": {
+        "type": "object",
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ]
+      },
+      "DongYDto": {
+        "type": "object",
+        "properties": {
+          "consent_version": {
+            "type": "string",
+            "example": "2026-09"
+          }
+        },
+        "required": [
+          "consent_version"
+        ]
+      },
+      "ThemTheDto": {
+        "type": "object",
+        "properties": {
+          "card_type": {
+            "type": "string",
+            "enum": [
+              "MAGNETIC",
+              "NFC",
+              "BARCODE"
+            ]
+          },
+          "card_value": {
+            "type": "string",
+            "example": "MG-0093381"
+          }
+        },
+        "required": [
+          "card_type",
+          "card_value"
+        ]
+      },
+      "DatNhanSuDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "LIBRARIAN",
+              "ADMIN",
+              "SUPPORT_L2"
+            ]
+          },
+          "campus_ids": {
+            "description": "Cơ sở được phép thao tác (thủ thư bắt buộc)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowed_networks": {
+            "example": [
+              "10.1.0.0/16"
+            ],
+            "description": "Mạng được phép đăng nhập",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mfa_required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "campus_ids"
+        ]
+      },
+      "TaoCoSoDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "CS1"
+          },
+          "name": {
+            "type": "string",
+            "example": "Cơ sở 1 · Trung tâm"
+          },
+          "is_pilot": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "MuonDto": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string",
+            "example": "0100500000",
+            "description": "Mã vạch trên sách"
+          },
+          "campus_id": {
+            "type": "string",
+            "description": "Cơ sở bạn đọc đang đứng"
+          }
+        },
+        "required": [
+          "barcode",
+          "campus_id"
+        ]
+      },
+      "DatTruocDto": {
+        "type": "object",
+        "properties": {
+          "title_id": {
+            "type": "string"
+          },
+          "pickup_campus_id": {
+            "type": "string",
+            "description": "Cơ sở nhận sách"
+          }
+        },
+        "required": [
+          "title_id",
+          "pickup_campus_id"
+        ]
+      },
+      "MuonTaiQuayDto": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string",
+            "example": "0100500000",
+            "description": "Mã vạch trên sách"
+          },
+          "campus_id": {
+            "type": "string",
+            "description": "Cơ sở bạn đọc đang đứng"
+          },
+          "reader": {
+            "type": "string",
+            "description": "Mã số SV hoặc mã thẻ từ/NFC/mã vạch"
+          }
+        },
+        "required": [
+          "barcode",
+          "campus_id",
+          "reader"
+        ]
+      },
+      "GiaoDichOfflineDto": {
+        "type": "object",
+        "properties": {
+          "client_txn_id": {
+            "type": "string",
+            "description": "UUID do web sinh lúc ghi tạm"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "BORROW",
+              "RETURN"
+            ]
+          },
+          "reader": {
+            "type": "string",
+            "description": "Mã số SV hoặc mã thẻ (bắt buộc với BORROW)"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_txn_id",
+          "type",
+          "barcode",
+          "occurred_at"
+        ]
+      },
+      "DongBoOfflineDto": {
+        "type": "object",
+        "properties": {
+          "campus_id": {
+            "type": "string"
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiaoDichOfflineDto"
+            }
+          }
+        },
+        "required": [
+          "campus_id",
+          "transactions"
+        ]
+      },
+      "GiaiQuyetDto": {
+        "type": "object",
+        "properties": {
+          "resolution": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolution"
+        ]
+      },
+      "DauSachDto": {
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "pub_year": {
+            "type": "number"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "THESIS",
+              "RARE"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SuaDauSachDto": {
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "pub_year": {
+            "type": "number"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "THESIS",
+              "RARE"
+            ]
+          }
+        }
+      },
+      "BanSachDto": {
+        "type": "object",
+        "properties": {
+          "title_id": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "campus_id": {
+            "type": "string"
+          },
+          "shelf_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title_id",
+          "barcode",
+          "campus_id"
+        ]
+      },
+      "ChuyenKeDto": {
+        "type": "object",
+        "properties": {
+          "shelf_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "shelf_code"
+        ]
+      },
+      "BaoMatDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "LOST",
+              "DAMAGED"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "Tiền đền (giá bìa + phí xử lý)"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "amount",
+          "note"
+        ]
+      },
+      "BanSachNhapDto": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string"
+          },
+          "campus_code": {
+            "type": "string",
+            "example": "CS1"
+          },
+          "shelf_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "barcode",
+          "campus_code"
+        ]
+      },
+      "DauSachNhapDto": {
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "pub_year": {
+            "type": "number"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "THESIS",
+              "RARE"
+            ]
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BanSachNhapDto"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NhapHangLoatDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DauSachNhapDto"
+            }
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "true: chỉ kiểm tra chất lượng dữ liệu, không ghi"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "MienPhatDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ChinhSachDto": {
+        "type": "object",
+        "properties": {
+          "user_group": {
+            "type": "string",
+            "enum": [
+              "STUDENT",
+              "LECTURER",
+              "STAFF"
+            ]
+          },
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "THESIS",
+              "RARE"
+            ]
+          },
+          "max_items": {
+            "type": "number",
+            "description": "0 = chỉ đọc tại chỗ"
+          },
+          "loan_days": {
+            "type": "number"
+          },
+          "max_renewals": {
+            "type": "number"
+          },
+          "renew_days": {
+            "type": "number"
+          },
+          "fine_per_day": {
+            "type": "number"
+          },
+          "effective_from": {
+            "type": "string",
+            "example": "2026-09-01"
+          },
+          "effective_to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_group",
+          "material_type",
+          "max_items",
+          "loan_days",
+          "max_renewals",
+          "renew_days",
+          "fine_per_day",
+          "effective_from"
+        ]
+      },
+      "KetThucChinhSachDto": {
+        "type": "object",
+        "properties": {
+          "effective_to": {
+            "type": "string",
+            "example": "2026-12-31"
+          }
+        },
+        "required": [
+          "effective_to"
+        ]
+      },
+      "KhoiTaoTepDto": {
+        "type": "object",
+        "properties": {
+          "original_name": {
+            "type": "string",
+            "example": "BaoCao_TTCS_Nhom5.pdf"
+          },
+          "content_type": {
+            "type": "string",
+            "example": "application/pdf",
+            "description": "PDF, docx, doc, image/jpeg, image/png"
+          },
+          "size_bytes": {
+            "type": "number",
+            "example": 1048576
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "UPLOAD",
+              "CAMERA",
+              "GOOGLE_DRIVE"
+            ]
+          }
+        },
+        "required": [
+          "original_name",
+          "content_type",
+          "size_bytes"
+        ]
+      },
+      "TuyChonInDto": {
+        "type": "object",
+        "properties": {
+          "file_id": {
+            "type": "string"
+          },
+          "campus_id": {
+            "type": "string",
+            "description": "Cơ sở sẽ đến in"
+          },
+          "copies": {
+            "type": "number",
+            "example": 1
+          },
+          "paper_size": {
+            "type": "string",
+            "enum": [
+              "A4",
+              "A3"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "BW",
+              "COLOR"
+            ]
+          },
+          "duplex": {
+            "type": "boolean"
+          },
+          "page_range": {
+            "type": "string",
+            "example": "1-3,5"
+          }
+        },
+        "required": [
+          "file_id",
+          "campus_id",
+          "copies",
+          "paper_size",
+          "color",
+          "duplex"
+        ]
+      },
+      "TaoLenhDto": {
+        "type": "object",
+        "properties": {
+          "quote_id": {
+            "type": "string",
+            "description": "quote_id lấy từ POST /print-jobs/quote"
+          }
+        },
+        "required": [
+          "quote_id"
+        ]
+      },
+      "TrangThaiMayDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "BUSY",
+              "ERROR",
+              "OFFLINE"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "HeartbeatDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "0.3.1"
+          },
+          "printers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrangThaiMayDto"
+            }
+          }
+        }
+      },
+      "NhanDienDto": {
+        "type": "object",
+        "properties": {
+          "card_value": {
+            "type": "string",
+            "description": "Mã thẻ từ/NFC/mã vạch"
+          },
+          "qr_payload": {
+            "type": "string",
+            "description": "Nội dung QR động SLQR1.xxx"
+          }
+        }
+      },
+      "NhaLenhDto": {
+        "type": "object",
+        "properties": {
+          "printer_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "description": "Người vừa xác thực tại máy"
+          }
+        },
+        "required": [
+          "printer_id",
+          "user_id"
+        ]
+      },
+      "SuKienDto": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "Agent sinh, duy nhất"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "RELEASED",
+              "PROGRESS",
+              "JAM",
+              "OUT_OF_TONER",
+              "ERROR",
+              "DONE"
+            ]
+          },
+          "sheets": {
+            "type": "number",
+            "description": "Số tờ đã in tính đến sự kiện này (bộ đếm máy)"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "job_id",
+          "event_type",
+          "sheets",
+          "occurred_at"
+        ]
+      },
+      "GuiSuKienDto": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuKienDto"
+            }
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "NapTaiMayDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          }
+        }
+      },
+      "InSuCoDto": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "student_code": {
+            "type": "string"
+          },
+          "card_value": {
+            "type": "string"
+          },
+          "sheets": {
+            "type": "number"
+          },
+          "original_value": {
+            "type": "number",
+            "description": "Giá gốc nếu tính tiền bình thường"
+          },
+          "occurred_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "sheets",
+          "occurred_at"
+        ]
+      },
+      "DotSuCoDto": {
+        "type": "object",
+        "properties": {
+          "local_id": {
+            "type": "string",
+            "description": "Mã agent tự sinh khi bật bằng mã cục bộ"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "ended_at": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "per_user_sheet_limit": {
+            "type": "number"
+          },
+          "prints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InSuCoDto"
+            }
+          }
+        },
+        "required": [
+          "local_id",
+          "started_at",
+          "reason",
+          "prints"
+        ]
+      },
+      "DongBoSuCoDto": {
+        "type": "object",
+        "properties": {
+          "incidents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DotSuCoDto"
+            }
+          }
+        },
+        "required": [
+          "incidents"
+        ]
+      },
+      "BatSuCoDto": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "CAMPUS"
+            ]
+          },
+          "campus_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "per_user_sheet_limit": {
+            "type": "number",
+            "example": 20
+          },
+          "duration_hours": {
+            "type": "number",
+            "example": 4
+          }
+        },
+        "required": [
+          "scope",
+          "reason"
+        ]
+      },
+      "DangKyAgentDto": {
+        "type": "object",
+        "properties": {
+          "campus_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Agent CS1 tầng 1"
+          }
+        },
+        "required": [
+          "campus_id",
+          "name"
+        ]
+      },
+      "MaCucBoDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Ít nhất 8 ký tự, gồm chữ và số. Người giữ mã do quản trị chỉ định."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "MayInDto": {
+        "type": "object",
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Tầng 1 · Máy 01"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "firmware": {
+            "type": "string"
+          },
+          "supports_user_auth": {
+            "type": "boolean"
+          },
+          "supports_copy_count": {
+            "type": "boolean"
+          },
+          "supports_color": {
+            "type": "boolean"
+          },
+          "supports_a3": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agent_id",
+          "name"
+        ]
+      },
+      "SuaMayInDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "firmware": {
+            "type": "string"
+          },
+          "supports_color": {
+            "type": "boolean"
+          },
+          "supports_a3": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "DISABLED"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

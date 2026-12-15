@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src", "01-dinh-danh-phan-quyen", "02-thu-vien", "03-in-an", "04-agent-su-co", "scripts"],
+  "exclude": ["**/*.spec.ts", "**/tests/**", "test"]
+}

@@ -1,3 +1,3 @@
 # 01-bang-gia-vi-so-cai
 
-Bảng giá có ngày hiệu lực, ví nội bộ, sổ cái chỉ ghi thêm, hold/capture/release cho lệnh in. UC-18, 40.
+Bảng giá có ngày hiệu lực, sổ cái chỉ ghi thêm. Ví nội bộ và hold/capture/release cho lệnh in để sau, chỉ làm khi có giấy phép NHNN. UC-18, 40.

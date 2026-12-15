@@ -26,3 +26,19 @@ export class TuyChonInDto {
 export class TaoLenhDto {
   @ApiProperty({ description: 'quote_id lấy từ POST /print-jobs/quote' }) @IsUUID() quote_id: string;
 }
+
+export class KetQuaThanhToanDto {
+  @ApiProperty({ description: 'Mã thanh toán BE 2 đã trả khi tạo lệnh' }) @IsString() @Length(1, 100) payment_ref: string;
+  @ApiProperty() @IsInt() @Min(0) amount: number;
+}
+
+export class LoiThanhToanDto {
+  @ApiProperty() @IsString() @Length(1, 100) payment_ref: string;
+}
+
+export class HoanTienDto {
+  @ApiPropertyOptional({ description: 'Bỏ trống = toàn bộ số đã trừ của lệnh' }) @IsOptional() @IsInt() @Min(0) amount?: number;
+  @ApiProperty() @IsString() @Length(3, 500) reason: string;
+  @ApiProperty({ description: 'Thủ thư đề xuất' }) @IsUUID() requested_by: string;
+  @ApiPropertyOptional({ description: 'Quản trị duyệt (bắt buộc khi vượt hạn mức hoặc không có log lỗi)' }) @IsOptional() @IsUUID() approved_by?: string;
+}

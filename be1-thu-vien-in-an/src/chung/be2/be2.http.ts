@@ -1,8 +1,8 @@
 import { Logger } from '@nestjs/common';
-import { BaoGiaKetQua, BaoGiaYeuCau, Be2Client, Be2Error, SuKienAudit } from './be2.client';
+import { BaoGiaKetQua, BaoGiaYeuCau, Be2Client, Be2Error, MayIn, PhieuThanhToan, SuKienAudit, YeuCauThanhToan } from './be2.client';
 
 /**
- * Gọi BE 2 qua HTTP. Đường dẫn theo sơ đồ tuần tự SQ-03, SQ-04, SQ-06, SQ-11.
+ * Gọi BE 2 qua HTTP. Đường dẫn theo sơ đồ tuần tự SQ-03, SQ-04, SQ-05, SQ-06, SQ-07, SQ-11 (bản v1.1).
  * Khi BE 2 chốt OpenAPI, chỉ cần sửa file này.
  */
 export class Be2HttpClient implements Be2Client {
@@ -45,8 +45,25 @@ export class Be2HttpClient implements Be2Client {
     const { idempotencyKey, ...body } = req;
     return this.call<{ paymentRef: string }>('POST', '/wallet/charges', { ...body, refType: 'FINE', refId: req.fineId }, idempotencyKey);
   }
-  taoQrNapTaiMay(req: { userId: string; amount: number }) {
-    return this.call<{ topupId: string; qrContent: string }>('POST', '/topups/at-machine', { ...req, provider: 'BANK_QR' });
+  taoThanhToan(req: YeuCauThanhToan) {
+    const { idempotencyKey, ...body } = req;
+    return this.call<PhieuThanhToan>('POST', '/payments', body, idempotencyKey);
+  }
+  hoanTien(req: { paymentRef: string; amount: number; reason: string; idempotencyKey: string }) {
+    const { idempotencyKey, paymentRef, ...body } = req;
+    return this.call<{ refundRef: string }>('POST', `/payments/${encodeURIComponent(paymentRef)}/refunds`, body, idempotencyKey);
+  }
+  async traCuuMayIn(maQr: string) {
+    try {
+      return await this.call<MayIn>('GET', `/printers/by-qr/${encodeURIComponent(maQr)}`);
+    } catch (e) {
+      if (e instanceof Be2Error && e.status === 404) return null;
+      throw e;
+    }
+  }
+  guiLenhToiMay(req: Parameters<Be2Client['guiLenhToiMay']>[0]) {
+    const { idempotencyKey, printerId, ...body } = req;
+    return this.call<{ dispatchRef: string }>('POST', `/printers/${encodeURIComponent(printerId)}/jobs`, body, idempotencyKey);
   }
   async ghiAudit(ev: SuKienAudit) {
     try {

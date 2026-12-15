@@ -8,14 +8,15 @@ export interface AppUserRow {
   email: string;
   full_name: string;
   user_group: 'STUDENT' | 'LECTURER' | 'STAFF';
-  status: 'ACTIVE' | 'LOCKED' | 'GRADUATED';
+  status: 'ACTIVE' | 'LOCKED' | 'GRADUATED' | 'ANONYMIZED';
   home_campus_id: string | null;
   last_synced_at: Date | null;
+  inactive_since?: Date | null;
 }
 
 export interface StaffRow {
   user_id: string;
-  role: 'LIBRARIAN' | 'ADMIN' | 'SUPPORT_L2';
+  role: 'LIBRARIAN' | 'ADMIN' | 'SUPPORT_L2' | 'ACCOUNTANT';
   mfa_required: boolean;
   allowed_networks: string[];
   campus_ids: string[];
@@ -75,7 +76,12 @@ export class NguoiDungRepo {
     );
   }
 
+  /** Đã đồng ý phiên bản này và chưa rút lại */
   daDongY(userId: string, version: string) {
-    return this.db.one('SELECT 1 FROM consent_record WHERE user_id = $1 AND consent_version = $2', [userId, version]);
+    return this.db.one('SELECT 1 FROM consent_record WHERE user_id = $1 AND consent_version = $2 AND withdrawn_at IS NULL', [userId, version]);
+  }
+
+  daBat2FA(userId: string) {
+    return this.db.one('SELECT 1 FROM staff_mfa WHERE user_id = $1 AND enabled_at IS NOT NULL', [userId]);
   }
 }

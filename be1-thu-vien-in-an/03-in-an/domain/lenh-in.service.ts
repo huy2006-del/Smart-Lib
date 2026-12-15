@@ -7,8 +7,8 @@ import { AppError, khongCoQuyen, khongTimThay } from '../../src/chung/loi';
 import { KHO_FILE, KhoFile } from '../../src/chung/luu-tru/kho-file';
 import { thangVN } from '../../src/chung/thoi-gian';
 import { DichVuThongBao } from '../../src/chung/thong-bao';
-import { AuthAgent, AuthUser, coQuyenCoSo } from '../../src/chung/xac-thuc/nguoi-dung';
-import { SuCoRepo } from '../../04-agent-su-co/data/su-co.repo';
+import { AuthUser, coQuyenCoSo } from '../../src/chung/xac-thuc/nguoi-dung';
+import { SuCoRepo } from '../../04-may-in-su-co/data/su-co.repo';
 import { MienPhiService } from './mien-phi.service';
 import { chiaMienPhi, demTrangChon, sinhMaLenh, tinhSoTo, tinhTienTru } from './tinh-to';
 
@@ -25,6 +25,7 @@ export interface TuyChonIn {
 export interface SuKienIn {
   event_id: string;
   job_id: string;
+  printer_id?: string;
   event_type: 'RELEASED' | 'PROGRESS' | 'JAM' | 'OUT_OF_TONER' | 'ERROR' | 'DONE';
   sheets: number;
   detail?: string;
@@ -35,8 +36,11 @@ const TRANG_THAI_KET_THUC_LOI = ['JAM', 'OUT_OF_TONER', 'ERROR'];
 
 /**
  * Lệnh in giữ lệnh (BRD 5.1, 5.3; SQ-03, SQ-04, SQ-06).
- * Nguyên tắc: đổi trạng thái trong DB trước (transaction), gọi tiền sang BE 2 sau với Idempotency-Key = job_id.
- * Gọi BE 2 lỗi thì đánh dấu settlement = PENDING và job định kỳ gọi lại, không bao giờ trừ hai lần.
+ * Hai cách thu tiền (PAYMENT_MODE):
+ *  - PER_JOB (mặc định v1.1): trả từng lệnh qua MoMo/VietQR trước khi in. In thiếu hoặc hủy thì hoàn phần chênh về đúng nguồn.
+ *  - WALLET: ví nội bộ giữ tiền khi gửi lệnh, trừ theo số tờ thực in (khi có giấy phép NHNN).
+ * Nguyên tắc: đổi trạng thái trong DB trước (transaction), gọi tiền sang BE 2 sau với Idempotency-Key theo job_id.
+ * Gọi BE 2 lỗi thì đánh dấu settlement = PENDING và job định kỳ gọi lại, không bao giờ trừ hoặc hoàn hai lần.
  */
 @Injectable()
 export class LenhInService {
@@ -151,22 +155,79 @@ export class LenhInService {
       }
       await c.query('UPDATE print_quote SET used_at = now() WHERE id = $1', [q.id]);
       const coTien = q.total > 0;
+      const mode = this.cfg.payment.mode;
+      const status = !coTien ? 'HELD' : mode === 'PER_JOB' ? 'AWAITING_PAYMENT' : 'PENDING_HOLD';
+      // Chờ trả tiền thì hết hạn sau PRINT_PAYMENT_TIMEOUT_MINUTES; đã trả/giữ tiền thì chờ in PRINT_JOB_HOLD_HOURS
+      const phut = status === 'AWAITING_PAYMENT' ? this.cfg.payment.payTimeoutMinutes : this.cfg.rules.printJobHoldHours * 60;
       const j = await this.db.one(
         `INSERT INTO print_job (code, user_id, file_id, quote_id, campus_id, copies, paper_size, color, duplex, page_range, sheets_planned,
-           free_sheets_held, unit_price, amount_held, price_snapshot_id, quota_month, status, incident_mode, incident_id, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, now() + make_interval(hours => $20)) RETURNING *`,
+           free_sheets_held, unit_price, amount_held, price_snapshot_id, quota_month, status, incident_mode, incident_id, payment_mode, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, now() + make_interval(mins => $21)) RETURNING *`,
         [await this.maMoi(c), u.id, q.file_id, q.id, q.campus_id, q.copies, q.paper_size, q.color, q.duplex, q.page_range, q.sheets_planned,
-          q.free_sheets, q.unit_price, q.total, q.price_snapshot_id, month, coTien ? 'PENDING_HOLD' : 'HELD', !!q.incident_id, q.incident_id,
-          this.cfg.rules.printJobHoldHours],
+          q.free_sheets, q.unit_price, q.total, q.price_snapshot_id, month, status, !!q.incident_id, q.incident_id, mode, phut],
         c,
       );
-      // File sống ít nhất tới khi lệnh hết hạn
-      await c.query(`UPDATE print_file SET delete_after = GREATEST(delete_after, $2::timestamptz + interval '1 hour') WHERE id = $1`, [q.file_id, j.expires_at]);
+      // File sống ít nhất tới khi lệnh có thể hết hạn (kể cả sau khi trả tiền)
+      const hanFile = new Date(Date.now() + this.cfg.rules.printJobHoldHours * 3_600_000 + phut * 60_000);
+      await c.query(`UPDATE print_file SET delete_after = GREATEST(delete_after, $2::timestamptz + interval '1 hour') WHERE id = $1`, [q.file_id, hanFile]);
       return j;
     });
 
     if (job.status === 'HELD') return this.hienThi(job);
+    if (job.status === 'AWAITING_PAYMENT') return this.taoThanhToan(job);
     return this.giuTien(job);
+  }
+
+  /** PER_JOB: tạo giao dịch MoMo/VietQR cho lệnh. Lỗi thì hủy lệnh và nhả tờ miễn phí, app gửi lại sau. */
+  private async taoThanhToan(job: any) {
+    try {
+      const p = await this.be2.taoThanhToan({
+        userId: job.user_id, refType: 'PRINT_JOB', refId: job.id, amount: job.amount_held,
+        description: `Smart-Lib in ${job.code}`, idempotencyKey: `${job.id}:pay`,
+      });
+      const r = await this.db.one(`UPDATE print_job SET payment_ref = $2 WHERE id = $1 RETURNING *`, [job.id, p.paymentRef]);
+      return { ...this.hienThi(r), payment: { payment_ref: p.paymentRef, pay_url: p.payUrl, qr_content: p.qrContent, expires_at: p.expiresAt } };
+    } catch (e) {
+      await this.ketThucChuaIn(job.id, 'CANCELLED', 'PAYMENT_UNAVAILABLE');
+      this.log.warn(`Tạo thanh toán lệnh ${job.code} lỗi: ${(e as Error).message}`);
+      throw new AppError(503, 'PAYMENT_UNAVAILABLE', 'Cổng thanh toán đang bận, vui lòng gửi lại lệnh sau', { job_id: job.id });
+    }
+  }
+
+  /** BE 2 báo đã nhận tiền của lệnh (IPN MoMo/ngân hàng đã kiểm chữ ký). Idempotent. */
+  async daThanhToan(jobId: string, paymentRef: string, amount: number) {
+    const r = await this.db.tx(async (c) => {
+      const j = await this.db.one('SELECT * FROM print_job WHERE id = $1 FOR UPDATE', [jobId], c);
+      if (!j) throw khongTimThay('lệnh in');
+      if (j.payment_ref !== paymentRef) throw new AppError(409, 'PAYMENT_REF_MISMATCH', 'Mã thanh toán không khớp lệnh in');
+      if (j.amount_paid > 0) return { job: j, duplicate: true };
+      if (amount !== Number(j.amount_held)) throw new AppError(422, 'PAYMENT_AMOUNT_MISMATCH', 'Số tiền nhận khác số tiền lệnh', { expected: j.amount_held, received: amount });
+      if (j.status === 'AWAITING_PAYMENT') {
+        const u = await this.db.one(
+          `UPDATE print_job SET status = 'HELD', amount_paid = $2, expires_at = now() + make_interval(hours => $3) WHERE id = $1 RETURNING *`,
+          [j.id, amount, this.cfg.rules.printJobHoldHours],
+          c,
+        );
+        return { job: u, duplicate: false };
+      }
+      // Tiền về sau khi lệnh đã hủy/hết hạn: ghi nhận rồi hoàn toàn bộ
+      const u = await this.db.one(`UPDATE print_job SET amount_paid = $2, settlement = 'PENDING' WHERE id = $1 RETURNING *`, [j.id, amount], c);
+      return { job: u, duplicate: false, late: true };
+    });
+    if ((r as any).late) await this.quyetToan(jobId);
+    else if (!r.duplicate) {
+      await this.thongBao.gui({ userId: r.job.user_id, kind: 'PRINT_PAID', title: `Lệnh ${r.job.code} đã thanh toán`, body: 'Đến máy in, mở app và quét mã QR trên máy để in', data: { job_id: jobId } });
+    }
+    return this.hienThi((await this.db.one('SELECT * FROM print_job WHERE id = $1', [jobId]))!);
+  }
+
+  /** BE 2 báo giao dịch thất bại hoặc người dùng hủy trên MoMo */
+  async thanhToanLoi(jobId: string, paymentRef: string) {
+    const j = await this.db.one('SELECT payment_ref FROM print_job WHERE id = $1', [jobId]);
+    if (!j) throw khongTimThay('lệnh in');
+    if (j.payment_ref !== paymentRef) throw new AppError(409, 'PAYMENT_REF_MISMATCH', 'Mã thanh toán không khớp lệnh in');
+    await this.ketThucChuaIn(jobId, 'CANCELLED', 'PAYMENT_FAILED');
+    return this.hienThi((await this.db.one('SELECT * FROM print_job WHERE id = $1', [jobId]))!);
   }
 
   /** Gọi BE 2 giữ tiền. Không đủ tiền → HOLD_FAILED (giữ lệnh để nạp thêm rồi giữ lại, UC-15). */
@@ -274,65 +335,22 @@ export class LenhInService {
     return rows.map((r) => ({ ...this.hienThi(r), student_code: r.student_code, full_name: r.full_name }));
   }
 
-  // ===================== SQ-04: agent nhả lệnh, sự kiện in =====================
+  // ===================== SQ-04: sự kiện in từ agent (qua BE 2) =====================
 
-  /** Lệnh chờ nhả của một người tại cơ sở của agent (sau khi quẹt thẻ / quét QR) */
-  async lenhChoCuaNguoi(agent: AuthAgent, userId: string) {
-    const rows = await this.db.many(
-      `SELECT j.*, f.page_count FROM print_job j JOIN print_file f ON f.id = j.file_id
-       WHERE j.user_id = $1 AND j.campus_id = $2 AND j.expires_at > now()
-         AND (j.status = 'HELD' OR (j.status = 'HOLD_FAILED' AND j.status_reason = 'INSUFFICIENT_FUNDS'))
-       ORDER BY j.created_at`,
-      [userId, agent.campusId],
-    );
-    return rows.map((r) => ({
-      id: r.id, code: r.code, status: r.status, needs_topup: r.status === 'HOLD_FAILED',
-      copies: r.copies, paper_size: r.paper_size, color: r.color, duplex: r.duplex, page_range: r.page_range,
-      sheets_planned: r.sheets_planned, amount: r.amount_held, expires_at: r.expires_at,
-    }));
-  }
-
-  async nhaLenh(agent: AuthAgent, jobId: string, printerId: string, userId: string) {
-    const printer = await this.db.one('SELECT * FROM printer WHERE id = $1 AND agent_id = $2', [printerId, agent.id]);
-    if (!printer) throw new AppError(404, 'PRINTER_NOT_FOUND', 'Máy in không thuộc agent này');
-    if (['ERROR', 'OFFLINE', 'DISABLED'].includes(printer.status)) throw new AppError(409, 'PRINTER_UNAVAILABLE', 'Máy in đang không sẵn sàng');
-    const j0 = await this.db.one('SELECT color, paper_size FROM print_job WHERE id = $1', [jobId]);
-    if (j0 && j0.color === 'COLOR' && !printer.supports_color) throw new AppError(422, 'PRINTER_NO_COLOR', 'Máy này không in màu');
-    if (j0 && j0.paper_size === 'A3' && !printer.supports_a3) throw new AppError(422, 'PRINTER_NO_A3', 'Máy này không in khổ A3');
-    // HELD → RELEASED nguyên tử: chặn nhả hai lần
-    const j = await this.db.one(
-      `UPDATE print_job SET status = 'RELEASED', printer_id = $2, agent_id = $3, released_at = now()
-       WHERE id = $1 AND status = 'HELD' AND campus_id = $4 AND user_id = $5 AND expires_at > now() RETURNING *`,
-      [jobId, printerId, agent.id, agent.campusId, userId],
-    );
-    if (!j) throw new AppError(409, 'JOB_NOT_RELEASABLE', 'Lệnh không thể nhả (đã nhả, hết hạn, hoặc không thuộc người/cơ sở này)');
-    const f = await this.db.one('SELECT pdf_storage_key FROM print_file WHERE id = $1', [j.file_id]);
-    return {
-      job: this.hienThi(j),
-      download_url: await this.kho.urlTaiVe(f.pdf_storage_key, 300),
-      print: { copies: j.copies, paper_size: j.paper_size, color: j.color, duplex: j.duplex, page_range: j.page_range },
-    };
-  }
-
-  /** Ghi sự kiện in từ agent; chống trùng theo event_id; DONE/JAM... thì chốt lệnh và trừ tiền */
-  async ghiSuKien(agent: AuthAgent, events: SuKienIn[]) {
+  /** Ghi sự kiện in từ agent (BE 2 chuyển về); chống trùng theo event_id; DONE/JAM... thì chốt lệnh và quyết toán */
+  async ghiSuKien(events: SuKienIn[]) {
     const results: { event_id: string; accepted: boolean; reason?: string }[] = [];
     const canQuyetToan = new Set<string>();
     for (const ev of [...events].sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at))) {
       const r = await this.db.tx(async (c) => {
         const j = await this.db.one('SELECT * FROM print_job WHERE id = $1 FOR UPDATE', [ev.job_id], c);
-        // Lệnh HELD được agent nhả khi mất kết nối (SQ-08): nhận về agent này khi đồng bộ
-        const nhaOffline = j && j.status === 'HELD' && j.campus_id === agent.campusId;
-        if (!j || (j.agent_id !== agent.id && !nhaOffline)) return { accepted: false, reason: 'JOB_NOT_OWNED' };
-        if (nhaOffline) {
-          await c.query(`UPDATE print_job SET status = 'RELEASED', agent_id = $2, released_at = $3 WHERE id = $1`, [j.id, agent.id, ev.occurred_at]);
-          j.status = 'RELEASED';
-          j.agent_id = agent.id;
-        }
+        // Chỉ nhận sự kiện của lệnh đã nhả tới đúng máy đó (bản 1.5 mới có nhả offline tại agent)
+        if (!j || !j.printer_id) return { accepted: false, reason: 'JOB_NOT_RELEASED' };
+        if (ev.printer_id && ev.printer_id !== j.printer_id) return { accepted: false, reason: 'PRINTER_MISMATCH' };
         const ins = await c.query(
-          `INSERT INTO print_event (event_id, job_id, agent_id, event_type, sheets, detail, occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
+          `INSERT INTO print_event (event_id, job_id, printer_id, event_type, sheets, detail, occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
            ON CONFLICT (event_id) DO NOTHING`,
-          [ev.event_id, ev.job_id, agent.id, ev.event_type, Math.max(0, ev.sheets | 0), ev.detail ?? null, ev.occurred_at],
+          [ev.event_id, ev.job_id, ev.printer_id ?? j.printer_id, ev.event_type, Math.max(0, ev.sheets | 0), ev.detail ?? null, ev.occurred_at],
         );
         if (!ins.rowCount) return { accepted: true, reason: 'DUPLICATE' };
         if (!['RELEASED', 'PRINTING'].includes(j.status)) return { accepted: true, reason: 'JOB_ALREADY_FINISHED' };
@@ -360,23 +378,24 @@ export class LenhInService {
       const goc = q.original_value && q.sheets_planned ? Math.round((q.original_value * printed) / q.sheets_planned) : 0;
       await this.suCo.congDung(c, j.incident_id, j.user_id, printed - j.sheets_planned, goc);
       await c.query(
-        `INSERT INTO incident_print (event_id, incident_id, user_id, agent_id, print_job_id, sheets, original_value, occurred_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7, now()) ON CONFLICT DO NOTHING`,
-        [`job:${j.id}`, j.incident_id, j.user_id, j.agent_id, j.id, printed, goc],
+        `INSERT INTO incident_print (event_id, incident_id, user_id, print_job_id, sheets, original_value, occurred_at)
+         VALUES ($1,$2,$3,$4,$5,$6, now()) ON CONFLICT DO NOTHING`,
+        [`job:${j.id}`, j.incident_id, j.user_id, j.id, printed, goc],
       );
     } else if (j.free_sheets_held > 0) {
       await this.mienPhi.chot(c, j.user_id, j.quota_month, j.free_sheets_held, t.freeUsed);
     }
     await c.query(
       `UPDATE print_job SET status = $2, sheets_printed = $3, free_sheets_used = $4, amount_captured = $5, status_reason = $6,
-         finished_at = now(), settlement = CASE WHEN hold_ref IS NULL THEN 'DONE' ELSE 'PENDING' END WHERE id = $1`,
+         finished_at = now(), settlement = ${CAN_QUYET_TOAN} WHERE id = $1`,
       [j.id, status, printed, j.incident_id ? 0 : t.freeUsed, t.amount, status === 'PARTIAL' ? reason : null],
     );
     await c.query(`UPDATE print_file SET delete_after = now() WHERE id = $1`, [j.file_id]);
     if (status === 'PARTIAL') {
       await this.thongBao.gui({
         userId: j.user_id, kind: 'PRINT_PARTIAL', title: `Lệnh ${j.code} in được ${printed}/${j.sheets_planned} tờ`,
-        body: 'Bạn chỉ bị trừ phần đã in. Gửi lệnh mới cho phần còn lại khi máy sẵn sàng.', data: { job_id: j.id },
+        body: j.payment_mode === 'PER_JOB' ? 'Phần chưa in được hoàn tự động về tài khoản đã thanh toán.' : 'Bạn chỉ bị trừ phần đã in. Gửi lệnh mới cho phần còn lại khi máy sẵn sàng.',
+        data: { job_id: j.id },
       });
     }
   }
@@ -388,7 +407,7 @@ export class LenhInService {
   async ketThucChuaIn(jobId: string, status: 'CANCELLED' | 'EXPIRED', reason: string) {
     return this.db.tx(async (c) => {
       const j = await this.db.one(
-        `SELECT * FROM print_job WHERE id = $1 AND status IN ('HELD','HOLD_FAILED','PENDING_HOLD') FOR UPDATE`,
+        `SELECT * FROM print_job WHERE id = $1 AND status IN ('AWAITING_PAYMENT','HELD','HOLD_FAILED','PENDING_HOLD') FOR UPDATE`,
         [jobId],
         c,
       );
@@ -397,8 +416,7 @@ export class LenhInService {
       if (j.incident_id) await this.suCo.congDung(c, j.incident_id, j.user_id, -j.sheets_planned, 0);
       else if (j.free_sheets_held > 0) await this.mienPhi.chot(c, j.user_id, j.quota_month, j.free_sheets_held, 0);
       await c.query(
-        `UPDATE print_job SET status = $2, status_reason = $3, finished_at = now(),
-           settlement = CASE WHEN hold_ref IS NULL THEN 'DONE' ELSE 'PENDING' END WHERE id = $1`,
+        `UPDATE print_job SET status = $2, status_reason = $3, finished_at = now(), settlement = ${CAN_QUYET_TOAN} WHERE id = $1`,
         [j.id, status, reason],
       );
       await c.query(`UPDATE print_file SET delete_after = now() WHERE id = $1`, [j.file_id]);
@@ -406,14 +424,27 @@ export class LenhInService {
     });
   }
 
-  /** Gọi BE 2 trừ (COMPLETED/PARTIAL) hoặc nhả (CANCELLED/EXPIRED). Idempotent theo job_id. */
+  /**
+   * Quyết toán sau khi lệnh kết thúc. Idempotent theo job_id.
+   *  - WALLET: trừ theo số tờ thực in (COMPLETED/PARTIAL) hoặc nhả khoản giữ (CANCELLED/EXPIRED).
+   *  - PER_JOB: hoàn phần đã trả mà không in (in thiếu, hủy, hết hạn, tiền về muộn) về đúng nguồn thanh toán.
+   */
   async quyetToan(jobId: string) {
     const j = await this.db.one(`SELECT * FROM print_job WHERE id = $1 AND settlement = 'PENDING'`, [jobId]);
     if (!j) return;
     try {
-      if (j.status === 'COMPLETED' || j.status === 'PARTIAL') await this.be2.truTien(j.hold_ref, j.amount_captured, `${j.id}:capture`);
-      else await this.be2.nhaTien(j.hold_ref, `${j.id}:release`);
-      await this.db.exec(`UPDATE print_job SET settlement = 'DONE' WHERE id = $1`, [j.id]);
+      const daIn = j.status === 'COMPLETED' || j.status === 'PARTIAL';
+      if (j.payment_mode === 'WALLET' && j.hold_ref) {
+        if (daIn) await this.be2.truTien(j.hold_ref, j.amount_captured, `${j.id}:capture`);
+        else await this.be2.nhaTien(j.hold_ref, `${j.id}:release`);
+        await this.db.exec(`UPDATE print_job SET settlement = 'DONE' WHERE id = $1`, [j.id]);
+      } else {
+        const hoan = Number(j.amount_paid) - (daIn ? Number(j.amount_captured) : 0);
+        if (hoan > 0 && j.payment_ref) {
+          await this.be2.hoanTien({ paymentRef: j.payment_ref, amount: hoan, reason: daIn ? 'PRINT_PARTIAL' : `JOB_${j.status}`, idempotencyKey: `${j.id}:auto-refund` });
+        }
+        await this.db.exec(`UPDATE print_job SET settlement = 'DONE', amount_refunded = $2 WHERE id = $1`, [j.id, Math.max(hoan, 0)]);
+      }
     } catch (e) {
       await this.db.exec('UPDATE print_job SET settlement_attempts = settlement_attempts + 1 WHERE id = $1', [j.id]);
       this.log.warn(`Quyết toán lệnh ${j.code} chưa xong, sẽ thử lại: ${(e as Error).message}`);
@@ -424,15 +455,18 @@ export class LenhInService {
 
   async xuLyHetHan(): Promise<number> {
     const ds = await this.db.many(
-      `SELECT id, user_id, code FROM print_job WHERE status IN ('HELD','HOLD_FAILED') AND expires_at < now() LIMIT 500`,
+      `SELECT id, user_id, code, status FROM print_job WHERE status IN ('AWAITING_PAYMENT','HELD','HOLD_FAILED') AND expires_at < now() LIMIT 500`,
     );
     let n = 0;
     for (const r of ds) {
-      const j = await this.ketThucChuaIn(r.id, 'EXPIRED', 'HOLD_TIMEOUT');
+      const chuaTra = r.status === 'AWAITING_PAYMENT';
+      const j = await this.ketThucChuaIn(r.id, 'EXPIRED', chuaTra ? 'PAYMENT_TIMEOUT' : 'HOLD_TIMEOUT');
       if (!j) continue; // vừa được nhả tại máy
       n++;
       await this.quyetToan(r.id);
-      await this.thongBao.gui({ userId: r.user_id, kind: 'PRINT_EXPIRED', title: `Lệnh in ${r.code} đã hết hạn`, body: 'Tiền giữ tạm đã được nhả lại vào ví', data: { job_id: r.id } });
+      if (chuaTra) continue;
+      const body = j.payment_mode === 'PER_JOB' ? 'Tiền đã trả được hoàn về tài khoản thanh toán' : 'Tiền giữ tạm đã được nhả lại vào ví';
+      await this.thongBao.gui({ userId: r.user_id, kind: 'PRINT_EXPIRED', title: `Lệnh in ${r.code} đã hết hạn`, body, data: { job_id: r.id } });
     }
     return n;
   }
@@ -445,32 +479,10 @@ export class LenhInService {
   /** Lệnh nhả tại máy mà agent mất liên lạc quá lâu: cảnh báo để thủ thư kiểm tra (không tự trừ tiền) */
   dsLenhTreo(gio = 2) {
     return this.db.many(
-      `SELECT id, code, campus_id, agent_id, printer_id, released_at, sheets_printed, sheets_planned FROM print_job
+      `SELECT id, code, campus_id, printer_id, printer_name, released_at, sheets_printed, sheets_planned FROM print_job
        WHERE status IN ('RELEASED','PRINTING') AND released_at < now() - make_interval(hours => $1)`,
       [gio],
     );
-  }
-
-  // ===================== Gọi từ BE 2 =====================
-
-  /** SQ-07: hoàn tiền in lỗi thì hoàn cả tờ miễn phí đã trừ (một lần cho mỗi lệnh) */
-  async hoanToMienPhi(jobId: string) {
-    return this.db.tx(async (c) => {
-      const j = await this.db.one('SELECT * FROM print_job WHERE id = $1 FOR UPDATE', [jobId], c);
-      if (!j) throw khongTimThay('lệnh in');
-      if (j.free_refunded || j.free_sheets_used === 0) return { refunded_sheets: 0, already: j.free_refunded };
-      // Hoàn vào tháng hiện tại nếu tháng của lệnh đã qua (tờ miễn phí không cộng dồn)
-      const thang = thangVN();
-      const user = await this.db.one('SELECT user_group FROM app_user WHERE id = $1', [j.user_id], c);
-      await this.mienPhi.boDem(j.user_id, user.user_group, thang, c);
-      if (j.quota_month === thang) {
-        await c.query('UPDATE free_quota SET used = GREATEST(used - $3, 0) WHERE user_id = $1 AND year_month = $2', [j.user_id, thang, j.free_sheets_used]);
-      } else {
-        await c.query('UPDATE free_quota SET granted = granted + $3 WHERE user_id = $1 AND year_month = $2', [j.user_id, thang, j.free_sheets_used]);
-      }
-      await c.query('UPDATE print_job SET free_refunded = true WHERE id = $1', [j.id]);
-      return { refunded_sheets: j.free_sheets_used, year_month: thang };
-    });
   }
 
   // ===================== tiện ích =====================
@@ -492,10 +504,14 @@ export class LenhInService {
       sheets_planned: j.sheets_planned, sheets_printed: j.sheets_printed,
       free_sheets_held: j.free_sheets_held, free_sheets_used: j.free_sheets_used,
       unit_price: j.unit_price, amount_held: j.amount_held, amount_captured: j.amount_captured,
+      payment_mode: j.payment_mode, amount_paid: j.amount_paid, amount_refunded: j.amount_refunded, printer_name: j.printer_name,
       incident_mode: j.incident_mode, expires_at: j.expires_at, released_at: j.released_at, finished_at: j.finished_at, created_at: j.created_at,
     };
   }
 }
+
+/** Lệnh có tiền cần quyết toán sau khi kết thúc: đã giữ tiền ví, hoặc đã trả tiền theo lệnh */
+const CAN_QUYET_TOAN = `CASE WHEN hold_ref IS NOT NULL OR amount_paid > 0 THEN 'PENDING' ELSE 'DONE' END`;
 
 function isUuid(s: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);

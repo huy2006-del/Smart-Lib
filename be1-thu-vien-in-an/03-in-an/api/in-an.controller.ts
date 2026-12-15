@@ -7,7 +7,8 @@ import { AuthUser, CanVaiTro, ChoDichVu, NguoiDung } from '../../src/chung/xac-t
 import { LenhInService } from '../domain/lenh-in.service';
 import { MienPhiService } from '../domain/mien-phi.service';
 import { TepInService } from '../domain/tep-in.service';
-import { KhoiTaoTepDto, TaoLenhDto, TuyChonInDto } from './dto';
+import { HoanTienService } from '../domain/hoan-tien.service';
+import { HoanTienDto, KetQuaThanhToanDto, KhoiTaoTepDto, LoiThanhToanDto, TaoLenhDto, TuyChonInDto } from './dto';
 
 @ApiTags('03 In ấn – bạn đọc')
 @ApiBearerAuth()
@@ -54,14 +55,16 @@ export class InAnController {
 
   @Post('print-jobs')
   @ChongTrung()
-  @ApiOperation({ summary: 'UC-13 Gửi lệnh và giữ tiền (SQ-03). 402 nếu không đủ số dư' })
+  @ApiOperation({
+    summary: 'UC-13 Gửi lệnh (SQ-03). PER_JOB: trả về payment (link MoMo, nội dung VietQR) để trả tiền lệnh. WALLET: giữ tiền ví, 402 nếu thiếu',
+  })
   tao(@NguoiDung() u: AuthUser, @Body() d: TaoLenhDto) {
     return this.lenh.taoLenh(u, d.quote_id);
   }
 
   @Post('print-jobs/:id/retry-hold')
   @HttpCode(200)
-  @ApiOperation({ summary: 'UC-15 Giữ lại tiền sau khi nạp thêm (lệnh HOLD_FAILED)' })
+  @ApiOperation({ summary: 'Chỉ chế độ WALLET: giữ lại tiền sau khi nạp thêm ví (lệnh HOLD_FAILED)' })
   giuLai(@NguoiDung() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.lenh.thuGiuLai(id, (j) => {
       if (j.user_id !== u.id) throw khongTimThay('lệnh in');
@@ -97,7 +100,7 @@ export class InAnController {
   }
 
   // ----- Nhân sự -----
-  @CanVaiTro('LIBRARIAN', 'SUPPORT_L2')
+  @CanVaiTro('LIBRARIAN', 'SUPPORT_L2', 'ACCOUNTANT')
   @Get('admin/print-jobs')
   @ApiOperation({ summary: 'UC-32 Theo dõi lệnh in tại cơ sở (không có tên/nội dung file)' })
   @ApiQuery({ name: 'status', required: false })
@@ -117,7 +120,7 @@ export class InAnController {
 
   @CanVaiTro('LIBRARIAN', 'SUPPORT_L2')
   @Get('admin/print-jobs/stuck')
-  @ApiOperation({ summary: 'Lệnh đã nhả quá 2 giờ chưa có kết quả từ agent (cần kiểm tra)' })
+  @ApiOperation({ summary: 'Lệnh đã nhả quá 2 giờ chưa có kết quả từ máy in (cần kiểm tra)' })
   treo() {
     return this.lenh.dsLenhTreo();
   }
@@ -130,6 +133,7 @@ export class InAnController {
 export class NoiBoController {
   constructor(
     private readonly lenh: LenhInService,
+    private readonly hoanTien: HoanTienService,
     private readonly db: Db,
   ) {}
 
@@ -147,13 +151,33 @@ export class NoiBoController {
     const j = await this.db.one('SELECT * FROM print_job WHERE id::text = $1 OR code = $1', [id]);
     if (!j) throw khongTimThay('lệnh in');
     const events = await this.db.many('SELECT event_id, event_type, sheets, detail, occurred_at FROM print_event WHERE job_id = $1 ORDER BY occurred_at', [j.id]);
-    return { ...this.lenh.hienThi(j), user_id: j.user_id, agent_id: j.agent_id, hold_ref: j.hold_ref, settlement: j.settlement, events };
+    return { ...this.lenh.hienThi(j), user_id: j.user_id, hold_ref: j.hold_ref, payment_ref: j.payment_ref, settlement: j.settlement, events };
   }
 
-  @Post('print-jobs/:id/refund-free-sheets')
+  @Post('payments/print-jobs/:id/succeeded')
   @HttpCode(200)
-  @ApiOperation({ summary: 'SQ-07 Hoàn tờ miễn phí khi hoàn tiền in lỗi (một lần mỗi lệnh)' })
-  hoanTo(@Param('id', ParseUUIDPipe) id: string) {
-    return this.lenh.hoanToMienPhi(id);
+  @ApiOperation({ summary: 'SQ-05 BE 2 báo đã nhận tiền lệnh in (sau khi kiểm chữ ký IPN). Lệnh chuyển sang HELD, chờ nhả tại máy' })
+  daTra(@Param('id', ParseUUIDPipe) id: string, @Body() d: KetQuaThanhToanDto) {
+    return this.lenh.daThanhToan(id, d.payment_ref, d.amount);
+  }
+
+  @Post('payments/print-jobs/:id/failed')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'BE 2 báo thanh toán thất bại hoặc bị hủy: hủy lệnh, nhả tờ miễn phí' })
+  loiTra(@Param('id', ParseUUIDPipe) id: string, @Body() d: LoiThanhToanDto) {
+    return this.lenh.thanhToanLoi(id, d.payment_ref);
+  }
+
+  @Get('print-jobs/:id/refund-check')
+  @ApiOperation({ summary: 'SQ-07 Xem trước hoàn tiền: hạn mức theo bạn đọc, log lỗi máy in, có cần quản trị duyệt' })
+  kiemTraHoan(@Param('id', ParseUUIDPipe) id: string, @Query('requested_by', ParseUUIDPipe) requestedBy: string, @Query('amount') amount?: string) {
+    return this.hoanTien.kiemTra(id, requestedBy, amount ? +amount : undefined);
+  }
+
+  @Post('print-jobs/:id/refunds')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'SQ-07 Ghi nhận hoàn tiền in lỗi (một lần mỗi lệnh, tối đa số đã trừ) và hoàn tờ miễn phí. BE 2 chuyển tiền' })
+  hoan(@Param('id', ParseUUIDPipe) id: string, @Body() d: HoanTienDto) {
+    return this.hoanTien.ghiNhan(id, d);
   }
 }

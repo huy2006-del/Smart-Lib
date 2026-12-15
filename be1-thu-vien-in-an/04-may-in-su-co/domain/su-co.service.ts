@@ -1,40 +1,21 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { BE2_CLIENT, Be2Client } from '../../src/chung/be2/be2.client';
 import { APP_CONFIG, AppConfig } from '../../src/chung/config';
 import { Db } from '../../src/chung/db';
 import { AppError, khongCoQuyen, khongTimThay } from '../../src/chung/loi';
 import { DichVuThongBao } from '../../src/chung/thong-bao';
-import { AuthAgent, AuthUser, coQuyenCoSo } from '../../src/chung/xac-thuc/nguoi-dung';
+import { AuthUser, coQuyenCoSo } from '../../src/chung/xac-thuc/nguoi-dung';
 import { SuCoRepo } from '../data/su-co.repo';
 
-export interface InSuCoOffline {
-  event_id: string;
-  student_code?: string;
-  card_value?: string;
-  sheets: number;
-  original_value?: number;
-  occurred_at: string;
-}
-
-export interface DotSuCoOffline {
-  local_id: string;
-  started_at: string;
-  ended_at?: string;
-  reason: string;
-  per_user_sheet_limit?: number;
-  prints: InSuCoOffline[];
-}
-
 /**
- * Chế độ in miễn phí khi sự cố (BRD 9; UC-37, 45, 50; SQ-08).
- * Bật từ web (quản trị) hoặc công tắc cục bộ tại agent; tự hết hạn sau INCIDENT_DEFAULT_HOURS.
+ * Chế độ in miễn phí khi sự cố, bản rút gọn cho pilot (BRD v1.1 mục 9; UC-37, 45).
+ * Quản trị bật từ web khi cổng thanh toán/BE 2 lỗi; tự hết hạn sau INCIDENT_DEFAULT_HOURS.
+ * Công tắc cục bộ tại agent và in khi server trung tâm sập (UC-50, SQ-08) dời sang bản 1.5.
  * Giao dịch "miễn phí do sự cố" giá trị 0, vẫn lưu số tờ và giá gốc để báo cáo thất thu.
  */
 @Injectable()
 export class SuCoService {
-  private readonly log = new Logger('SuCo');
-
   constructor(
     private readonly db: Db,
     private readonly repo: SuCoRepo,
@@ -95,60 +76,11 @@ export class SuCoService {
       [id],
     );
     const theoNguoi = await this.db.many(
-      `SELECT u.user_id, a.student_code, u.sheets_used, u.original_value FROM incident_usage u JOIN app_user a ON a.id = u.user_id
+      `SELECT u.user_id, a.student_code, u.sheets_used, u.original_value FROM incident_usage u LEFT JOIN app_user a ON a.id = u.user_id
        WHERE u.incident_id = $1 ORDER BY u.sheets_used DESC`,
       [id],
     );
     return { incident: i, totals: tong, by_user: theoNguoi };
-  }
-
-  /**
-   * SQ-08: agent có mạng lại, đồng bộ các đợt bật bằng mã cục bộ và các lần in miễn phí.
-   * Chống trùng: đợt theo local_id (external_ref), lần in theo event_id.
-   */
-  async dongBoTuAgent(agent: AuthAgent, dots: DotSuCoOffline[]) {
-    const out: { local_id: string; incident_id: string; prints_applied: number; prints_duplicate: number; prints_rejected: { event_id: string; reason: string }[] }[] = [];
-    for (const d of dots) {
-      const ref = `${agent.id}:${d.local_id}`;
-      const started = new Date(d.started_at);
-      const autoEnd = new Date(started.getTime() + this.cfg.rules.incidentDefaultHours * 3_600_000);
-      const ended = d.ended_at ? new Date(d.ended_at) : null;
-      const inc = await this.db.one(
-        `INSERT INTO incident_mode (scope, campus_id, source, external_ref, agent_id, reason, per_user_sheet_limit, started_at, auto_end_at, ended_at)
-         VALUES ('CAMPUS',$1,'LOCAL_CODE',$2,$3,$4,$5,$6,$7,$8)
-         ON CONFLICT (external_ref) DO UPDATE SET ended_at = COALESCE(incident_mode.ended_at, EXCLUDED.ended_at)
-         RETURNING *`,
-        [agent.campusId, ref, agent.id, d.reason, d.per_user_sheet_limit ?? this.cfg.rules.incidentDefaultSheetLimit, started, autoEnd, ended && ended < autoEnd ? ended : null],
-      );
-      let applied = 0, dup = 0;
-      const rejected: { event_id: string; reason: string }[] = [];
-      for (const p of d.prints) {
-        const user = p.student_code
-          ? await this.db.one('SELECT id FROM app_user WHERE student_code = $1', [p.student_code])
-          : p.card_value
-            ? await this.db.one('SELECT user_id AS id FROM card_mapping WHERE card_value = $1', [p.card_value])
-            : null;
-        if (!user) {
-          rejected.push({ event_id: p.event_id, reason: 'USER_NOT_FOUND' });
-          continue;
-        }
-        const ok = await this.db.tx(async (c) => {
-          const ins = await c.query(
-            `INSERT INTO incident_print (event_id, incident_id, user_id, agent_id, sheets, original_value, occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
-             ON CONFLICT (event_id) DO NOTHING`,
-            [p.event_id, inc.id, user.id, agent.id, Math.max(0, p.sheets | 0), Math.max(0, p.original_value ?? 0), p.occurred_at],
-          );
-          if (!ins.rowCount) return false;
-          await this.repo.congDung(c, inc.id, user.id, Math.max(0, p.sheets | 0), Math.max(0, p.original_value ?? 0));
-          return true;
-        });
-        ok ? applied++ : dup++;
-      }
-      out.push({ local_id: d.local_id, incident_id: inc.id, prints_applied: applied, prints_duplicate: dup, prints_rejected: rejected });
-      if (applied) this.log.log(`Đồng bộ sự cố ${ref}: ${applied} lần in`);
-      await this.be2.ghiAudit({ actorId: null, action: 'INCIDENT_LOCAL_SYNC', targetType: 'INCIDENT', targetId: inc.id, after: { agent_id: agent.id, local_id: d.local_id, applied } });
-    }
-    return { results: out };
   }
 
   /** Tự hết hạn: chốt ended_at = auto_end_at cho đợt quá giờ */

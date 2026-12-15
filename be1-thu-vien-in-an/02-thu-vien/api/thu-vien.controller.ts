@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ChongTrung } from '../../src/chung/chong-trung';
 import { AuthUser, NguoiDung } from '../../src/chung/xac-thuc/nguoi-dung';
@@ -6,6 +6,7 @@ import { DanhMucService } from '../domain/danh-muc.service';
 import { DatTruocService } from '../domain/dat-truoc.service';
 import { MuonTraService } from '../domain/muon-tra.service';
 import { PhatService } from '../domain/phat.service';
+import { KhongTichHopGuard } from './khong-tich-hop.guard';
 import { DatTruocDto, MuonDto } from './dto';
 
 @ApiTags('02 Thư viện – bạn đọc')
@@ -38,15 +39,15 @@ export class ThuVienController {
   @Post('loans')
   @ChongTrung()
   @ApiOperation({ summary: 'UC-05 Tự mượn bằng quét mã vạch (SQ-02)' })
-  muon(@NguoiDung() u: AuthUser, @Body() d: MuonDto) {
-    return this.muonTra.tuMuon(u, d.barcode, d.campus_id);
+  muon(@NguoiDung() u: AuthUser, @Body() d: MuonDto, @Req() req: any) {
+    return this.muonTra.tuMuon(u, d.barcode, d.campus_id, req.ip);
   }
 
   @Post('returns')
   @ChongTrung()
   @ApiOperation({ summary: 'UC-06 Tự trả sách bằng quét mã vạch' })
-  tra(@NguoiDung() u: AuthUser, @Body() d: MuonDto) {
-    return this.muonTra.tuTra(u, d.barcode, d.campus_id);
+  tra(@NguoiDung() u: AuthUser, @Body() d: MuonDto, @Req() req: any) {
+    return this.muonTra.tuTra(u, d.barcode, d.campus_id, req.ip);
   }
 
   @Post('loans/:id/renew')
@@ -64,7 +65,8 @@ export class ThuVienController {
   }
 
   @Post('reservations')
-  @ApiOperation({ summary: 'UC-08 Đặt trước sách đang có người mượn' })
+  @UseGuards(KhongTichHopGuard)
+  @ApiOperation({ summary: 'UC-08 Đặt trước sách đang có người mượn (tắt khi tích hợp phần mềm thư viện: đặt tại quầy)' })
   dat(@NguoiDung() u: AuthUser, @Body() d: DatTruocDto) {
     return this.datTruoc.dat(u, d.title_id, d.pickup_campus_id);
   }
@@ -90,7 +92,7 @@ export class ThuVienController {
 
   @Post('fines/:id/pay')
   @ChongTrung()
-  @ApiOperation({ summary: 'UC-10 Trả phạt bằng ví (SQ-11)' })
+  @ApiOperation({ summary: 'UC-10 Trả phạt (SQ-11). PER_JOB: trả về link MoMo/VietQR; WALLET: trừ ví' })
   traPhat(@NguoiDung() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.phat.tra(u, id);
   }

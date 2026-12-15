@@ -1,6 +1,7 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
 
-export type VaiTro = 'LIBRARIAN' | 'ADMIN' | 'SUPPORT_L2';
+/** ACCOUNTANT: kế toán/tài chính (v1.1), xem doanh thu, đối soát, lệnh in; không thao tác nghiệp vụ thư viện */
+export type VaiTro = 'LIBRARIAN' | 'ADMIN' | 'SUPPORT_L2' | 'ACCOUNTANT';
 export type NhomBanDoc = 'STUDENT' | 'LECTURER' | 'STAFF';
 
 /** Người dùng đã xác thực, gắn vào request bởi AuthGuard. */
@@ -12,12 +13,8 @@ export interface AuthUser {
   campusIds: string[];
   /** Danh sách CIDR được phép đăng nhập (nhân sự). Rỗng = không giới hạn. */
   networks: string[];
-}
-
-/** Agent tại cơ sở đã xác thực. */
-export interface AuthAgent {
-  id: string;
-  campusId: string;
+  /** Nhân sự đã xác thực hai lớp trong phiên này */
+  mfa?: boolean;
 }
 
 export interface JwtPayload {
@@ -26,6 +23,8 @@ export interface JwtPayload {
   role?: VaiTro;
   cps?: string[];
   nets?: string[];
+  /** Nhân sự đã qua bước xác thực hai lớp trong phiên này */
+  mfa?: boolean;
   typ: 'access' | 'refresh';
 }
 
@@ -34,19 +33,18 @@ export const VAI_TRO = 'vai_tro';
 
 /** Endpoint không cần đăng nhập. */
 export const CongKhai = () => SetMetadata(KIEU_XAC_THUC, 'public');
-/** Endpoint dành cho agent tại cơ sở (header Authorization: Agent <id>:<secret>). */
-export const ChoAgent = () => SetMetadata(KIEU_XAC_THUC, 'agent');
+/** Endpoint dành cho nhân sự đã đăng nhập nhưng CHƯA qua 2FA (thiết lập, xác minh mã). */
+export const ChuaCan2FA = () => SetMetadata(KIEU_XAC_THUC, 'pre-mfa');
 /** Endpoint nội bộ cho BE 2 gọi (header X-Service-Token). */
 export const ChoDichVu = () => SetMetadata(KIEU_XAC_THUC, 'service');
 /** Chỉ nhân sự có một trong các vai trò này. ADMIN luôn được phép. */
 export const CanVaiTro = (...roles: VaiTro[]) => SetMetadata(VAI_TRO, roles);
 
 export const NguoiDung = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user);
-export const AgentHienTai = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthAgent => ctx.switchToHttp().getRequest().agent);
 
 /** Nhân sự có được thao tác trên cơ sở này không (quản trị: mọi cơ sở). */
 export function coQuyenCoSo(u: AuthUser, campusId: string): boolean {
-  if (u.role === 'ADMIN' || u.role === 'SUPPORT_L2') return true;
+  if (u.role === 'ADMIN' || u.role === 'SUPPORT_L2' || u.role === 'ACCOUNTANT') return true;
   return !!u.role && u.campusIds.includes(campusId);
 }
 

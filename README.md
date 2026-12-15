@@ -11,6 +11,8 @@ Mã UC-xx khớp tài liệu Phân tích yêu cầu theo actor.
 | BE 1 | Đã có code, xem [be1-thu-vien-in-an/README.md](be1-thu-vien-in-an/README.md) | Node.js 22, NestJS, PostgreSQL |
 | BE 2, FE | Khung thư mục | Chưa chọn |
 
+Phân công theo BRD v1.1: agent máy in, adapter theo hãng, QR dán trên máy, thanh toán theo lệnh và đối soát thuộc BE 2. BE 1 giữ hàng đợi lệnh in, quy tắc nhả lệnh, chế độ sự cố và tích hợp phần mềm thư viện cũ qua SIP2/API.
+
 ```
 be1-thu-vien-in-an/   BE 1 – Thư viện lõi và In ấn
   01-dinh-danh-phan-quyen/
@@ -19,7 +21,7 @@ be1-thu-vien-in-an/   BE 1 – Thư viện lõi và In ấn
     api/  domain/  data/  tests/
   03-in-an/
     api/  domain/  data/  tests/
-  04-agent-su-co/
+  04-may-in-su-co/
     api/  domain/  data/  tests/
 be2-vi-thanh-toan-ai/   BE 2 – Ví, Thanh toán và Trợ lý AI
   01-bang-gia-vi-so-cai/

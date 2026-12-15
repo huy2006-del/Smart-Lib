@@ -51,7 +51,9 @@ ALTER TABLE loan_policy ADD CONSTRAINT loan_policy_no_overlap EXCLUDE USING gist
 CREATE TABLE loan (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   copy_id           uuid NOT NULL REFERENCES copy(id),
-  user_id           uuid NOT NULL REFERENCES app_user(id),
+  user_id           uuid REFERENCES app_user(id),    -- NULL sau thời hạn lưu lịch sử mượn (ẩn danh hóa)
+  user_group        varchar(20),                     -- giữ lại nhóm để thống kê sau khi ẩn danh
+  external_ref      varchar(100),                    -- mã giao dịch bên phần mềm thư viện (khi tích hợp)
   policy_id         uuid NOT NULL REFERENCES loan_policy(id),
   borrow_campus_id  uuid NOT NULL REFERENCES campus(id),
   return_campus_id  uuid REFERENCES campus(id),
@@ -85,16 +87,20 @@ CREATE TABLE fine (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   loan_id      uuid REFERENCES loan(id),
   user_id      uuid NOT NULL REFERENCES app_user(id),
-  fine_type    varchar(20) NOT NULL CHECK (fine_type IN ('OVERDUE','LOST','DAMAGED')),
+  -- ILS_BALANCE: số dư phí lấy từ phần mềm thư viện khi tích hợp SIP2/API
+  fine_type    varchar(20) NOT NULL CHECK (fine_type IN ('OVERDUE','LOST','DAMAGED','ILS_BALANCE')),
   amount       numeric(12,0) NOT NULL CHECK (amount >= 0),
   status       varchar(20) NOT NULL DEFAULT 'UNPAID' CHECK (status IN ('UNPAID','PAID','WAIVED')),
   payment_ref  varchar(100),              -- mã giao dịch BE 2
+  -- Ghi nhận đã thu sang phần mềm thư viện (SIP2 Fee Paid): NONE khi không tích hợp
+  ils_sync     varchar(10) NOT NULL DEFAULT 'NONE' CHECK (ils_sync IN ('NONE','PENDING','DONE')),
   note         text,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX fine_one_overdue_per_loan ON fine(loan_id) WHERE fine_type = 'OVERDUE';
 CREATE INDEX fine_user_idx ON fine(user_id, status);
+CREATE UNIQUE INDEX fine_one_ils_balance ON fine(user_id) WHERE fine_type = 'ILS_BALANCE' AND status = 'UNPAID';
 
 CREATE TABLE notification_log (
   id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),

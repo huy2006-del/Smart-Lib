@@ -124,9 +124,33 @@ describe('02 Thư viện', () => {
     await db.exec(`UPDATE campus SET self_service_networks = '[]' WHERE id = $1`, [cs1]);
   });
 
-  it('tự mượn bằng mã vạch, gửi lại cùng Idempotency-Key không tạo loan thứ hai', async () => {
-    const r1 = await api(app, sv).post('/loans', 'k-muon-1').send({ barcode: '0100500000', campus_id: cs1 }).expect(201);
-    const r2 = await api(app, sv).post('/loans', 'k-muon-1').send({ barcode: '0100500000', campus_id: cs1 }).expect(201);
+  it('mỗi cơ sở một dải Wi-Fi riêng: quản trị đặt dải, không cho trùng cơ sở khác, app tự nhận cơ sở', async () => {
+    await api(app, thuThu).put(`/admin/campuses/${cs1}/networks`).send({ cidrs: ['10.20.0.0/16'] }).expect(403);
+    await api(app, quanTri).put(`/admin/campuses/${cs1}/networks`).send({ cidrs: ['10.20.0.300/16'] }).expect(400);
+    const r = await api(app, quanTri).put(`/admin/campuses/${cs1}/networks`).send({ cidrs: ['10.20.0.0/16'] }).expect(200);
+    expect(r.body.self_service_networks).toEqual(['10.20.0.0/16']);
+    const trung = await api(app, quanTri).put(`/admin/campuses/${cs2}/networks`).send({ cidrs: ['10.20.5.0/24'] }).expect(409);
+    expect(trung.body.code).toBe('NETWORK_OVERLAP');
+    await api(app, quanTri).put(`/admin/campuses/${cs2}/networks`).send({ cidrs: ['10.30.0.0/16'] }).expect(200);
+
+    const tai1 = await api(app, sv).get('/campuses/current').set('X-Forwarded-For', '10.20.7.8').expect(200);
+    expect(tai1.body).toMatchObject({ in_library_network: true, campus: { id: cs1, code: 'CS1' } });
+    const tai2 = await api(app, sv).get('/campuses/current').set('X-Forwarded-For', '10.30.1.1').expect(200);
+    expect(tai2.body.campus.id).toBe(cs2);
+    const ngoai = await api(app, sv).get('/campuses/current').set('X-Forwarded-For', '113.161.1.1').expect(200);
+    expect(ngoai.body).toEqual({ in_library_network: false, campus: null });
+    const r403 = await api(app, sv).post('/loans', 'k-ngoai-mang-2').send({ barcode: '0100500000' }).set('X-Forwarded-For', '113.161.1.1').expect(403);
+    expect(r403.body.code).toBe('OUTSIDE_LIBRARY_NETWORK');
+  });
+
+  it('tự mượn bằng mã vạch không cần gửi cơ sở (tự điền theo Wi-Fi), gửi lại cùng Idempotency-Key không tạo loan thứ hai', async () => {
+    const r1 = await api(app, sv).post('/loans', 'k-muon-1').send({ barcode: '0100500000' }).set('X-Forwarded-For', '10.20.7.8').expect(201);
+    const r2 = await api(app, sv).post('/loans', 'k-muon-1').send({ barcode: '0100500000' }).set('X-Forwarded-For', '10.20.7.8').expect(201);
+    expect(r1.body.loan.borrow_campus_id).toBe(cs1);
+    await api(app, quanTri).put(`/admin/campuses/${cs1}/networks`).send({ cidrs: [] }).expect(200);
+    await api(app, quanTri).put(`/admin/campuses/${cs2}/networks`).send({ cidrs: [] }).expect(200);
+    const thieu = await api(app, sv2).post('/loans', 'k-thieu-coso').send({ barcode: '0100500001' }).expect(400);
+    expect(thieu.body.code).toBe('CAMPUS_REQUIRED');
     expect(r2.headers['idempotent-replayed']).toBe('true');
     expect(r2.body.loan.id).toBe(r1.body.loan.id);
     loanId = r1.body.loan.id;

@@ -73,9 +73,10 @@ Quy ước: `domain/` chứa quy tắc nghiệp vụ (file `quy-tac-*.ts`, `tinh
 | SQ-01 Đăng nhập Google | `POST /auth/google`, `/auth/refresh`, `GET /me`, `POST /me/consents` |
 | 2FA nhân sự | `POST /auth/mfa/setup`, `/auth/mfa/verify`, quản trị đặt lại `DELETE /admin/staff/:userId/mfa` |
 | UC-03 QR động | `POST /me/qr-token` (30 giây, dùng một lần) |
+| Wi-Fi thư viện từng cơ sở | `PUT /admin/campuses/:id/networks` (quản trị đặt dải, không trùng cơ sở khác), `GET /campuses/current` (app tự điền cơ sở) |
 | Quyền dữ liệu (UC-22, 23, 24, 49) | `GET /me/data-export`, `POST /me/consents/withdraw`, `POST/GET /me/data-requests`, `GET /admin/data-requests`, `POST /admin/data-requests/:id/process` |
 | UC-38 Khóa / mở khóa bạn đọc | `POST /admin/readers/:id/lock`, `/unlock` |
-| SQ-02 Tự mượn / trả / gia hạn | `POST /loans`, `POST /returns`, `POST /loans/:id/renew`, `GET /me/loans` (chỉ trong mạng thư viện) |
+| SQ-02 Tự mượn / trả / gia hạn | `POST /loans`, `POST /returns` (không cần gửi cơ sở, BE 1 nhận theo Wi-Fi), `POST /loans/:id/renew`, `GET /me/loans` |
 | UC-08 Đặt trước | `POST /reservations`, `GET /me/reservations` |
 | SQ-11 Nhắc hạn, phạt | job 7:00 giờ VN; `GET /me/fines`, `POST /fines/:id/pay` |
 | UC-31, SQ-09 Quầy và offline | `POST /counter/loans`, `/counter/returns`, `/counter/sync`, `/counter/conflicts` |
@@ -119,12 +120,12 @@ Tất cả nằm trong `.env` hoặc bảng cấu hình, đổi không cần s�
 - Giai đoạn 1 trả sách đúng cơ sở mượn.
 - Đồng bộ Google Directory: nhóm theo đơn vị tổ chức (`/SinhVien`, `/GiangVien`), mã số SV lấy từ `externalIds`. Cần xác nhận Workspace của trường có mã số SV không.
 - Thu theo từng lệnh in (MoMo/VietQR) là mặc định. Ví nội bộ vẫn giữ trong code (`PAYMENT_MODE=WALLET`), chỉ bật khi có giấy phép NHNN.
-- Mã SIP2 nhận diện bạn đọc bằng mã số SV (`SIP2_PATRON_ID_FIELD=student_code`). Chưa biết trường dùng phần mềm thư viện nào và có bật SIP2 không.
+- Phần mềm thư viện của trường là phần mềm riêng (`ILS_MODE=CUSTOM`), nhận diện bạn đọc bằng mã số SV. Adapter để BE 1 tự nối khi có tài liệu.
 - Hoàn tiền tự động tối đa 3 lần hoặc 50.000đ mỗi bạn đọc trong 30 ngày (`REFUND_*`).
 - Lưu lịch sử mượn 24 tháng, lệnh in 12 tháng, tài khoản không hoạt động 12 tháng, thông báo 90 ngày rồi ẩn danh (`RETENTION_*`).
 - Phải đồng ý xử lý dữ liệu mới được mượn và in. Rút đồng ý thì khóa mượn/in, không xóa dữ liệu đang cần cho nghĩa vụ còn lại (sách đang mượn, phạt chưa trả).
 - Chỉ quản trị xử lý yêu cầu xóa dữ liệu.
-- Dải IP Wi-Fi thư viện nhập vào bảng `campus.self_service_networks`. Để trống nghĩa là chưa giới hạn.
+- Mỗi cơ sở một dải IP Wi-Fi riêng, quản trị nhập trên web (`PUT /admin/campuses/:id/networks`). App không cần chọn cơ sở: BE 1 nhận cơ sở theo IP. Cơ sở chưa có dải thì chưa giới hạn (dùng khi dev).
 - Agent, adapter máy in, mã QR dán trên máy và đối soát thanh toán thuộc **BE 2**. BE 1 chỉ giữ hàng đợi lệnh, quy tắc nhả lệnh và chế độ sự cố.
 
 ## Hợp đồng với BE 2
@@ -147,17 +148,18 @@ Khi BE 2 chốt OpenAPI, chỉ cần sửa file `be2.http.ts`.
 
 ## Tích hợp phần mềm thư viện cũ
 
-Nhà trường giữ phần mềm thư viện đang dùng, BE 1 không thay thế. Chọn bằng `ILS_MODE`:
+Nhà trường giữ phần mềm thư viện đang dùng (phần mềm tự viết, chưa rõ giao thức), BE 1 không thay thế. Chọn bằng `ILS_MODE`:
 
 - `NONE`: BE 1 tự quản lý mượn trả (dùng khi dev hoặc nếu trường không có phần mềm).
 - `SIP2`: `02-thu-vien/data/tich-hop/sip2.adapter.ts` nói chuyện SIP2 qua TCP (93 đăng nhập, 63 thông tin bạn đọc, 11 mượn, 09 trả, 29 gia hạn, 17 thông tin sách, 37 thanh toán phí).
 - `REST`: `rest.adapter.ts`, đường dẫn API đang là giả định, sửa khi biết phần mềm cụ thể.
+- `CUSTOM`: **phần mềm thư viện riêng của trường (đã chốt 16/12)**. Khung ở `02-thu-vien/data/tich-hop/phan-mem-rieng.adapter.ts`: viết thân 6 hàm (`muon`, `tra`, `giaHan`, `banSach`, `banDoc`, `ghiNhanTraPhi`) theo quy ước ghi trong file, nhận diện bạn đọc bằng **mã số SV**. Chưa viết thì mọi lời gọi trả 503 `ILS_UNAVAILABLE`, không cho mượn âm thầm.
 
 Khi bật tích hợp, phần mềm cũ là nguồn chuẩn. BE 1 chỉ giữ bản sao lượt mượn để app hiển thị, nhắc hạn và thu phí qua MoMo. Các API quầy, danh mục, đặt trước, báo mất sách trả `409 MANAGED_BY_ILS` vì thủ thư làm trên phần mềm cũ.
 
 ## Việc còn lại
 
 - Gắn FCM/APNs thật cho `DichVuThongBao` (hiện chỉ ghi log).
-- Chạy thử adapter SIP2 với phần mềm thư viện thật của trường, sửa `rest.adapter.ts` nếu trường chỉ có REST.
+- Viết `phan-mem-rieng.adapter.ts` khi có tài liệu phần mềm thư viện của trường.
 - Lệnh đã nhả mà máy mất liên lạc lâu: hiện có `GET /admin/print-jobs/stuck` để thủ thư kiểm tra, chưa tự xử lý.
 - Công tắc cục bộ và in offline đầy đủ chuyển sang bản 1.5 (cần BE 2 làm phía agent trước).

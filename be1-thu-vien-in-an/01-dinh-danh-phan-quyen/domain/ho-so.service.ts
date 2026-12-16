@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { APP_CONFIG, AppConfig } from '../../src/chung/config';
 import { Db } from '../../src/chung/db';
+import { kiemTraDanhSachCidr, timCoSoTheoIp } from '../../src/chung/mang-thu-vien';
 import { AppError, khongTimThay, xungDot } from '../../src/chung/loi';
 import { AuthUser } from '../../src/chung/xac-thuc/nguoi-dung';
 import { NguoiDungRepo } from '../data/nguoi-dung.repo';
@@ -190,6 +191,23 @@ export class HoSoService {
 
   dsCoSo() {
     return this.db.many('SELECT * FROM campus ORDER BY code');
+  }
+
+  /** App gọi khi mở màn tự mượn hoặc in: tự điền cơ sở theo Wi-Fi thư viện đang kết nối */
+  async coSoTheoMang(ip: string) {
+    const cs = await timCoSoTheoIp(this.db, ip);
+    return { in_library_network: !!cs, campus: cs };
+  }
+
+  /** Quản trị đặt dải IP Wi-Fi riêng cho một cơ sở; không được trùng dải của cơ sở khác */
+  async datMangCoSo(campusId: string, cidrs: string[]) {
+    const ds = [...new Set(cidrs.map((c) => c.trim()).filter(Boolean))];
+    const khac = await this.db.many<{ code: string; self_service_networks: string[] }>(
+      'SELECT code, self_service_networks FROM campus WHERE id <> $1', [campusId]);
+    kiemTraDanhSachCidr(ds, khac.map((k) => ({ code: k.code, nets: k.self_service_networks ?? [] })));
+    const r = await this.db.one('UPDATE campus SET self_service_networks = $2::jsonb WHERE id = $1 RETURNING *', [campusId, JSON.stringify(ds)]);
+    if (!r) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy cơ sở');
+    return r;
   }
 
   taoCoSo(code: string, name: string, isPilot: boolean) {

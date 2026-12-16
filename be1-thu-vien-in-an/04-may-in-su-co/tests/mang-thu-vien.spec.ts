@@ -16,3 +16,18 @@ describe('Chỉ nhận tự mượn và nhả lệnh in từ mạng thư viện'
     await expect(kiemTraMangThuVien(dbGia([]), 'cs', '1.2.3.4')).resolves.toBeUndefined();
   });
 });
+
+describe('Dải Wi-Fi riêng của từng cơ sở', () => {
+  const { kiemTraDanhSachCidr } = require('../../src/chung/mang-thu-vien');
+  it('nhận CIDR hợp lệ không trùng cơ sở khác', () => {
+    expect(() => kiemTraDanhSachCidr(['10.20.0.0/16', '113.161.50.7'], [{ code: 'CS2', nets: ['10.30.0.0/16'] }])).not.toThrow();
+  });
+  it('từ chối CIDR sai định dạng', () => {
+    expect(() => kiemTraDanhSachCidr(['10.20.0.0/33'], [])).toThrow(expect.objectContaining({ code: 'INVALID_CIDR' }));
+    expect(() => kiemTraDanhSachCidr(['abc'], [])).toThrow(expect.objectContaining({ code: 'INVALID_CIDR' }));
+  });
+  it('từ chối dải trùng hoặc chứa dải của cơ sở khác', () => {
+    expect(() => kiemTraDanhSachCidr(['10.20.5.0/24'], [{ code: 'CS1', nets: ['10.20.0.0/16'] }])).toThrow(expect.objectContaining({ code: 'NETWORK_OVERLAP' }));
+    expect(() => kiemTraDanhSachCidr(['10.0.0.0/8'], [{ code: 'CS1', nets: ['10.20.0.0/16'] }])).toThrow(expect.objectContaining({ code: 'NETWORK_OVERLAP' }));
+  });
+});

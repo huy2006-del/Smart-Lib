@@ -5,7 +5,7 @@ import { Db } from '../../src/chung/db';
 import { AppError, khongCoQuyen, khongTimThay } from '../../src/chung/loi';
 import { ngayVN, toYmd } from '../../src/chung/thoi-gian';
 import { AuthUser, coQuyenCoSo } from '../../src/chung/xac-thuc/nguoi-dung';
-import { kiemTraMangThuVien } from '../../src/chung/mang-thu-vien';
+import { xacDinhCoSo } from '../../src/chung/mang-thu-vien';
 import { NguoiDungRepo } from '../../01-dinh-danh-phan-quyen/data/nguoi-dung.repo';
 import { THU_VIEN_NGOAI, ThuVienNgoai } from '../data/tich-hop/thu-vien-ngoai';
 import { LoanRow, ThuVienRepo } from '../data/thu-vien.repo';
@@ -62,7 +62,7 @@ export class MuonTraService {
 
   /** Mã bạn đọc gửi sang phần mềm thư viện (mã số SV hoặc mã thẻ) */
   async maBanDocNgoai(userId: string): Promise<string> {
-    const r = this.cfg.ils.sip2.patronIdField === 'card'
+    const r = this.cfg.ils.mode !== 'CUSTOM' && this.cfg.ils.sip2.patronIdField === 'card'
       ? await this.db.one<{ v: string }>(`SELECT card_value AS v FROM card_mapping WHERE user_id = $1 AND active ORDER BY created_at LIMIT 1`, [userId])
       : await this.db.one<{ v: string }>(`SELECT student_code AS v FROM app_user WHERE id = $1`, [userId]);
     if (!r?.v) throw new AppError(422, 'NO_PATRON_ID', 'Tài khoản chưa có mã bạn đọc trong phần mềm thư viện, vui lòng liên hệ thủ thư');
@@ -153,8 +153,8 @@ export class MuonTraService {
   }
 
   /** Tự mượn bằng app (UC-05). Chỉ nhận từ mạng thư viện để chặn quét mã vạch trên ảnh chụp. */
-  async tuMuon(u: AuthUser, barcode: string, campusId: string, ip = '') {
-    await kiemTraMangThuVien(this.db, campusId, ip);
+  async tuMuon(u: AuthUser, barcode: string, campusIdApp: string | undefined, ip = '') {
+    const campusId = await xacDinhCoSo(this.db, ip, campusIdApp);
     await this.canDongY(u.id);
     if (!this.tichHop) return this.muon({ userId: u.id, barcode, campusId, channel: 'APP_SELF' });
 
@@ -211,8 +211,8 @@ export class MuonTraService {
     return { loan_id: loan.id, returned_at: at, days_late: phat.soNgayTre, fine_amount: phat.soTien, held_for_reservation: !!giu };
   }
 
-  async tuTra(u: AuthUser, barcode: string, campusId: string, ip = '') {
-    await kiemTraMangThuVien(this.db, campusId, ip);
+  async tuTra(u: AuthUser, barcode: string, campusIdApp: string | undefined, ip = '') {
+    const campusId = await xacDinhCoSo(this.db, ip, campusIdApp);
     if (!this.tichHop) return this.db.tx((c) => this.traTrongTx(c, { barcode, campusId, chiChoNguoiMuon: u.id }));
     const loan = await this.db.one(
       `SELECT l.user_id FROM loan l JOIN copy c ON c.id = l.copy_id WHERE c.barcode = $1 AND l.returned_at IS NULL`,

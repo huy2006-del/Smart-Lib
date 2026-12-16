@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BE2_CLIENT, Be2Client } from '../../src/chung/be2/be2.client';
 import { AuthUser, CanVaiTro, NguoiDung } from '../../src/chung/xac-thuc/nguoi-dung';
 import { HoSoService } from '../domain/ho-so.service';
-import { DatNhanSuDto, TaoCoSoDto, ThemTheDto } from './dto';
+import { DatNhanSuDto, MangCoSoDto, TaoCoSoDto, ThemTheDto } from './dto';
 
 @ApiTags('01 Định danh – quản trị')
 @ApiBearerAuth()
@@ -69,5 +69,14 @@ export class QuanTriNguoiDungController {
   @ApiOperation({ summary: 'Thêm cơ sở' })
   taoCoSo(@Body() d: TaoCoSoDto) {
     return this.hoSo.taoCoSo(d.code, d.name, d.is_pilot ?? false);
+  }
+
+  @CanVaiTro('ADMIN')
+  @Put('campuses/:id/networks')
+  @ApiOperation({ summary: 'Đặt dải IP Wi-Fi riêng của cơ sở (app tự nhận cơ sở theo dải này)' })
+  async datMang(@Param('id', ParseUUIDPipe) id: string, @Body() d: MangCoSoDto, @NguoiDung() u: AuthUser, @Req() req: any) {
+    const r = await this.hoSo.datMangCoSo(id, d.cidrs);
+    await this.be2.ghiAudit({ actorId: u.id, action: 'CAMPUS_NETWORK_SET', targetType: 'CAMPUS', targetId: id, after: { cidrs: r.self_service_networks }, ip: req.ip });
+    return r;
   }
 }

@@ -106,3 +106,11 @@ export class XuLyYeuCauDto {
 export class KhoaTaiKhoanDto {
   @ApiProperty({ description: 'Lý do khóa/mở khóa thủ công' }) @IsString() @Length(3, 500) reason: string;
 }
+
+export class MangCoSoDto {
+  @ApiProperty({ example: ['113.161.50.0/24', '10.20.0.0/16'], description: 'Dải IP Wi-Fi thư viện của cơ sở (IPv4/CIDR). Rỗng = không giới hạn' })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  cidrs: string[];
+}

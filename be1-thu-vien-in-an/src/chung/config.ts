@@ -49,7 +49,7 @@ export function loadConfig() {
     },
     /** Tích hợp phần mềm thư viện hiện có của trường. NONE: BE 1 tự quản danh mục và mượn trả */
     ils: {
-      mode: str('ILS_MODE', 'NONE') as 'NONE' | 'SIP2' | 'REST',
+      mode: str('ILS_MODE', 'NONE') as 'NONE' | 'SIP2' | 'REST' | 'CUSTOM',
       sip2: {
         host: str('SIP2_HOST'),
         port: int('SIP2_PORT', 6001),
@@ -63,6 +63,8 @@ export function loadConfig() {
         encoding: str('SIP2_ENCODING', 'utf8') as 'utf8' | 'latin1',
       },
       rest: { baseUrl: str('ILS_REST_BASE_URL'), token: str('ILS_REST_TOKEN') },
+      /** ILS_MODE=CUSTOM: phần mềm thư viện riêng của trường, hau tự viết adapter (phan-mem-rieng.adapter.ts) */
+      custom: { baseUrl: str('ILS_CUSTOM_BASE_URL'), token: str('ILS_CUSTOM_TOKEN') },
     },
     be2: {
       mode: str('BE2_MODE', 'fake') as 'fake' | 'http',

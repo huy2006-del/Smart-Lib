@@ -8,7 +8,7 @@ import { DongBoOfflineService } from '../domain/dong-bo-offline.service';
 import { MuonTraService } from '../domain/muon-tra.service';
 import { PhatService } from '../domain/phat.service';
 import {
-  BanSachDto, BaoMatDto, ChinhSachDto, ChuyenKeDto, DauSachDto, DongBoOfflineDto, GiaiQuyetDto, KetThucChinhSachDto, MienPhatDto, MuonDto,
+  BanSachDto, BaoMatDto, ChinhSachDto, ChuyenKeDto, DauSachDto, DongBoOfflineDto, GiaiQuyetDto, KetThucChinhSachDto, MienPhatDto, TraTaiQuayDto,
   MuonTaiQuayDto, NhapHangLoatDto, SuaDauSachDto,
 } from './dto';
 import { KhongTichHopGuard } from './khong-tich-hop.guard';
@@ -38,7 +38,7 @@ export class QuanTriThuVienController {
   @Post('counter/returns')
   @UseGuards(KhongTichHopGuard)
   @ApiOperation({ summary: 'UC-31 Trả tại quầy' })
-  tra(@NguoiDung() u: AuthUser, @Body() d: MuonDto) {
+  tra(@NguoiDung() u: AuthUser, @Body() d: TraTaiQuayDto) {
     return this.muonTra.traTaiQuay(u, d.barcode, d.campus_id);
   }
 

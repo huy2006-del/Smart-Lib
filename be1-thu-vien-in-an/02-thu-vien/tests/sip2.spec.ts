@@ -96,3 +96,14 @@ describe('SIP2 – adapter qua TCP', () => {
     await expect(b.tra('1')).rejects.toThrow('SIP2');
   });
 });
+
+describe('Khung tích hợp phần mềm thư viện riêng (ILS_MODE=CUSTOM)', () => {
+  const { PhanMemRiengAdapter } = require('../data/tich-hop/phan-mem-rieng.adapter');
+  const { ThuVienNgoaiLoi } = require('../data/tich-hop/thu-vien-ngoai');
+  it('chưa viết thì báo lỗi kỹ thuật rõ ràng (BE 1 trả 503 ILS_UNAVAILABLE), không âm thầm cho mượn', async () => {
+    const a = new PhanMemRiengAdapter('', '');
+    expect(a.mode).toBe('CUSTOM');
+    await expect(a.muon('22510423', '0100500000')).rejects.toBeInstanceOf(ThuVienNgoaiLoi);
+    await expect(a.ghiNhanTraPhi('22510423', 5000, 'x')).rejects.toThrow(/phan-mem-rieng.adapter.ts/);
+  });
+});

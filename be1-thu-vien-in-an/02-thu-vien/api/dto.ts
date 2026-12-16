@@ -10,12 +10,33 @@ export class MuonDto {
   @Length(1, 50)
   barcode: string;
 
-  @ApiProperty({ description: 'Cơ sở bạn đọc đang đứng' })
+  @ApiPropertyOptional({ description: 'Không cần gửi: BE 1 tự nhận cơ sở theo Wi-Fi thư viện. Chỉ dùng khi dev chưa cấu hình dải IP' })
+  @IsOptional()
+  @IsUUID()
+  campus_id?: string;
+}
+
+export class TraTaiQuayDto {
+  @ApiProperty({ example: '0100500000', description: 'Mã vạch trên sách' })
+  @IsString()
+  @Length(1, 50)
+  barcode: string;
+
+  @ApiProperty({ description: 'Cơ sở của quầy' })
   @IsUUID()
   campus_id: string;
 }
 
-export class MuonTaiQuayDto extends MuonDto {
+export class MuonTaiQuayDto {
+  @ApiProperty({ example: '0100500000', description: 'Mã vạch trên sách' })
+  @IsString()
+  @Length(1, 50)
+  barcode: string;
+
+  @ApiProperty({ description: 'Cơ sở của quầy' })
+  @IsUUID()
+  campus_id: string;
+
   @ApiProperty({ description: 'Mã số SV hoặc mã thẻ từ/NFC/mã vạch' })
   @IsString()
   @Length(1, 100)

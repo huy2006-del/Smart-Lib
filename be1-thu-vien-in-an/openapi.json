@@ -160,6 +160,26 @@
         ]
       }
     },
+    "/campuses/current": {
+      "get": {
+        "operationId": "XacThucController_coSoHienTai",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cơ sở theo Wi-Fi thư viện đang kết nối (app tự điền cơ sở, null nếu ngoài thư viện)",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
     "/campuses": {
       "get": {
         "operationId": "XacThucController_coSo",
@@ -379,6 +399,45 @@
           }
         ],
         "summary": "Thêm cơ sở",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/admin/campuses/{id}/networks": {
+      "put": {
+        "operationId": "QuanTriNguoiDungController_datMang",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MangCoSoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Đặt dải IP Wi-Fi riêng của cơ sở (app tự nhận cơ sở theo dải này)",
         "tags": [
           "01 Định danh – quản trị"
         ]
@@ -1104,7 +1163,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MuonDto"
+                "$ref": "#/components/schemas/TraTaiQuayDto"
               }
             }
           }
@@ -2632,6 +2691,25 @@
           "name"
         ]
       },
+      "MangCoSoDto": {
+        "type": "object",
+        "properties": {
+          "cidrs": {
+            "example": [
+              "113.161.50.0/24",
+              "10.20.0.0/16"
+            ],
+            "description": "Dải IP Wi-Fi thư viện của cơ sở (IPv4/CIDR). Rỗng = không giới hạn",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "cidrs"
+        ]
+      },
       "MaXacThucDto": {
         "type": "object",
         "properties": {
@@ -2699,12 +2777,11 @@
           },
           "campus_id": {
             "type": "string",
-            "description": "Cơ sở bạn đọc đang đứng"
+            "description": "Không cần gửi: BE 1 tự nhận cơ sở theo Wi-Fi thư viện. Chỉ dùng khi dev chưa cấu hình dải IP"
           }
         },
         "required": [
-          "barcode",
-          "campus_id"
+          "barcode"
         ]
       },
       "DatTruocDto": {
@@ -2733,7 +2810,7 @@
           },
           "campus_id": {
             "type": "string",
-            "description": "Cơ sở bạn đọc đang đứng"
+            "description": "Cơ sở của quầy"
           },
           "reader": {
             "type": "string",
@@ -2744,6 +2821,24 @@
           "barcode",
           "campus_id",
           "reader"
+        ]
+      },
+      "TraTaiQuayDto": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string",
+            "example": "0100500000",
+            "description": "Mã vạch trên sách"
+          },
+          "campus_id": {
+            "type": "string",
+            "description": "Cơ sở của quầy"
+          }
+        },
+        "required": [
+          "barcode",
+          "campus_id"
         ]
       },
       "GiaoDichOfflineDto": {

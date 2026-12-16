@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../src/chung/config';
 import { NoiBoThuVienController } from './api/noi-bo-thu-vien.controller';
+import { PhanMemRiengAdapter } from './data/tich-hop/phan-mem-rieng.adapter';
 import { RestAdapter } from './data/tich-hop/rest.adapter';
 import { Sip2Adapter } from './data/tich-hop/sip2.adapter';
 import { KhongTichHop, THU_VIEN_NGOAI } from './data/tich-hop/thu-vien-ngoai';
@@ -29,7 +30,9 @@ import { PhatService } from './domain/phat.service';
           ? new Sip2Adapter(c.ils.sip2)
           : c.ils.mode === 'REST'
             ? new RestAdapter(c.ils.rest.baseUrl, c.ils.rest.token)
-            : new KhongTichHop(),
+            : c.ils.mode === 'CUSTOM'
+              ? new PhanMemRiengAdapter(c.ils.custom.baseUrl, c.ils.custom.token)
+              : new KhongTichHop(),
     },
     ThuVienRepo, MuonTraService, DatTruocService, PhatService, DanhMucService, ChinhSachService, DongBoOfflineService, BaoCaoService, NhacHanJob],
   exports: [MuonTraService, NhacHanJob, DatTruocService, PhatService, THU_VIEN_NGOAI],

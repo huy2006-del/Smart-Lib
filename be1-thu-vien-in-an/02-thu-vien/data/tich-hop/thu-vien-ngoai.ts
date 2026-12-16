@@ -32,7 +32,7 @@ export interface ThongTinBanSachNgoai {
 }
 
 export interface ThuVienNgoai {
-  readonly mode: 'NONE' | 'SIP2' | 'REST';
+  readonly mode: 'NONE' | 'SIP2' | 'REST' | 'CUSTOM';
   muon(patronId: string, barcode: string): Promise<KetQuaLuuThong>;
   tra(barcode: string): Promise<KetQuaLuuThong>;
   giaHan(patronId: string, barcode: string): Promise<KetQuaLuuThong>;

@@ -1,0 +1,125 @@
+"""Cấu hình đọc từ biến môi trường (.env). Xem .env.example ở gốc repo để biết ý nghĩa từng biến."""
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _ds(v: object) -> list[str]:
+    if isinstance(v, str):
+        return [s.strip() for s in v.split(",") if s.strip()]
+    return list(v or [])  # type: ignore[arg-type]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
+
+    ENVIRONMENT: Literal["local", "test", "staging", "production"] = "local"
+    DATABASE_URL: str = "postgresql+psycopg://smartlib:smartlib@localhost:5432/smartlib_be1"
+    # Đường gốc khi chạy sau Traefik (ví dụ /api). Chỉ ảnh hưởng tài liệu /docs.
+    ROOT_PATH: str = ""
+    # Lấy IP thật từ X-Forwarded-For (bật khi chạy sau Traefik; Traefik tự bỏ header giả từ ngoài vào)
+    TRUST_PROXY: bool = True
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost", "http://localhost:5173"]
+    )
+
+    # ===== Xác thực =====
+    JWT_SECRET: str = "dev-secret-chi-dung-khi-dev-doi-khi-chay-that"
+    ACCESS_TOKEN_TTL_MINUTES: int = 15
+    REFRESH_TOKEN_TTL_DAYS: int = 30
+    STAFF_REFRESH_TOKEN_TTL_HOURS: int = 12
+    GOOGLE_CLIENT_IDS: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    GOOGLE_ALLOWED_DOMAIN: str = ""
+    GOOGLE_DIRECTORY_SA_JSON: str = ""
+    GOOGLE_DIRECTORY_ADMIN_EMAIL: str = ""
+    AUTH_DEV_LOGIN: bool = False
+    QR_TOKEN_TTL_SECONDS: int = 30
+    CONSENT_VERSION: str = "2026-09"
+    STAFF_MFA_REQUIRED: bool = True
+    MFA_ENC_KEY: str = ""
+    MFA_ISSUER: str = "Smart-Lib"
+
+    # ===== BE 2 =====
+    BE2_MODE: Literal["fake", "http"] = "fake"
+    BE2_BASE_URL: str = "http://localhost:3002"
+    SERVICE_TOKEN: str = "dev-service-token"
+
+    # ===== Thanh toán lệnh in =====
+    PAYMENT_MODE: Literal["PER_JOB", "WALLET"] = "PER_JOB"
+    PRINT_PAYMENT_TIMEOUT_MINUTES: int = 15
+
+    # ===== Phần mềm thư viện của trường (ILS) =====
+    ILS_MODE: Literal["NONE", "SIP2", "REST", "CUSTOM"] = "NONE"
+    SIP2_HOST: str = ""
+    SIP2_PORT: int = 6001
+    SIP2_USER: str = ""
+    SIP2_PASSWORD: str = ""
+    SIP2_LOCATION: str = ""
+    SIP2_INSTITUTION: str = ""
+    SIP2_TIMEOUT_MS: int = 5000
+    SIP2_PATRON_ID_FIELD: Literal["student_code", "card"] = "student_code"
+    SIP2_ENCODING: Literal["utf8", "latin1"] = "utf8"
+    ILS_REST_BASE_URL: str = ""
+    ILS_REST_TOKEN: str = ""
+    ILS_CUSTOM_BASE_URL: str = ""
+    ILS_CUSTOM_TOKEN: str = ""
+
+    # ===== Kho file =====
+    STORAGE_MODE: Literal["memory", "s3"] = "memory"
+    S3_ENDPOINT: str = ""
+    S3_PUBLIC_ENDPOINT: str = ""
+    S3_REGION: str = "vn-hcm-1"
+    S3_BUCKET: str = "smartlib-print"
+    S3_ACCESS_KEY: str = ""
+    S3_SECRET_KEY: str = ""
+    PUBLIC_BASE_URL: str = "http://localhost:8000"
+    CLAMAV_HOST: str = ""
+    CLAMAV_PORT: int = 3310
+    SOFFICE_BIN: str = ""
+    MAX_UPLOAD_MB: int = 50
+
+    # ===== Quy tắc nghiệp vụ (chốt 16/12/2026) =====
+    PRINT_JOB_HOLD_HOURS: int = 24
+    PRINT_QUOTE_TTL_MINUTES: int = 15
+    FREE_SHEETS_PER_MONTH: int = 3
+    FREE_SHEETS_GROUPS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["STUDENT", "LECTURER", "STAFF"])
+    FREE_SHEETS_ONLY_A4_BW: bool = False
+    INCIDENT_DEFAULT_HOURS: int = 1
+    INCIDENT_DEFAULT_SHEET_LIMIT: int = 20
+    RESERVATION_HOLD_DAYS: int = 3
+    BLOCK_BORROW_ON_UNPAID_FINES: bool = False
+    REFUND_MAX_COUNT_PER_READER_30D: int = 3
+    REFUND_MAX_AMOUNT_PER_READER_30D: int = 100_000
+
+    # ===== Thời hạn lưu dữ liệu cá nhân =====
+    RETENTION_LOAN_HISTORY_MONTHS: int = 24
+    RETENTION_PRINT_JOB_MONTHS: int = 12
+    RETENTION_INACTIVE_ACCOUNT_MONTHS: int = 12
+    RETENTION_NOTIFICATION_DAYS: int = 90
+
+    SCHEDULER_ENABLED: bool = True
+
+    @field_validator("GOOGLE_CLIENT_IDS", "FREE_SHEETS_GROUPS", "CORS_ORIGINS", mode="before")
+    @classmethod
+    def _tach_dau_phay(cls, v: object) -> list[str]:
+        return _ds(v)
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _driver_psycopg(cls, v: str) -> str:
+        # Chấp nhận cả postgres:// và postgresql:// cho tiện, luôn dùng psycopg 3
+        for p in ("postgres://", "postgresql://"):
+            if v.startswith(p):
+                return "postgresql+psycopg://" + v[len(p) :]
+        return v
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

@@ -1,0 +1,140 @@
+"""Xác thực và phân quyền dùng chung.
+
+Mặc định mọi endpoint cần access token của người dùng. Phân quyền xử lý ở BE theo vai trò và cơ sở
+(BRD mục 3), không dựa vào FE ẩn nút. Mọi nhân sự bắt buộc 2FA (BRD v1.1 mục 8).
+
+Cách dùng trong router:
+    u: NguoiDung                      # bạn đọc hoặc nhân sự đã đăng nhập
+    u: NhanSuChuaCan2FA               # nhân sự đang thiết lập / nhập mã 2FA
+    u = Depends(can_vai_tro("LIBRARIAN"))   # chỉ nhân sự có vai trò (ADMIN luôn được)
+    dependencies=[Depends(dich_vu)]   # BE 2 gọi, header X-Service-Token
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Annotated, Any, Literal
+
+import jwt
+from fastapi import Depends, Header, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.config import settings
+from app.core.loi import AppError, khong_co_quyen
+from app.core.mang import ip_trong_cidr
+from app.core.thoi_gian import bay_gio
+
+_bearer = HTTPBearer(auto_error=False)
+Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
+
+VaiTro = Literal["LIBRARIAN", "ADMIN", "SUPPORT_L2", "ACCOUNTANT"]
+NhomBanDoc = Literal["STUDENT", "LECTURER", "STAFF"]
+
+
+@dataclass
+class AuthUser:
+    id: str
+    group: str
+    role: str | None = None
+    # Cơ sở nhân sự được phép thao tác. Quản trị: rỗng = tất cả
+    campus_ids: list[str] = field(default_factory=list)
+    # CIDR được phép đăng nhập (nhân sự). Rỗng = không giới hạn
+    networks: list[str] = field(default_factory=list)
+    mfa: bool = False
+
+
+def bam_sha256(s: str) -> str:
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+def ky_token(payload: dict[str, Any], ttl: timedelta) -> str:
+    now = bay_gio()
+    return jwt.encode({**payload, "iat": now, "exp": now + ttl}, settings.JWT_SECRET, algorithm="HS256")
+
+
+def giai_token(token: str) -> dict[str, Any]:
+    try:
+        return jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise AppError(401, "TOKEN_INVALID", "Phiên đăng nhập hết hạn hoặc không hợp lệ")
+
+
+def ip_client(req: Request) -> str:
+    if settings.TRUST_PROXY:
+        xff = req.headers.get("x-forwarded-for")
+        if xff:
+            return xff.split(",")[0].strip()
+    return req.client.host if req.client else ""
+
+
+def co_quyen_co_so(u: AuthUser, campus_id: Any) -> bool:
+    """Nhân sự có được thao tác trên cơ sở này không (quản trị, hỗ trợ, kế toán: mọi cơ sở)."""
+    if u.role in ("ADMIN", "SUPPORT_L2", "ACCOUNTANT"):
+        return True
+    return bool(u.role) and str(campus_id) in u.campus_ids
+
+
+def _doc_user(req: Request, cred: HTTPAuthorizationCredentials | None, pre_mfa: bool) -> tuple[AuthUser, bool]:
+    token = cred.credentials if cred else ""
+    if not token:
+        raise AppError(401, "UNAUTHORIZED", "Chưa đăng nhập")
+    p = giai_token(token)
+    if p.get("typ") != "access":
+        raise AppError(401, "TOKEN_INVALID", "Sai loại token")
+    u = AuthUser(
+        id=p["sub"],
+        group=p.get("grp", "STUDENT"),
+        role=p.get("role"),
+        campus_ids=p.get("cps") or [],
+        networks=p.get("nets") or [],
+        mfa=bool(p.get("mfa")),
+    )
+    # Hạn chế nơi đăng nhập của nhân sự (mạng nội bộ cơ sở)
+    if u.role and u.networks and not any(ip_trong_cidr(ip_client(req), n) for n in u.networks):
+        raise khong_co_quyen("Tài khoản nhân sự chỉ dùng được trong mạng của cơ sở")
+    chua_2fa = bool(u.role) and settings.STAFF_MFA_REQUIRED and not u.mfa and not pre_mfa
+    return u, chua_2fa
+
+
+def lay_nguoi_dung(req: Request, cred: Bearer) -> AuthUser:
+    u, chua_2fa = _doc_user(req, cred, pre_mfa=False)
+    if chua_2fa:
+        # Nhân sự chưa qua 2FA chỉ dùng được chức năng bạn đọc của chính mình
+        u.role = None
+        u.campus_ids = []
+    return u
+
+
+def lay_nhan_su_chua_2fa(req: Request, cred: Bearer) -> AuthUser:
+    u, _ = _doc_user(req, cred, pre_mfa=True)
+    return u
+
+
+def can_vai_tro(*roles: str) -> Any:
+    """Chỉ nhân sự có một trong các vai trò. ADMIN luôn được phép."""
+
+    def dep(req: Request, cred: Bearer) -> AuthUser:
+        u, chua_2fa = _doc_user(req, cred, pre_mfa=False)
+        if chua_2fa:
+            raise AppError(401, "MFA_REQUIRED", "Tài khoản nhân sự cần xác thực hai lớp trước khi thao tác")
+        if not u.role:
+            raise khong_co_quyen()
+        if u.role != "ADMIN" and u.role not in roles:
+            raise khong_co_quyen()
+        return u
+
+    return Depends(dep)
+
+
+def dich_vu(x_service_token: Annotated[str | None, Header()] = None) -> None:
+    """Endpoint nội bộ cho BE 2 gọi."""
+    if not x_service_token or not hmac.compare_digest(x_service_token, settings.SERVICE_TOKEN):
+        raise AppError(401, "UNAUTHORIZED", "Sai token dịch vụ")
+
+
+NguoiDung = Annotated[AuthUser, Depends(lay_nguoi_dung)]
+NhanSuChuaCan2FA = Annotated[AuthUser, Depends(lay_nhan_su_chua_2fa)]
+IpClient = Annotated[str, Depends(ip_client)]

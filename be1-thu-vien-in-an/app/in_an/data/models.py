@@ -139,4 +139,7 @@ class PrintRefund(SQLModel, table=True):
     has_error_log: bool
     requested_by: uuid.UUID = Field(foreign_key="app_user.id")
     approved_by: uuid.UUID | None = Field(default=None, foreign_key="app_user.id")
+    # BY_BE2 | PENDING | DONE | NONE (migration 0002): ai chuyển tiền và đã chuyển chưa
+    transfer_status: str = Field(default="BY_BE2", max_length=10, sa_column_kwargs={"server_default": "BY_BE2"})
+    transfer_attempts: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     created_at: datetime | None = cot_tao_luc()

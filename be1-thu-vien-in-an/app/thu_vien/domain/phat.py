@@ -70,6 +70,17 @@ def cua_toi(u: AuthUser, status: str | None) -> list[dict[str, Any]]:
     )
 
 
+def ds_cua_ban_doc(user_id: str, status: str | None) -> list[dict[str, Any]]:
+    """Thủ thư xem khoản phạt của một bạn đọc tại quầy (để thu hoặc chuyển quản trị miễn)."""
+    dong_bo_phi(user_id)
+    return db.many(
+        """SELECT f.*, t.name AS title_name, l.due_date, l.returned_at, c.barcode
+           FROM fine f LEFT JOIN loan l ON l.id = f.loan_id LEFT JOIN copy c ON c.id = l.copy_id LEFT JOIN title t ON t.id = c.title_id
+           WHERE f.user_id = :u AND (CAST(:s AS text) IS NULL OR f.status = :s) ORDER BY f.created_at DESC""",
+        {"u": user_id, "s": status},
+    )
+
+
 def tra(u: AuthUser, fine_id: str) -> dict[str, Any] | None:
     """Trả phạt. PER_JOB: tạo giao dịch MoMo/VietQR, BE 2 báo kết quả về /internal/payments/fines/{id}/succeeded.
     WALLET: trừ ví ngay. Phạt trễ hạn của sách chưa trả vẫn còn tăng nên chỉ trả được khi đã trả sách.

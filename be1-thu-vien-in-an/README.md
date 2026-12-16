@@ -98,10 +98,23 @@ Giữ nguyên như bản NestJS (xem `tests/e2e/test_luong_chinh.py` để thấ
 - Nhả lệnh hai lần, sự kiện in gửi lặp, sự kiện từ máy khác (`PRINTER_MISMATCH`) đều bị chặn.
 - Hoàn tiền: mỗi lệnh một lần, không vượt số đã trừ, thủ thư không tự hoàn cho mình; không có log lỗi hoặc vượt hạn mức 3 lần / 100.000đ / 30 ngày theo bạn đọc thì cần quản trị duyệt.
 - BE 2 sập lúc trừ / hoàn tiền: lệnh vẫn chốt đúng, tiền xử lý khi BE 2 lên lại, không làm hai lần.
+- Hoàn tiền ghi nhận trên web quản trị (`POST /admin/print-jobs/{id}/refunds`): quản trị tự duyệt; BE 1 nhờ BE 2 hoàn về nguồn thanh toán (`transfer_status` PENDING → DONE). BE 2 sập lúc đó thì job 5 phút gọi lại với cùng Idempotency-Key `<refund_id>:manual-refund` (migration `0002`).
 
-Quyết định đã chốt có trong cấu hình mặc định (`app/core/config.py`, test ở `tests/unit/test_in_an.py::test_mac_dinh_da_chot`): 3 tờ miễn phí/tháng cho mọi bạn đọc cả màu và A3, lệnh in chờ 24 giờ, sự cố tự tắt sau 1 giờ, hạn mức hoàn tiền 100.000đ, thu theo từng lệnh (ví để sau), thủ thư không miễn phạt, chỉ quản trị xử lý yêu cầu xóa dữ liệu. **Còn chờ thống nhất:** hạn mức in khi sự cố (đang để 20 tờ/người, `INCIDENT_DEFAULT_SHEET_LIMIT`).
+Quyết định đã chốt có trong cấu hình mặc định (`app/core/config.py`, test ở `tests/unit/test_in_an.py::test_mac_dinh_da_chot`): 3 tờ miễn phí/tháng cho mọi bạn đọc cả màu và A3, lệnh in chờ 24 giờ, sự cố tự tắt sau 1 giờ, hạn mức hoàn tiền 100.000đ, thu theo từng lệnh (ví để sau), thủ thư không miễn phạt, chỉ quản trị xử lý yêu cầu xóa dữ liệu, hạn mức in khi sự cố 20 tờ/người (`INCIDENT_DEFAULT_SHEET_LIMIT`, chốt 16/12).
 
 Hợp đồng gọi BE 2 nằm ở `app/chung/be2/client.py` (giao diện) và `http.py` (bản thật). Khi BE 2 chốt OpenAPI chỉ cần sửa `http.py`.
+
+## API thêm cho web quản trị (16/12)
+
+| API | Ai dùng | Việc |
+| --- | --- | --- |
+| `GET /admin/fines?user_id=&status=` | thủ thư, kế toán, hỗ trợ | Khoản phạt của bạn đọc tại quầy |
+| `GET /admin/copies?title_id=` hoặc `?barcode=` | thủ thư, hỗ trợ | Bản sách kèm id để chuyển kệ, báo mất/hỏng |
+| `GET /admin/print-jobs/{id}/refund-check` | thủ thư, kế toán, hỗ trợ | Xem trước hoàn tiền: log lỗi, hạn mức 30 ngày, có cần quản trị |
+| `POST /admin/print-jobs/{id}/refunds` | thủ thư, kế toán, hỗ trợ, quản trị | Ghi nhận hoàn tiền in lỗi |
+| `GET /admin/print-refunds?campus_id=&from=&to=` | thủ thư, kế toán, hỗ trợ | Danh sách hoàn tiền để đối chiếu |
+
+`GET /admin/staff` có thêm `mfa_enrolled` (đã cài 2FA hay chưa).
 
 ## Tích hợp phần mềm thư viện của trường
 

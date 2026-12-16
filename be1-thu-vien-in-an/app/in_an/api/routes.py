@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.core.bao_mat import AuthUser, NguoiDung, can_vai_tro, dich_vu
+from app.core.bao_mat import AuthUser, NguoiDung, can_vai_tro, co_quyen_co_so, dich_vu
 from app.core.chong_trung import IdemKey, chay_mot_lan
 from app.core.db import db
 from app.core.loi import khong_tim_thay
@@ -106,6 +106,40 @@ def ds_quan_tri(
 @quan_tri.get("/print-jobs/stuck", summary="Lệnh đã nhả quá 2 giờ chưa có kết quả từ máy in (cần kiểm tra)")
 def treo(_: AuthUser = can_vai_tro("LIBRARIAN", "SUPPORT_L2")) -> list[dict[str, Any]]:
     return lenh_in.ds_lenh_treo()
+
+
+@quan_tri.get(
+    "/print-jobs/{id}/refund-check",
+    summary="SQ-07 Xem trước hoàn tiền trên web: log lỗi máy in, hạn mức theo bạn đọc, có cần quản trị duyệt",
+)
+def kiem_tra_hoan_web(
+    id: uuid.UUID, amount: int | None = None, u: AuthUser = can_vai_tro("LIBRARIAN", "ACCOUNTANT", "SUPPORT_L2")
+) -> dict[str, Any]:
+    j = db.one("SELECT campus_id FROM print_job WHERE id = :id", {"id": id})
+    if not j or not co_quyen_co_so(u, j["campus_id"]):
+        raise khong_tim_thay("lệnh in")
+    return hoan_tien.kiem_tra(str(id), u.id, amount)
+
+
+@quan_tri.post(
+    "/print-jobs/{id}/refunds",
+    status_code=201,
+    summary="SQ-07 Hoàn tiền in lỗi từ web (mỗi lệnh một lần). Quản trị tự duyệt; BE 1 nhờ BE 2 hoàn về nguồn thanh toán",
+)
+def hoan_tu_web(
+    id: uuid.UUID, d: s.HoanTienTuWeb, u: AuthUser = can_vai_tro("LIBRARIAN", "ACCOUNTANT", "SUPPORT_L2")
+) -> dict[str, Any]:
+    return hoan_tien.ghi_nhan_tu_web(u, str(id), d.amount, d.reason)
+
+
+@quan_tri.get("/print-refunds", summary="Danh sách hoàn tiền in lỗi để đối chiếu (kế toán, thủ thư)")
+def ds_hoan(
+    campus_id: uuid.UUID | None = None,
+    from_: Annotated[str | None, Query(alias="from")] = None,
+    to: str | None = None,
+    u: AuthUser = can_vai_tro("LIBRARIAN", "ACCOUNTANT", "SUPPORT_L2"),
+) -> list[dict[str, Any]]:
+    return hoan_tien.ds(u, str(campus_id) if campus_id else None, from_, to)
 
 
 # ----- Nội bộ: BE 2 gọi (X-Service-Token) -----

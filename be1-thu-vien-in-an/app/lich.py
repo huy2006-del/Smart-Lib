@@ -27,7 +27,7 @@ def bat_lich() -> None:
 
 
 def _jobs_khac() -> list[dict]:
-    from app.in_an.domain import lenh_in, tep_in
+    from app.in_an.domain import hoan_tien, lenh_in, tep_in
     from app.may_in_su_co.domain import su_co
     from app.thu_vien.domain import nhac_han, phat
 
@@ -37,6 +37,7 @@ def _jobs_khac() -> list[dict]:
             if n:
                 log.info("Đã hủy %s lệnh in quá hạn", n)
             lenh_in.quyet_toan_ton()
+            hoan_tien.chuyen_tien_ton()
 
         db.with_job_lock("het-han-lenh-in", chay)
 

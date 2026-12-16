@@ -6,17 +6,21 @@ thanh toán gốc → BE 2 chuyển tiền thật. BE 1 giữ quy tắc vì nắ
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from sqlalchemy import Connection
 
+from app.chung.phu_thuoc import ctx
+from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
-from app.core.loi import AppError, khong_tim_thay
+from app.core.loi import AppError, khong_co_quyen, khong_tim_thay
 from app.core.thoi_gian import thang_vn
 from app.in_an.domain import mien_phi
 from app.in_an.domain.quy_tac_hoan_tien import THONG_DIEP_HOAN_TIEN, DuLieuHoanTien, kiem_tra_hoan_tien
 
+log = logging.getLogger("hoan_tien")
 SU_KIEN_LOI = ("JAM", "OUT_OF_TONER", "ERROR")
 
 
@@ -92,7 +96,12 @@ def kiem_tra(job_id: str, requested_by: str, amount: int | None = None) -> dict[
 
 
 def ghi_nhan(
-    job_id: str, amount: int | None, reason: str, requested_by: str, approved_by: str | None = None
+    job_id: str,
+    amount: int | None,
+    reason: str,
+    requested_by: str,
+    approved_by: str | None = None,
+    be1_chuyen_tien: bool = False,
 ) -> dict[str, Any]:
     """Ghi nhận hoàn tiền (một lần mỗi lệnh), hoàn luôn tờ miễn phí đã trừ.
     Trả mã thanh toán gốc để BE 2 hoàn đúng nguồn (PER_JOB) hoặc vào ví (WALLET)."""
@@ -120,9 +129,18 @@ def ghi_nhan(
                 db.exec("UPDATE free_quota SET granted = granted + :n WHERE user_id = :u AND year_month = :m", p, c)
             db.exec("UPDATE print_job SET free_refunded = true WHERE id = :id", {"id": j["id"]}, c)
             free_sheets = j["free_sheets_used"]
+        # Ghi nhận từ web quản trị (be1_chuyen_tien): BE 1 nhờ BE 2 hoàn về nguồn thanh toán của lệnh (MoMo/VietQR).
+        # Luồng BE 2 gọi /internal/.../refunds hoặc ví nội bộ: BE 2 tự chuyển tiền.
+        if x["so_tien"] <= 0:
+            transfer = "NONE"
+        elif be1_chuyen_tien and j["payment_mode"] == "PER_JOB" and j["payment_ref"]:
+            transfer = "PENDING"
+        else:
+            transfer = "BY_BE2"
         r = db.one(
-            """INSERT INTO print_refund (job_id, user_id, amount, free_sheets, reason, has_error_log, requested_by, approved_by)
-               VALUES (:j, :u, :a, :f, :r, :log, :req, :appr) RETURNING *""",
+            """INSERT INTO print_refund (job_id, user_id, amount, free_sheets, reason, has_error_log, requested_by,
+                 approved_by, transfer_status)
+               VALUES (:j, :u, :a, :f, :r, :log, :req, :appr, :ts) RETURNING *""",
             {
                 "j": j["id"],
                 "u": j["user_id"],
@@ -132,6 +150,7 @@ def ghi_nhan(
                 "log": x["co_log_loi"],
                 "req": requested_by,
                 "appr": approved_by,
+                "ts": transfer,
             },
             c,
         )
@@ -145,4 +164,76 @@ def ghi_nhan(
             "payment_ref": j["payment_ref"],
             "hold_ref": j["hold_ref"],
             "user_id": j["user_id"],
+            "transfer_status": transfer,
         }
+
+
+def ghi_nhan_tu_web(staff: AuthUser, job_id: str, amount: int | None, reason: str) -> dict[str, Any]:
+    """Thủ thư / kế toán / quản trị ghi nhận hoàn tiền trên web quản trị.
+    Quản trị tự duyệt luôn (vượt hạn mức hoặc không có log lỗi); thủ thư gặp trường hợp đó nhận 422 NEEDS_ADMIN_*.
+    Sau khi ghi nhận, BE 1 nhờ BE 2 hoàn tiền về nguồn thanh toán; lỗi thì job gọi lại, không hoàn hai lần."""
+    j = db.one("SELECT campus_id FROM print_job WHERE id = :id", {"id": job_id})
+    if not j:
+        raise khong_tim_thay("lệnh in")
+    if not co_quyen_co_so(staff, j["campus_id"]):
+        raise khong_co_quyen("Bạn không phụ trách cơ sở này")
+    kq = ghi_nhan(job_id, amount, reason, staff.id, staff.id if staff.role == "ADMIN" else None, be1_chuyen_tien=True)
+    if kq["transfer_status"] == "PENDING":
+        kq["transfer_status"] = chuyen_tien(kq["refund_id"])
+    return kq
+
+
+def chuyen_tien(refund_id: Any) -> str:
+    """Nhờ BE 2 hoàn tiền của một lần hoàn thủ công. Idempotent theo refund_id. Trả trạng thái mới."""
+    r = db.one(
+        """SELECT r.*, j.payment_ref FROM print_refund r JOIN print_job j ON j.id = r.job_id
+           WHERE r.id = :id AND r.transfer_status = 'PENDING'""",
+        {"id": refund_id},
+    )
+    if not r:
+        return "DONE"
+    try:
+        ctx.be2.hoan_tien(
+            paymentRef=r["payment_ref"],
+            amount=r["amount"],
+            reason="PRINT_ERROR_MANUAL",
+            idempotencyKey=f"{r['id']}:manual-refund",
+        )
+    except Exception as e:  # noqa: BLE001
+        db.exec("UPDATE print_refund SET transfer_attempts = transfer_attempts + 1 WHERE id = :id", {"id": r["id"]})
+        log.warning("Hoàn tiền %s chưa chuyển được, sẽ thử lại: %s", r["id"], e)
+        return "PENDING"
+    db.exec("UPDATE print_refund SET transfer_status = 'DONE' WHERE id = :id", {"id": r["id"]})
+    return "DONE"
+
+
+def chuyen_tien_ton() -> None:
+    """Job: gọi lại các lần hoàn chưa chuyển được (BE 2 sập lúc ghi nhận)."""
+    for r in db.many(
+        "SELECT id FROM print_refund WHERE transfer_status = 'PENDING' AND transfer_attempts < 50 ORDER BY created_at LIMIT 100"
+    ):
+        chuyen_tien(r["id"])
+
+
+def ds(
+    staff: AuthUser, campus_id: str | None = None, tu: str | None = None, den: str | None = None
+) -> list[dict[str, Any]]:
+    """Danh sách hoàn tiền cho kế toán / thủ thư đối chiếu (không có tên file)."""
+    if campus_id and not co_quyen_co_so(staff, campus_id):
+        raise khong_co_quyen("Bạn không phụ trách cơ sở này")
+    rows = db.many(
+        """SELECT r.id, r.job_id, j.code AS job_code, j.campus_id, r.amount, r.free_sheets, r.reason, r.has_error_log,
+                  r.transfer_status, r.created_at, u.student_code, u.full_name,
+                  rq.full_name AS requested_by_name, ap.full_name AS approved_by_name
+           FROM print_refund r JOIN print_job j ON j.id = r.job_id
+           LEFT JOIN app_user u ON u.id = r.user_id
+           LEFT JOIN app_user rq ON rq.id = r.requested_by
+           LEFT JOIN app_user ap ON ap.id = r.approved_by
+           WHERE (CAST(:c AS uuid) IS NULL OR j.campus_id = CAST(:c AS uuid))
+             AND (CAST(:tu AS date) IS NULL OR r.created_at >= CAST(:tu AS date))
+             AND (CAST(:den AS date) IS NULL OR r.created_at < CAST(:den AS date) + 1)
+           ORDER BY r.created_at DESC LIMIT 500""",
+        {"c": campus_id, "tu": tu, "den": den},
+    )
+    # Thủ thư chỉ thấy cơ sở mình phụ trách
+    return [x for x in rows if co_quyen_co_so(staff, x["campus_id"])]

@@ -148,6 +148,15 @@ def tao_ban_sach(d: s.BanSach, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN"
     return danh_muc.tao_ban_sach(u, str(d.title_id), d.barcode, str(d.campus_id), d.shelf_code, ip)
 
 
+@quan_tri.get("/admin/copies", summary="Bản sách theo đầu sách hoặc mã vạch (kèm id để chuyển kệ, báo mất)")
+def ds_ban_sach(
+    title_id: uuid.UUID | None = None,
+    barcode: str | None = None,
+    _: ThuThu = can_vai_tro("LIBRARIAN", "SUPPORT_L2"),
+) -> list[dict[str, Any]]:
+    return danh_muc.ds_ban_sach(str(title_id) if title_id else None, barcode)
+
+
 @quan_tri.patch("/admin/copies/{id}/shelf", summary="Chuyển kệ")
 def chuyen_ke(id: uuid.UUID, d: s.ChuyenKe, u: ThuThu = can_vai_tro("LIBRARIAN")) -> dict[str, Any]:
     return danh_muc.chuyen_ke(u, str(id), d.shelf_code)
@@ -161,6 +170,15 @@ def bao_mat(id: uuid.UUID, d: s.BaoMat, ip: IpClient, u: ThuThu = can_vai_tro("L
 @quan_tri.post("/admin/catalog/import", status_code=201, summary="UC-30 Nhập hàng loạt (dry_run mặc định true)")
 def nhap(d: s.NhapHangLoat, ip: IpClient, u: ThuThu = can_vai_tro("ADMIN")) -> dict[str, Any]:
     return danh_muc.nhap_hang_loat(u, [i.model_dump() for i in d.items], d.dry_run, ip)
+
+
+@quan_tri.get("/admin/fines", summary="Khoản phạt của một bạn đọc (thủ thư xem tại quầy)")
+def ds_phat(
+    user_id: uuid.UUID,
+    status: Literal["UNPAID", "PAID", "WAIVED"] | None = None,
+    _: ThuThu = can_vai_tro("LIBRARIAN", "ACCOUNTANT", "SUPPORT_L2"),
+) -> list[dict[str, Any]]:
+    return phat.ds_cua_ban_doc(str(user_id), status)
 
 
 @quan_tri.post("/admin/fines/{id}/waive", status_code=201, summary="Miễn phạt (chỉ quản trị, chốt 16/12)")

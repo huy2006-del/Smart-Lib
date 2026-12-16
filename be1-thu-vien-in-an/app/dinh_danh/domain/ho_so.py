@@ -162,6 +162,7 @@ def tim_ban_doc(q: str, limit: int = 20) -> list[dict[str, Any]]:
 def ds_nhan_su() -> list[dict[str, Any]]:
     return db.many(
         """SELECT s.user_id, u.email, u.full_name, s.role, s.mfa_required, s.allowed_networks,
+             EXISTS (SELECT 1 FROM staff_mfa m WHERE m.user_id = s.user_id AND m.enabled_at IS NOT NULL) AS mfa_enrolled,
              COALESCE(array_agg(sc.campus_id) FILTER (WHERE sc.campus_id IS NOT NULL), '{}') AS campus_ids
            FROM staff_account s JOIN app_user u ON u.id = s.user_id
            LEFT JOIN staff_campus_scope sc ON sc.user_id = s.user_id

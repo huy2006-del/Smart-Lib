@@ -43,3 +43,8 @@ class HoanTien(BaseModel):
     approved_by: uuid.UUID | None = Field(
         default=None, description="Quản trị duyệt (khi vượt hạn mức hoặc không có log lỗi)"
     )
+
+
+class HoanTienTuWeb(BaseModel):
+    amount: int | None = Field(default=None, ge=0, description="Bỏ trống = toàn bộ số đã trừ của lệnh")
+    reason: str = Field(min_length=3, max_length=500)

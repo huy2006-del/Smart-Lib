@@ -69,6 +69,21 @@ def chi_tiet(title_id: str) -> dict[str, Any]:
     return {**t, "availability": ton_kho, "shelves": ke, "waiting_reservations": cho["n"] if cho else 0}
 
 
+def ds_ban_sach(title_id: str | None, barcode: str | None) -> list[dict[str, Any]]:
+    """Bản sách của một đầu sách (hoặc tìm theo mã vạch) để thủ thư chuyển kệ, báo mất/hỏng."""
+    if not title_id and not barcode:
+        raise AppError(400, "BAD_REQUEST", "Cần title_id hoặc barcode")
+    return db.many(
+        """SELECT c.id, c.barcode, c.title_id, t.name AS title_name, c.campus_id, cp.code AS campus_code,
+                  c.shelf_code, c.status
+           FROM copy c JOIN title t ON t.id = c.title_id JOIN campus cp ON cp.id = c.campus_id
+           WHERE (CAST(:t AS uuid) IS NULL OR c.title_id = CAST(:t AS uuid))
+             AND (CAST(:b AS text) IS NULL OR c.barcode = :b)
+           ORDER BY cp.code, c.barcode LIMIT 200""",
+        {"t": title_id, "b": barcode},
+    )
+
+
 def tao_dau_sach(staff: AuthUser, d: dict[str, Any], ip: str | None) -> dict[str, Any]:
     with Session(engine) as s:
         t = Title(**{k: d[k] for k in COT_DAU_SACH if d.get(k) is not None})

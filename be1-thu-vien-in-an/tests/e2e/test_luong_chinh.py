@@ -12,7 +12,7 @@ import pytest
 from app.core.config import settings
 from app.core.db import db
 from app.dinh_danh.domain import du_lieu_ca_nhan
-from app.in_an.domain import lenh_in
+from app.in_an.domain import hoan_tien, lenh_in
 from app.thu_vien.domain import nhac_han
 from tests.e2e.ho_tro import MoiTruong, dung_moi_truong, kiem, pdf, tai_file
 
@@ -619,6 +619,52 @@ def test_hoan_tien_can_quan_tri(mt: MoiTruong, monkeypatch: pytest.MonkeyPatch) 
     )
     lim = kiem(nb.post(f"/internal/print-jobs/{k['id']}/refunds", {"reason": "Lỗi máy", "requested_by": tt}), 422)
     assert lim.json()["code"] == "NEEDS_ADMIN_READER_LIMIT"
+
+
+def test_hoan_tien_tu_web_quan_tri(mt: MoiTruong) -> None:
+    """Thủ thư ghi nhận trên web; BE 2 sập lúc đó thì job gọi lại, không hoàn hai lần."""
+    tt, kt = mt.api(S["thu_thu"]), mt.api(S["ke_toan"])
+    k = mot(
+        """SELECT id, amount_captured, payment_ref FROM print_job
+           WHERE status = 'PARTIAL' AND payment_ref IS NOT NULL AND id NOT IN (SELECT job_id FROM print_refund) LIMIT 1"""
+    )
+    chk = kiem(tt.get(f"/admin/print-jobs/{k['id']}/refund-check"), 200).json()
+    assert chk["has_error_log"] is True
+    kiem(mt.api(S["sv"]).post(f"/admin/print-jobs/{k['id']}/refunds", {"reason": "Kẹt giấy"}), 403)
+    mt.be2.down = True
+    try:
+        r = kiem(tt.post(f"/admin/print-jobs/{k['id']}/refunds", {"reason": "Kẹt giấy khay 2"}), 201).json()
+    finally:
+        mt.be2.down = False
+    assert r["transfer_status"] == "PENDING"
+    assert kiem(tt.post(f"/admin/print-jobs/{k['id']}/refunds", {"reason": "Lại"}), 409).json()["code"] == (
+        "REFUND_ALREADY_DONE"
+    )
+    hoan_tien.chuyen_tien_ton()
+    hoan_tien.chuyen_tien_ton()
+    lan = [x for x in mt.be2.refunds if x["paymentRef"] == k["payment_ref"] and x["reason"] == "PRINT_ERROR_MANUAL"]
+    assert len(lan) == 1 and lan[0]["amount"] == r["amount"]
+    ds = kiem(kt.get(f"/admin/print-refunds?campus_id={S['cs1']}"), 200).json()
+    dong = next(x for x in ds if x["job_id"] == str(k["id"]))
+    assert dong["transfer_status"] == "DONE"
+    assert dong["requested_by_name"]
+    assert "file_name" not in dong
+    kiem(tt.get(f"/admin/print-refunds?campus_id={S['cs2']}"), 403)
+
+
+def test_tim_ban_sach_theo_ma_vach(mt: MoiTruong) -> None:
+    tt = mt.api(S["thu_thu"])
+    ds = kiem(tt.get("/admin/copies?barcode=0100500000"), 200).json()
+    assert len(ds) == 1 and ds[0]["barcode"] == "0100500000" and ds[0]["title_name"]
+    theo_dau = kiem(tt.get(f"/admin/copies?title_id={ds[0]['title_id']}"), 200).json()
+    assert any(x["id"] == ds[0]["id"] for x in theo_dau)
+    kiem(tt.get("/admin/copies"), 400)
+
+
+def test_thu_thu_xem_phat_ban_doc(mt: MoiTruong) -> None:
+    ds = kiem(mt.api(S["thu_thu"]).get(f"/admin/fines?user_id={S['user_id']}"), 200).json()
+    assert ds and all("title_name" in x and "status" in x for x in ds)
+    kiem(mt.api(S["sv"]).get(f"/admin/fines?user_id={S['user_id']}"), 403)
 
 
 # ===================== 04 Chế độ sự cố rút gọn =====================

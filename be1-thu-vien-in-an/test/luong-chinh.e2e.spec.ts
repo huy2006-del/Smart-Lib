@@ -213,6 +213,8 @@ describe('02 Thư viện', () => {
     const tra = await api(app, thuThu).post('/counter/returns').send({ barcode: '0100500001', campus_id: cs1 }).expect(201);
     expect(tra.body.fine_amount).toBe(3000);
     // Trả theo từng khoản qua MoMo/VietQR: bấm hai lần ra cùng một giao dịch
+    const mienTT = await api(app, thuThu).post(`/admin/fines/${fines.body[0].id}/waive`).send({ reason: 'xin miễn' }).expect(403);
+    expect(mienTT.body.message).toContain('Chỉ quản trị');
     const p1 = await api(app, sv).post(`/fines/${fines.body[0].id}/pay`, 'k-phat-1').expect(201);
     const p2 = await api(app, sv).post(`/fines/${fines.body[0].id}/pay`, 'k-phat-2').expect(201);
     expect(p1.body.payment.pay_url).toContain('momo');

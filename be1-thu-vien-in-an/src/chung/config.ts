@@ -89,15 +89,15 @@ export function loadConfig() {
       printJobHoldHours: int('PRINT_JOB_HOLD_HOURS', 24),
       printQuoteTtlMinutes: int('PRINT_QUOTE_TTL_MINUTES', 15),
       freeSheetsPerMonth: int('FREE_SHEETS_PER_MONTH', 3),
-      freeSheetsGroups: list('FREE_SHEETS_GROUPS', ['STUDENT']),
-      freeSheetsOnlyA4Bw: bool('FREE_SHEETS_ONLY_A4_BW', true),
+      freeSheetsGroups: list('FREE_SHEETS_GROUPS', ['STUDENT', 'LECTURER', 'STAFF']),
+      freeSheetsOnlyA4Bw: bool('FREE_SHEETS_ONLY_A4_BW', false),
       incidentDefaultHours: int('INCIDENT_DEFAULT_HOURS', 4),
       incidentDefaultSheetLimit: int('INCIDENT_DEFAULT_SHEET_LIMIT', 20),
       reservationHoldDays: int('RESERVATION_HOLD_DAYS', 3),
       blockBorrowOnUnpaidFines: bool('BLOCK_BORROW_ON_UNPAID_FINES', false),
       /** Hạn mức hoàn tiền theo bạn đọc trong 30 ngày; vượt thì cần quản trị duyệt */
       refundMaxCountPerReader30d: int('REFUND_MAX_COUNT_PER_READER_30D', 3),
-      refundMaxAmountPerReader30d: int('REFUND_MAX_AMOUNT_PER_READER_30D', 50000),
+      refundMaxAmountPerReader30d: int('REFUND_MAX_AMOUNT_PER_READER_30D', 100000),
     },
     /** Thời hạn lưu dữ liệu cá nhân (BRD 10.2, sửa đổi v1.1) */
     retention: {

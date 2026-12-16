@@ -112,16 +112,16 @@ Test đầu cuối trong `test/luong-chinh.e2e.spec.ts` chạy trên PostgreSQL 
 
 Tất cả nằm trong `.env` hoặc bảng cấu hình, đổi không cần sửa code:
 
-- Đơn vị tính là **tờ**, in 2 mặt thì 1 tờ = 2 trang.
-- 3 tờ miễn phí/tháng chỉ cho **sinh viên**, chỉ **A4 đen trắng**, không cộng dồn (`FREE_SHEETS_*`).
+- Đơn vị tính là **tờ** (đã chốt), in 2 mặt thì 1 tờ = 2 trang.
+- 3 tờ miễn phí/tháng cho **mọi bạn đọc** (sinh viên, giảng viên, cán bộ), áp dụng cả **in màu và A3** (đã chốt), không cộng dồn (`FREE_SHEETS_*`). Test đầu cuối dùng quy tắc hẹp (xem `test/setup-env.ts`) để có cả phần miễn phí lẫn phần trả tiền.
 - Lệnh in chờ 24 giờ, báo giá giữ 15 phút, sự cố tự tắt sau 4 giờ, hạn mức sự cố 20 tờ/người.
 - Không khóa mượn vì phạt chưa trả, chỉ khóa khi còn sách quá hạn (`BLOCK_BORROW_ON_UNPAID_FINES=false`).
-- Thủ thư tự miễn phạt tối đa 20.000đ, lớn hơn cần quản trị.
+- Thủ thư **không** được miễn phạt, chỉ quản trị (đã chốt).
 - Giai đoạn 1 trả sách đúng cơ sở mượn.
 - Đồng bộ Google Directory: nhóm theo đơn vị tổ chức (`/SinhVien`, `/GiangVien`), mã số SV lấy từ `externalIds`. Cần xác nhận Workspace của trường có mã số SV không.
 - Thu theo từng lệnh in (MoMo/VietQR) là mặc định. Ví nội bộ vẫn giữ trong code (`PAYMENT_MODE=WALLET`), chỉ bật khi có giấy phép NHNN.
 - Phần mềm thư viện của trường là phần mềm riêng (`ILS_MODE=CUSTOM`), nhận diện bạn đọc bằng mã số SV. Adapter để BE 1 tự nối khi có tài liệu.
-- Hoàn tiền tự động tối đa 3 lần hoặc 50.000đ mỗi bạn đọc trong 30 ngày (`REFUND_*`).
+- Hoàn tiền tự động tối đa 3 lần hoặc **100.000đ** mỗi bạn đọc trong 30 ngày (`REFUND_*`, 100.000đ đã chốt).
 - Lưu lịch sử mượn 24 tháng, lệnh in 12 tháng, tài khoản không hoạt động 12 tháng, thông báo 90 ngày rồi ẩn danh (`RETENTION_*`).
 - Phải đồng ý xử lý dữ liệu mới được mượn và in. Rút đồng ý thì khóa mượn/in, không xóa dữ liệu đang cần cho nghĩa vụ còn lại (sách đang mượn, phạt chưa trả).
 - Chỉ quản trị xử lý yêu cầu xóa dữ liệu.

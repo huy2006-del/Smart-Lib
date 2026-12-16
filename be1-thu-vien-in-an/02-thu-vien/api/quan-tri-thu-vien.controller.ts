@@ -118,7 +118,7 @@ export class QuanTriThuVienController {
 
   // ----- Phạt -----
   @Post('admin/fines/:id/waive')
-  @ApiOperation({ summary: 'Miễn phạt (thủ thư tối đa 20.000đ, lớn hơn cần quản trị)' })
+  @ApiOperation({ summary: 'Miễn phạt (chỉ quản trị, thủ thư không được miễn)' })
   mien(@NguoiDung() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() d: MienPhatDto, @Req() req: any) {
     return this.phat.mien(u, id, d.reason, req.ip);
   }

@@ -9,7 +9,6 @@ import { AppError, khongCoQuyen, khongTimThay } from '../../src/chung/loi';
 import { AuthUser } from '../../src/chung/xac-thuc/nguoi-dung';
 
 /** Mức miễn phạt thủ thư được tự làm; lớn hơn thì quản trị (BRD 8: miễn phạt lớn cần duyệt). */
-export const HAN_MUC_MIEN_PHAT_THU_THU = 20_000;
 
 /**
  * UC-10, SQ-11: phạt do BE 1 phát sinh (hoặc phần mềm thư viện khi tích hợp), BE 2 thu tiền.
@@ -145,9 +144,8 @@ export class PhatService {
     const f = await this.db.one('SELECT * FROM fine WHERE id = $1', [fineId]);
     if (!f) throw khongTimThay('khoản phạt');
     if (f.status !== 'UNPAID') throw new AppError(409, 'FINE_CLOSED', 'Khoản phạt không còn ở trạng thái chưa trả');
-    if (staff.role !== 'ADMIN' && f.amount > HAN_MUC_MIEN_PHAT_THU_THU) {
-      throw khongCoQuyen(`Miễn phạt trên ${HAN_MUC_MIEN_PHAT_THU_THU.toLocaleString('vi-VN')}đ cần quản trị duyệt`);
-    }
+    // Chốt 16/12/2026: thủ thư không được miễn phạt, chỉ quản trị
+    if (staff.role !== 'ADMIN') throw khongCoQuyen('Chỉ quản trị được miễn phạt');
     const r = await this.db.one(
       `UPDATE fine SET status = 'WAIVED', note = $2, updated_at = now() WHERE id = $1 AND status = 'UNPAID' RETURNING *`,
       [fineId, lyDo],

@@ -114,7 +114,7 @@ Tất cả nằm trong `.env` hoặc bảng cấu hình, đổi không cần s�
 
 - Đơn vị tính là **tờ** (đã chốt), in 2 mặt thì 1 tờ = 2 trang.
 - 3 tờ miễn phí/tháng cho **mọi bạn đọc** (sinh viên, giảng viên, cán bộ), áp dụng cả **in màu và A3** (đã chốt), không cộng dồn (`FREE_SHEETS_*`). Test đầu cuối dùng quy tắc hẹp (xem `test/setup-env.ts`) để có cả phần miễn phí lẫn phần trả tiền.
-- Lệnh in chờ 24 giờ, báo giá giữ 15 phút, sự cố tự tắt sau 4 giờ, hạn mức sự cố 20 tờ/người.
+- Lệnh in chờ 24 giờ, sự cố tự tắt sau 1 giờ (cả hai đã chốt), báo giá giữ 15 phút, hạn mức sự cố 20 tờ/người (chờ thống nhất).
 - Không khóa mượn vì phạt chưa trả, chỉ khóa khi còn sách quá hạn (`BLOCK_BORROW_ON_UNPAID_FINES=false`).
 - Thủ thư **không** được miễn phạt, chỉ quản trị (đã chốt).
 - Giai đoạn 1 trả sách đúng cơ sở mượn.

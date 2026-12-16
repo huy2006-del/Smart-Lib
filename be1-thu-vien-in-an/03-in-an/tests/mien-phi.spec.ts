@@ -22,3 +22,13 @@ describe('Tờ miễn phí theo quy tắc đã chốt 16/12/2026', () => {
     expect(loadConfig().rules.refundMaxAmountPerReader30d).toBe(100_000);
   });
 });
+
+describe('Thời gian đã chốt 16/12/2026', () => {
+  it('lệnh in chờ 24 giờ, chế độ sự cố tự tắt sau 1 giờ', () => {
+    delete process.env.PRINT_JOB_HOLD_HOURS;
+    delete process.env.INCIDENT_DEFAULT_HOURS;
+    const cfg = loadConfig();
+    expect(cfg.rules.incidentDefaultHours).toBe(1);
+    expect(cfg.rules.printJobHoldHours).toBe(24);
+  });
+});

@@ -91,7 +91,7 @@ export function loadConfig() {
       freeSheetsPerMonth: int('FREE_SHEETS_PER_MONTH', 3),
       freeSheetsGroups: list('FREE_SHEETS_GROUPS', ['STUDENT', 'LECTURER', 'STAFF']),
       freeSheetsOnlyA4Bw: bool('FREE_SHEETS_ONLY_A4_BW', false),
-      incidentDefaultHours: int('INCIDENT_DEFAULT_HOURS', 4),
+      incidentDefaultHours: int('INCIDENT_DEFAULT_HOURS', 1),
       incidentDefaultSheetLimit: int('INCIDENT_DEFAULT_SHEET_LIMIT', 20),
       reservationHoldDays: int('RESERVATION_HOLD_DAYS', 3),
       blockBorrowOnUnpaidFines: bool('BLOCK_BORROW_ON_UNPAID_FINES', false),

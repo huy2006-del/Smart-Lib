@@ -1,0 +1,103 @@
+# Cả cụm Smart-Lib chạy bằng Docker Compose, Traefik làm cổng vào duy nhất:
+#   http://localhost/        → web quản trị (fe3-web-quan-tri)
+#   http://localhost/api/... → BE 1 (Traefik bỏ tiền tố /api trước khi chuyển; tài liệu API ở /api/docs)
+# compose.override.yml (tự nạp khi chạy `docker compose up`) thêm phần chỉ dùng khi dev.
+name: smart-lib
+
+services:
+  proxy:
+    image: traefik:v3.7
+    restart: unless-stopped
+    command:
+      - --providers.docker
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.http.address=:80
+      - --accesslog
+      - --log
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      # Traefik đọc nhãn (labels) của các service để tự định tuyến
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-smartlib}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Chưa đặt POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: ${POSTGRES_DB:-smartlib_be1}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+      start_period: 20s
+      timeout: 5s
+    volumes:
+      - db-data:/var/lib/postgresql
+
+  # Cập nhật bảng (Alembic) và nạp dữ liệu mẫu (SEED_DEMO=true) rồi thoát; BE 1 chỉ chạy khi bước này xong
+  prestart:
+    build: ./be1-thu-vien-in-an
+    image: smart-lib/be1:${TAG:-latest}
+    command: bash scripts/prestart.sh
+    env_file: .env
+    environment: &be1-env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-smartlib}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-smartlib_be1}
+      ROOT_PATH: /api
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost/api}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  be1:
+    image: smart-lib/be1:${TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment: *be1-env
+    depends_on:
+      prestart:
+        condition: service_completed_successfully
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.be1.rule=PathPrefix(`/api`)
+      - traefik.http.routers.be1.entrypoints=http
+      - traefik.http.routers.be1.middlewares=be1-bo-api
+      - traefik.http.middlewares.be1-bo-api.stripprefix.prefixes=/api
+      - traefik.http.services.be1.loadbalancer.server.port=8000
+
+  web:
+    build: ./fe3-web-quan-tri
+    image: smart-lib/web-quan-tri:${TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      - be1
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.web.rule=PathPrefix(`/`)
+      - traefik.http.routers.web.entrypoints=http
+      - traefik.http.routers.web.priority=1
+      - traefik.http.services.web.loadbalancer.server.port=80
+
+  # Kiểm thử giao diện trong container, giống nhau trên mọi máy:
+  #   docker compose --profile test run --rm playwright
+  playwright:
+    profiles: ["test"]
+    image: mcr.microsoft.com/playwright:v1.63.0-noble
+    working_dir: /web
+    command: sh -c "npm ci --no-audit --no-fund && npx playwright test"
+    environment:
+      CI: ${CI:-}
+      PLAYWRIGHT_BASE_URL: http://proxy
+      PLAYWRIGHT_DATABASE_URL: postgres://${POSTGRES_USER:-smartlib}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-smartlib_be1}
+    volumes:
+      - ./fe3-web-quan-tri:/web
+      - /web/node_modules
+    ipc: host
+    depends_on:
+      - proxy
+      - web
+      - be1
+
+volumes:
+  db-data:

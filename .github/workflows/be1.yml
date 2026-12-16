@@ -1,0 +1,62 @@
+# BE 1: lint (ruff) + pytest (đơn vị + đầu cuối trên PostgreSQL thật) mỗi lần push / mở PR
+name: BE 1 – kiểm thử
+
+on:
+  push:
+    branches: [main]
+    paths: ["be1-thu-vien-in-an/**", ".github/workflows/be1.yml"]
+  pull_request:
+    paths: ["be1-thu-vien-in-an/**", ".github/workflows/be1.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: be1-thu-vien-in-an
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: smartlib
+          POSTGRES_PASSWORD: smartlib
+          POSTGRES_DB: smartlib_be1_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U smartlib -d smartlib_be1_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://smartlib:smartlib@localhost:5432/smartlib_be1_test
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.9.26"
+          enable-cache: true
+          cache-dependency-glob: be1-thu-vien-in-an/uv.lock
+      - name: Cài thư viện đúng uv.lock
+        run: uv sync --frozen
+      - name: Ruff (lint + định dạng)
+        run: |
+          uv run ruff check app tests
+          uv run ruff format --check app tests
+      - name: Migration khớp model (không có thay đổi chưa sinh migration)
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+      - name: Pytest
+        run: uv run pytest --cov=app --cov-report=term-missing:skip-covered --cov-report=xml
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: be1-coverage
+          path: be1-thu-vien-in-an/coverage.xml

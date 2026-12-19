@@ -160,6 +160,26 @@
         ]
       }
     },
+    "/campuses/current": {
+      "get": {
+        "operationId": "XacThucController_coSoHienTai",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cơ sở theo Wi-Fi thư viện đang kết nối (app tự điền cơ sở, null nếu ngoài thư viện)",
+        "tags": [
+          "01 Định danh"
+        ]
+      }
+    },
     "/campuses": {
       "get": {
         "operationId": "XacThucController_coSo",
@@ -381,6 +401,349 @@
         "summary": "Thêm cơ sở",
         "tags": [
           "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/admin/campuses/{id}/networks": {
+      "put": {
+        "operationId": "QuanTriNguoiDungController_datMang",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MangCoSoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Đặt dải IP Wi-Fi riêng của cơ sở (app tự nhận cơ sở theo dải này)",
+        "tags": [
+          "01 Định danh – quản trị"
+        ]
+      }
+    },
+    "/auth/mfa/setup": {
+      "post": {
+        "operationId": "XacThucHaiLopController_thietLap",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Nhân sự tạo bí mật TOTP (lần đầu). Trả otpauth_url để quét bằng Google/Microsoft Authenticator",
+        "tags": [
+          "01 Định danh – 2FA nhân sự"
+        ]
+      }
+    },
+    "/auth/mfa/verify": {
+      "post": {
+        "operationId": "XacThucHaiLopController_xacMinh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaXacThucDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Nhập mã 6 số. Đúng thì cấp phiên mới có quyền nhân sự (mfa = true)",
+        "tags": [
+          "01 Định danh – 2FA nhân sự"
+        ]
+      }
+    },
+    "/admin/staff/{userId}/mfa": {
+      "delete": {
+        "operationId": "XacThucHaiLopController_datLai",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Đặt lại 2FA khi nhân sự mất điện thoại (ghi audit)",
+        "tags": [
+          "01 Định danh – 2FA nhân sự"
+        ]
+      }
+    },
+    "/me/data-export": {
+      "get": {
+        "operationId": "DuLieuCaNhanController_xuat",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-22 Xem và tải toàn bộ dữ liệu cá nhân BE 1 đang giữ",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
+        ]
+      }
+    },
+    "/me/consents/withdraw": {
+      "post": {
+        "operationId": "DuLieuCaNhanController_rut",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-23 Rút đồng ý xử lý dữ liệu: khóa mượn và in cho tới khi đồng ý lại",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
+        ]
+      }
+    },
+    "/me/data-requests": {
+      "post": {
+        "operationId": "DuLieuCaNhanController_yeuCau",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YeuCauDuLieuDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-24 Yêu cầu xóa dữ liệu (ẩn danh hóa tài khoản). Quản trị xử lý",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
+        ]
+      },
+      "get": {
+        "operationId": "DuLieuCaNhanController_cuaToi",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Các yêu cầu dữ liệu của tôi",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
+        ]
+      }
+    },
+    "/admin/data-requests": {
+      "get": {
+        "operationId": "DuLieuCaNhanController_ds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-49 Yêu cầu dữ liệu đang chờ xử lý",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
+        ]
+      }
+    },
+    "/admin/data-requests/{id}/process": {
+      "post": {
+        "operationId": "DuLieuCaNhanController_xuLy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/XuLyYeuCauDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-49 Duyệt hoặc từ chối yêu cầu. Duyệt xóa: chỉ khi không còn sách mượn, phạt, lệnh in",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
+        ]
+      }
+    },
+    "/admin/readers/{id}/lock": {
+      "post": {
+        "operationId": "DuLieuCaNhanController_khoa",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KhoaTaiKhoanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-38 Khóa bạn đọc thủ công (ghi lý do vào audit)",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
+        ]
+      }
+    },
+    "/admin/readers/{id}/unlock": {
+      "post": {
+        "operationId": "DuLieuCaNhanController_moKhoa",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KhoaTaiKhoanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-38 Mở khóa bạn đọc thủ công",
+        "tags": [
+          "01 Định danh – dữ liệu cá nhân"
         ]
       }
     },
@@ -634,7 +997,7 @@
             "bearer": []
           }
         ],
-        "summary": "UC-08 Đặt trước sách đang có người mượn",
+        "summary": "UC-08 Đặt trước sách đang có người mượn (tắt khi tích hợp phần mềm thư viện: đặt tại quầy)",
         "tags": [
           "02 Thư viện – bạn đọc"
         ]
@@ -755,7 +1118,7 @@
             "bearer": []
           }
         ],
-        "summary": "UC-10 Trả phạt bằng ví (SQ-11)",
+        "summary": "UC-10 Trả phạt (SQ-11). PER_JOB: trả về link MoMo/VietQR; WALLET: trừ ví",
         "tags": [
           "02 Thư viện – bạn đọc"
         ]
@@ -800,7 +1163,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MuonDto"
+                "$ref": "#/components/schemas/TraTaiQuayDto"
               }
             }
           }
@@ -1170,7 +1533,7 @@
             "bearer": []
           }
         ],
-        "summary": "Nhập danh mục hàng loạt, dry_run để kiểm tra chất lượng dữ liệu trước",
+        "summary": "Nhập danh mục hàng loạt (cũng dùng để nạp bản xuất từ phần mềm thư viện khi tích hợp), dry_run để kiểm tra trước",
         "tags": [
           "02 Thư viện – thủ thư, quản trị"
         ]
@@ -1344,6 +1707,40 @@
         "summary": "Báo cáo thư viện: lượt mượn/trả, tỷ lệ qua app, quá hạn, sách mượn nhiều, phạt",
         "tags": [
           "02 Thư viện – thủ thư, quản trị"
+        ]
+      }
+    },
+    "/internal/payments/fines/{id}/succeeded": {
+      "post": {
+        "operationId": "NoiBoThuVienController_daTra",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KetQuaThanhToanPhatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "SQ-11 BE 2 báo đã nhận tiền phạt. Tích hợp thì BE 1 báo lại phần mềm thư viện (SIP2 Fee Paid)",
+        "tags": [
+          "Nội bộ – BE 2 gọi"
         ]
       }
     },
@@ -1528,7 +1925,7 @@
             "bearer": []
           }
         ],
-        "summary": "UC-13 Gửi lệnh và giữ tiền (SQ-03). 402 nếu không đủ số dư",
+        "summary": "UC-13 Gửi lệnh (SQ-03). PER_JOB: trả về payment (link MoMo, nội dung VietQR) để trả tiền lệnh. WALLET: giữ tiền ví, 402 nếu thiếu",
         "tags": [
           "03 In ấn – bạn đọc"
         ]
@@ -1557,7 +1954,7 @@
             "bearer": []
           }
         ],
-        "summary": "UC-15 Giữ lại tiền sau khi nạp thêm (lệnh HOLD_FAILED)",
+        "summary": "Chỉ chế độ WALLET: giữ lại tiền sau khi nạp thêm ví (lệnh HOLD_FAILED)",
         "tags": [
           "03 In ấn – bạn đọc"
         ]
@@ -1745,7 +2142,7 @@
             "bearer": []
           }
         ],
-        "summary": "Lệnh đã nhả quá 2 giờ chưa có kết quả từ agent (cần kiểm tra)",
+        "summary": "Lệnh đã nhả quá 2 giờ chưa có kết quả từ máy in (cần kiểm tra)",
         "tags": [
           "03 In ấn – bạn đọc"
         ]
@@ -1799,9 +2196,9 @@
         ]
       }
     },
-    "/internal/print-jobs/{id}/refund-free-sheets": {
+    "/internal/payments/print-jobs/{id}/succeeded": {
       "post": {
-        "operationId": "NoiBoController_hoanTo",
+        "operationId": "NoiBoController_daTra",
         "parameters": [
           {
             "name": "id",
@@ -1812,97 +2209,31 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KetQuaThanhToanDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
           }
         },
-        "summary": "SQ-07 Hoàn tờ miễn phí khi hoàn tiền in lỗi (một lần mỗi lệnh)",
+        "summary": "SQ-05 BE 2 báo đã nhận tiền lệnh in (sau khi kiểm chữ ký IPN). Lệnh chuyển sang HELD, chờ nhả tại máy",
         "tags": [
           "Nội bộ – BE 2 gọi"
         ]
       }
     },
-    "/agent/heartbeat": {
+    "/internal/payments/print-jobs/{id}/failed": {
       "post": {
-        "operationId": "AgentController_heartbeat",
+        "operationId": "NoiBoController_loiTra",
         "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HeartbeatDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Báo sống, trạng thái máy in; nhận cấu hình sự cố và mã cục bộ (băm)",
-        "tags": [
-          "04 Agent tại cơ sở"
-        ]
-      }
-    },
-    "/agent/identify": {
-      "post": {
-        "operationId": "AgentController_nhanDien",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NhanDienDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "UC-14 Xác thực người dùng tại máy bằng thẻ hoặc QR động; trả lệnh chờ in",
-        "tags": [
-          "04 Agent tại cơ sở"
-        ]
-      }
-    },
-    "/agent/jobs/{id}/release": {
-      "post": {
-        "operationId": "AgentController_nha",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "required": true,
@@ -1917,7 +2248,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NhaLenhDto"
+                "$ref": "#/components/schemas/LoiThanhToanDto"
               }
             }
           }
@@ -1927,128 +2258,36 @@
             "description": ""
           }
         },
-        "summary": "UC-14 Nhả lệnh tới máy in (HELD → RELEASED, chặn nhả hai lần); trả URL PDF ngắn hạn",
+        "summary": "BE 2 báo thanh toán thất bại hoặc bị hủy: hủy lệnh, nhả tờ miễn phí",
         "tags": [
-          "04 Agent tại cơ sở"
+          "Nội bộ – BE 2 gọi"
         ]
       }
     },
-    "/agent/events": {
-      "post": {
-        "operationId": "AgentController_suKien",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GuiSuKienDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Sự kiện in (PROGRESS, DONE, JAM...). Chống trùng theo event_id. DONE/JAM thì chốt và trừ tiền",
-        "tags": [
-          "04 Agent tại cơ sở"
-        ]
-      }
-    },
-    "/agent/jobs/{id}/topup-qr": {
-      "post": {
-        "operationId": "AgentController_napTaiMay",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NapTaiMayDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "UC-15 Tạo QR ngân hàng để nạp tại máy khi thiếu tiền",
-        "tags": [
-          "04 Agent tại cơ sở"
-        ]
-      }
-    },
-    "/agent/jobs/{id}/retry-hold": {
-      "post": {
-        "operationId": "AgentController_giuLai",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "UC-15 Giữ lại tiền sau khi nạp tại máy",
-        "tags": [
-          "04 Agent tại cơ sở"
-        ]
-      }
-    },
-    "/agent/offline-cache": {
+    "/internal/print-jobs/{id}/refund-check": {
       "get": {
-        "operationId": "AgentController_boDem",
+        "operationId": "NoiBoController_kiemTraHoan",
         "parameters": [
           {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requested_by",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amount",
+            "required": true,
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -2059,20 +2298,20 @@
             "description": ""
           }
         },
-        "summary": "Bộ đệm lệnh HELD tại cơ sở để vẫn in được khi server sập (băm mã thẻ, không gửi mã gốc)",
+        "summary": "SQ-07 Xem trước hoàn tiền: hạn mức theo bạn đọc, log lỗi máy in, có cần quản trị duyệt",
         "tags": [
-          "04 Agent tại cơ sở"
+          "Nội bộ – BE 2 gọi"
         ]
       }
     },
-    "/agent/incidents/sync": {
+    "/internal/print-jobs/{id}/refunds": {
       "post": {
-        "operationId": "AgentController_dongBo",
+        "operationId": "NoiBoController_hoan",
         "parameters": [
           {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Agent <agent_id>:<secret>",
+            "name": "id",
+            "required": true,
+            "in": "path",
             "schema": {
               "type": "string"
             }
@@ -2083,7 +2322,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DongBoSuCoDto"
+                "$ref": "#/components/schemas/HoanTienDto"
               }
             }
           }
@@ -2093,15 +2332,55 @@
             "description": ""
           }
         },
-        "summary": "SQ-08 Đồng bộ các đợt sự cố bật bằng mã cục bộ và các lần in miễn phí",
+        "summary": "SQ-07 Ghi nhận hoàn tiền in lỗi (một lần mỗi lệnh, tối đa số đã trừ) và hoàn tờ miễn phí. BE 2 chuyển tiền",
         "tags": [
-          "04 Agent tại cơ sở"
+          "Nội bộ – BE 2 gọi"
+        ]
+      }
+    },
+    "/print-jobs/release": {
+      "post": {
+        "operationId": "QuanTriSuCoController_nhaTaiMay",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID do client sinh, gửi lại khi thử lại",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NhaTaiMayDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "UC-14 Nhả lệnh bằng cách quét QR cố định dán trên máy in (SQ-04). Chỉ nhận từ mạng thư viện",
+        "tags": [
+          "04 Máy in, sự cố"
         ]
       }
     },
     "/incidents/active": {
       "get": {
-        "operationId": "QuanTriAgentController_dangBat",
+        "operationId": "QuanTriSuCoController_dangBat",
         "parameters": [
           {
             "name": "campus_id",
@@ -2124,13 +2403,13 @@
         ],
         "summary": "Chế độ sự cố đang bật tại cơ sở (app hiển thị banner)",
         "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
+          "04 Máy in, sự cố"
         ]
       }
     },
     "/admin/incidents": {
       "post": {
-        "operationId": "QuanTriAgentController_bat",
+        "operationId": "QuanTriSuCoController_bat",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -2152,13 +2431,13 @@
             "bearer": []
           }
         ],
-        "summary": "UC-45 Bật chế độ in miễn phí khi sự cố (toàn hệ thống hoặc theo cơ sở)",
+        "summary": "UC-45 Bật chế độ in miễn phí khi sự cố (rút gọn: server trung tâm vẫn chạy)",
         "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
+          "04 Máy in, sự cố"
         ]
       },
       "get": {
-        "operationId": "QuanTriAgentController_ds",
+        "operationId": "QuanTriSuCoController_ds",
         "parameters": [
           {
             "name": "campus_id",
@@ -2181,13 +2460,13 @@
         ],
         "summary": "Lịch sử các đợt sự cố, số tờ và thất thu",
         "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
+          "04 Máy in, sự cố"
         ]
       }
     },
     "/admin/incidents/{id}/end": {
       "post": {
-        "operationId": "QuanTriAgentController_tat",
+        "operationId": "QuanTriSuCoController_tat",
         "parameters": [
           {
             "name": "id",
@@ -2210,13 +2489,13 @@
         ],
         "summary": "UC-45 Tắt chế độ sự cố",
         "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
+          "04 Máy in, sự cố"
         ]
       }
     },
     "/admin/incidents/{id}/report": {
       "get": {
-        "operationId": "QuanTriAgentController_baoCao",
+        "operationId": "QuanTriSuCoController_baoCao",
         "parameters": [
           {
             "name": "id",
@@ -2239,115 +2518,20 @@
         ],
         "summary": "Báo cáo thất thu của một đợt sự cố",
         "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
+          "04 Máy in, sự cố"
         ]
       }
     },
-    "/admin/agents": {
-      "get": {
-        "operationId": "QuanTriAgentController_dsAgent",
-        "parameters": [
-          {
-            "name": "campus_id",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Agent và máy in, trạng thái kết nối",
-        "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
-        ]
-      },
+    "/internal/print-jobs/events": {
       "post": {
-        "operationId": "QuanTriAgentController_dangKy",
+        "operationId": "CongMayInController_suKien",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DangKyAgentDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Đăng ký agent mới; khóa bí mật chỉ hiện một lần",
-        "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
-        ]
-      }
-    },
-    "/admin/agents/{id}/rotate-secret": {
-      "post": {
-        "operationId": "QuanTriAgentController_doiKhoa",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Đổi khóa bí mật agent",
-        "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
-        ]
-      }
-    },
-    "/admin/agents/{id}/local-code": {
-      "put": {
-        "operationId": "QuanTriAgentController_maCucBo",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MaCucBoDto"
+                "$ref": "#/components/schemas/GuiSuKienDto"
               }
             }
           }
@@ -2357,83 +2541,9 @@
             "description": ""
           }
         },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "UC-50 Đặt mã công tắc sự cố cục bộ (chỉ lưu bản băm)",
+        "summary": "Sự kiện in từ agent (qua BE 2). Chống trùng theo event_id; DONE/JAM thì chốt lệnh và quyết toán",
         "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
-        ]
-      }
-    },
-    "/admin/printers": {
-      "post": {
-        "operationId": "QuanTriAgentController_themMay",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MayInDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Thêm máy in (theo kết quả khảo sát hãng, model, năng lực)",
-        "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
-        ]
-      }
-    },
-    "/admin/printers/{id}": {
-      "patch": {
-        "operationId": "QuanTriAgentController_suaMay",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SuaMayInDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Sửa máy in, tạm ngưng (DISABLED) hoặc mở lại",
-        "tags": [
-          "04 Agent, máy in, sự cố – quản trị"
+          "Nội bộ – BE 2 gọi"
         ]
       }
     }
@@ -2534,7 +2644,8 @@
             "enum": [
               "LIBRARIAN",
               "ADMIN",
-              "SUPPORT_L2"
+              "SUPPORT_L2",
+              "ACCOUNTANT"
             ]
           },
           "campus_ids": {
@@ -2553,9 +2664,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "mfa_required": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -2583,6 +2691,82 @@
           "name"
         ]
       },
+      "MangCoSoDto": {
+        "type": "object",
+        "properties": {
+          "cidrs": {
+            "example": [
+              "113.161.50.0/24",
+              "10.20.0.0/16"
+            ],
+            "description": "Dải IP Wi-Fi thư viện của cơ sở (IPv4/CIDR). Rỗng = không giới hạn",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "cidrs"
+        ]
+      },
+      "MaXacThucDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "123456",
+            "description": "Mã 6 số trong ứng dụng xác thực"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "YeuCauDuLieuDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DELETE"
+            ],
+            "description": "Xóa dữ liệu cá nhân (ẩn danh hóa tài khoản)"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "XuLyYeuCauDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approve"
+        ]
+      },
+      "KhoaTaiKhoanDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Lý do khóa/mở khóa thủ công"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "MuonDto": {
         "type": "object",
         "properties": {
@@ -2593,12 +2777,11 @@
           },
           "campus_id": {
             "type": "string",
-            "description": "Cơ sở bạn đọc đang đứng"
+            "description": "Không cần gửi: BE 1 tự nhận cơ sở theo Wi-Fi thư viện. Chỉ dùng khi dev chưa cấu hình dải IP"
           }
         },
         "required": [
-          "barcode",
-          "campus_id"
+          "barcode"
         ]
       },
       "DatTruocDto": {
@@ -2627,7 +2810,7 @@
           },
           "campus_id": {
             "type": "string",
-            "description": "Cơ sở bạn đọc đang đứng"
+            "description": "Cơ sở của quầy"
           },
           "reader": {
             "type": "string",
@@ -2638,6 +2821,24 @@
           "barcode",
           "campus_id",
           "reader"
+        ]
+      },
+      "TraTaiQuayDto": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string",
+            "example": "0100500000",
+            "description": "Mã vạch trên sách"
+          },
+          "campus_id": {
+            "type": "string",
+            "description": "Cơ sở của quầy"
+          }
+        },
+        "required": [
+          "barcode",
+          "campus_id"
         ]
       },
       "GiaoDichOfflineDto": {
@@ -2977,6 +3178,21 @@
           "effective_to"
         ]
       },
+      "KetQuaThanhToanPhatDto": {
+        "type": "object",
+        "properties": {
+          "payment_ref": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "payment_ref",
+          "amount"
+        ]
+      },
       "KhoiTaoTepDto": {
         "type": "object",
         "properties": {
@@ -3065,69 +3281,105 @@
           "quote_id"
         ]
       },
-      "TrangThaiMayDto": {
+      "KetQuaThanhToanDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "status": {
+          "payment_ref": {
             "type": "string",
-            "enum": [
-              "READY",
-              "BUSY",
-              "ERROR",
-              "OFFLINE"
-            ]
+            "description": "Mã thanh toán BE 2 đã trả khi tạo lệnh"
+          },
+          "amount": {
+            "type": "number"
           }
         },
         "required": [
-          "id",
-          "status"
+          "payment_ref",
+          "amount"
         ]
       },
-      "HeartbeatDto": {
+      "LoiThanhToanDto": {
         "type": "object",
         "properties": {
-          "version": {
-            "type": "string",
-            "example": "0.3.1"
-          },
-          "printers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrangThaiMayDto"
-            }
-          }
-        }
-      },
-      "NhanDienDto": {
-        "type": "object",
-        "properties": {
-          "card_value": {
-            "type": "string",
-            "description": "Mã thẻ từ/NFC/mã vạch"
-          },
-          "qr_payload": {
-            "type": "string",
-            "description": "Nội dung QR động SLQR1.xxx"
-          }
-        }
-      },
-      "NhaLenhDto": {
-        "type": "object",
-        "properties": {
-          "printer_id": {
+          "payment_ref": {
             "type": "string"
-          },
-          "user_id": {
-            "type": "string",
-            "description": "Người vừa xác thực tại máy"
           }
         },
         "required": [
-          "printer_id",
-          "user_id"
+          "payment_ref"
+        ]
+      },
+      "HoanTienDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "description": "Bỏ trống = toàn bộ số đã trừ của lệnh"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string",
+            "description": "Thủ thư đề xuất"
+          },
+          "approved_by": {
+            "type": "string",
+            "description": "Quản trị duyệt (bắt buộc khi vượt hạn mức hoặc không có log lỗi)"
+          }
+        },
+        "required": [
+          "reason",
+          "requested_by"
+        ]
+      },
+      "NhaTaiMayDto": {
+        "type": "object",
+        "properties": {
+          "printer_qr": {
+            "type": "string",
+            "description": "Nội dung mã QR cố định dán trên máy in, ví dụ SLP1.CS1-T1-01",
+            "example": "SLP1.CS1-T1-01"
+          },
+          "job_ids": {
+            "description": "Chỉ nhả các lệnh này. Bỏ trống: nhả mọi lệnh đã trả tiền tại cơ sở của máy",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "printer_qr"
+        ]
+      },
+      "BatSuCoDto": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "CAMPUS"
+            ]
+          },
+          "campus_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "per_user_sheet_limit": {
+            "type": "number",
+            "example": 20
+          },
+          "duration_hours": {
+            "type": "number",
+            "example": 4
+          }
+        },
+        "required": [
+          "scope",
+          "reason"
         ]
       },
       "SuKienDto": {
@@ -3139,6 +3391,10 @@
           },
           "job_id": {
             "type": "string"
+          },
+          "printer_id": {
+            "type": "string",
+            "description": "Máy báo sự kiện (mã ở BE 2)"
           },
           "event_type": {
             "type": "string",
@@ -3183,209 +3439,6 @@
         "required": [
           "events"
         ]
-      },
-      "NapTaiMayDto": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "number"
-          }
-        }
-      },
-      "InSuCoDto": {
-        "type": "object",
-        "properties": {
-          "event_id": {
-            "type": "string"
-          },
-          "student_code": {
-            "type": "string"
-          },
-          "card_value": {
-            "type": "string"
-          },
-          "sheets": {
-            "type": "number"
-          },
-          "original_value": {
-            "type": "number",
-            "description": "Giá gốc nếu tính tiền bình thường"
-          },
-          "occurred_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "event_id",
-          "sheets",
-          "occurred_at"
-        ]
-      },
-      "DotSuCoDto": {
-        "type": "object",
-        "properties": {
-          "local_id": {
-            "type": "string",
-            "description": "Mã agent tự sinh khi bật bằng mã cục bộ"
-          },
-          "started_at": {
-            "type": "string"
-          },
-          "ended_at": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "per_user_sheet_limit": {
-            "type": "number"
-          },
-          "prints": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InSuCoDto"
-            }
-          }
-        },
-        "required": [
-          "local_id",
-          "started_at",
-          "reason",
-          "prints"
-        ]
-      },
-      "DongBoSuCoDto": {
-        "type": "object",
-        "properties": {
-          "incidents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DotSuCoDto"
-            }
-          }
-        },
-        "required": [
-          "incidents"
-        ]
-      },
-      "BatSuCoDto": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "type": "string",
-            "enum": [
-              "ALL",
-              "CAMPUS"
-            ]
-          },
-          "campus_id": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "per_user_sheet_limit": {
-            "type": "number",
-            "example": 20
-          },
-          "duration_hours": {
-            "type": "number",
-            "example": 4
-          }
-        },
-        "required": [
-          "scope",
-          "reason"
-        ]
-      },
-      "DangKyAgentDto": {
-        "type": "object",
-        "properties": {
-          "campus_id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "example": "Agent CS1 tầng 1"
-          }
-        },
-        "required": [
-          "campus_id",
-          "name"
-        ]
-      },
-      "MaCucBoDto": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "description": "Ít nhất 8 ký tự, gồm chữ và số. Người giữ mã do quản trị chỉ định."
-          }
-        },
-        "required": [
-          "code"
-        ]
-      },
-      "MayInDto": {
-        "type": "object",
-        "properties": {
-          "agent_id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "example": "Tầng 1 · Máy 01"
-          },
-          "vendor": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "firmware": {
-            "type": "string"
-          },
-          "supports_user_auth": {
-            "type": "boolean"
-          },
-          "supports_copy_count": {
-            "type": "boolean"
-          },
-          "supports_color": {
-            "type": "boolean"
-          },
-          "supports_a3": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "agent_id",
-          "name"
-        ]
-      },
-      "SuaMayInDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "firmware": {
-            "type": "string"
-          },
-          "supports_color": {
-            "type": "boolean"
-          },
-          "supports_a3": {
-            "type": "boolean"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "READY",
-              "DISABLED"
-            ]
-          }
-        }
       }
     }
   }

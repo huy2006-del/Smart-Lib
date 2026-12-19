@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CongKhai, NguoiDung } from '../../src/chung/xac-thuc/nguoi-dung';
 import { HoSoService } from '../domain/ho-so.service';
@@ -56,6 +56,13 @@ export class XacThucController {
   @ApiOperation({ summary: 'UC-03 Lấy QR động thay thẻ (hết hạn sau QR_TOKEN_TTL_SECONDS, dùng một lần)' })
   qr(@NguoiDung() u: AuthUser) {
     return this.hoSo.taoQr(u.id);
+  }
+
+  @ApiBearerAuth()
+  @Get('campuses/current')
+  @ApiOperation({ summary: 'Cơ sở theo Wi-Fi thư viện đang kết nối (app tự điền cơ sở, null nếu ngoài thư viện)' })
+  coSoHienTai(@Req() req: any) {
+    return this.hoSo.coSoTheoMang(req.ip);
   }
 
   @ApiBearerAuth()

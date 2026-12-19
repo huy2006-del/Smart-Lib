@@ -1,13 +1,9 @@
 /**
  * Dữ liệu mẫu cho dev: 5 cơ sở, chính sách mượn theo BRD 4.3, vài bạn đọc, thủ thư, quản trị,
- * sách và bản sách, một agent + máy in. Chạy lại được (bỏ qua bản ghi đã có). Dùng: npm run seed
+ * sách và bản sách. Máy in mẫu nằm ở BE 2 giả lập (QR SLP1.CS1-T1-01). Chạy lại được (bỏ qua bản ghi đã có). Dùng: npm run seed
  */
 import 'dotenv/config';
-import { createHash } from 'crypto';
 import { Client } from 'pg';
-
-export const DEV_AGENT_ID = '44e7dc39-f01c-5809-86f0-6e2e7541221a';
-export const DEV_AGENT_SECRET = 'dev-agent-secret-cs1';
 
 export async function seed(databaseUrl: string) {
   const c = new Client({ connectionString: databaseUrl });
@@ -55,6 +51,7 @@ export async function seed(databaseUrl: string) {
       ['lan.gv@truong.edu.vn', 'Phạm Thị Lan', 'GV0012', 'LECTURER'],
       ['thuthu.cs1@truong.edu.vn', 'Lê Thu Thủy', 'CB0101', 'STAFF'],
       ['quantri@truong.edu.vn', 'Hoàng Quản Trị', 'CB0001', 'STAFF'],
+      ['ketoan@truong.edu.vn', 'Đỗ Kế Toán', 'CB0201', 'STAFF'],
     ];
     for (const [email, name, code, grp] of users) {
       await q(
@@ -66,7 +63,9 @@ export async function seed(databaseUrl: string) {
     const uid = async (email: string) => (await q('SELECT id FROM app_user WHERE email = $1', [email])).rows[0].id;
     const thuThu = await uid('thuthu.cs1@truong.edu.vn');
     const quanTri = await uid('quantri@truong.edu.vn');
+    const keToan = await uid('ketoan@truong.edu.vn');
     await q(`INSERT INTO staff_account (user_id, role) VALUES ($1,'LIBRARIAN') ON CONFLICT DO NOTHING`, [thuThu]);
+    await q(`INSERT INTO staff_account (user_id, role) VALUES ($1,'ACCOUNTANT') ON CONFLICT DO NOTHING`, [keToan]);
     await q(`INSERT INTO staff_campus_scope (user_id, campus_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [thuThu, cs1]);
     await q(`INSERT INTO staff_account (user_id, role, mfa_required) VALUES ($1,'ADMIN', true) ON CONFLICT DO NOTHING`, [quanTri]);
     await q(`INSERT INTO card_mapping (user_id, card_type, card_value) VALUES ($1,'MAGNETIC','MG-0093381') ON CONFLICT DO NOTHING`, [await uid('anh.nm22@truong.edu.vn')]);
@@ -90,19 +89,6 @@ export async function seed(databaseUrl: string) {
       }
     }
 
-    const hash = createHash('sha256').update(DEV_AGENT_SECRET).digest('hex');
-    await q(
-      `INSERT INTO site_agent (id, campus_id, name, version, secret_hash) VALUES ($1,$2,'Agent CS1 (dev)','0.1.0',$3) ON CONFLICT (id) DO NOTHING`,
-      [DEV_AGENT_ID, cs1, hash],
-    );
-    const pr = await q('SELECT 1 FROM printer WHERE agent_id = $1', [DEV_AGENT_ID]);
-    if (!pr.rowCount) {
-      await q(
-        `INSERT INTO printer (campus_id, agent_id, name, vendor, model, firmware, supports_user_auth, supports_copy_count, supports_color, supports_a3)
-         VALUES ($1,$2,'Tầng 1 · Máy 01','Ricoh','IM C3000','1.08',true,true,true,true)`,
-        [cs1, DEV_AGENT_ID],
-      );
-    }
   } finally {
     await c.end();
   }
@@ -110,7 +96,7 @@ export async function seed(databaseUrl: string) {
 
 if (require.main === module) {
   seed(process.env.DATABASE_URL!)
-    .then(() => console.log(`Seed xong. Agent dev: Authorization: Agent ${DEV_AGENT_ID}:${DEV_AGENT_SECRET}`))
+    .then(() => console.log('Seed xong. Máy in mẫu (BE 2 giả lập): quét QR SLP1.CS1-T1-01'))
     .catch((e) => {
       console.error(e);
       process.exit(1);

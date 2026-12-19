@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { APP_CONFIG, AppConfig } from '../../src/chung/config';
 import { Db } from '../../src/chung/db';
+import { kiemTraDanhSachCidr, timCoSoTheoIp } from '../../src/chung/mang-thu-vien';
 import { AppError, khongTimThay, xungDot } from '../../src/chung/loi';
 import { AuthUser } from '../../src/chung/xac-thuc/nguoi-dung';
 import { NguoiDungRepo } from '../data/nguoi-dung.repo';
@@ -52,12 +53,15 @@ export class HoSoService {
       [userId],
     );
     if (!r) throw khongTimThay('tài khoản');
+    const consent = await this.repo.daDongY(userId, this.cfg.auth.consentVersion);
     const active = r.status === 'ACTIVE';
     const reasons: string[] = [];
     if (!active) reasons.push(`ACCOUNT_${r.status}`);
+    // Chưa đồng ý hoặc đã rút đồng ý xử lý dữ liệu thì không mượn, không in (chỉ xem)
+    if (!consent) reasons.push('CONSENT_REQUIRED');
     if (r.overdue > 0) reasons.push('HAS_OVERDUE');
     if (this.cfg.rules.blockBorrowOnUnpaidFines && r.unpaid > 0) reasons.push('HAS_UNPAID_FINES');
-    return { can_borrow: reasons.length === 0, can_print: active, borrow_block_reasons: reasons };
+    return { can_borrow: reasons.length === 0, can_print: active && !!consent, borrow_block_reasons: reasons };
   }
 
   async dongY(userId: string, version: string) {
@@ -65,10 +69,24 @@ export class HoSoService {
       throw new AppError(422, 'CONSENT_VERSION_MISMATCH', `Phiên bản hiện hành là ${this.cfg.auth.consentVersion}`);
     }
     await this.db.exec(
-      `INSERT INTO consent_record (user_id, consent_version) VALUES ($1, $2) ON CONFLICT (user_id, consent_version) DO NOTHING`,
+      `INSERT INTO consent_record (user_id, consent_version) VALUES ($1, $2)
+       ON CONFLICT (user_id, consent_version) DO UPDATE SET accepted_at = now(), withdrawn_at = NULL WHERE consent_record.withdrawn_at IS NOT NULL`,
       [userId, version],
     );
     return { consent_version: version, accepted: true };
+  }
+
+  /** Khóa/mở khóa thủ công (vi phạm nội quy, nghi gian lận). Đồng bộ Google lần sau không tự mở lại tài khoản bị khóa tay. */
+  async khoaThuCong(userId: string, khoa: boolean) {
+    const u = await this.repo.theoId(userId);
+    if (!u || u.status === 'ANONYMIZED') throw khongTimThay('bạn đọc');
+    if (khoa && u.status !== 'ACTIVE') throw new AppError(409, 'ACCOUNT_NOT_ACTIVE', 'Tài khoản không ở trạng thái hoạt động');
+    if (!khoa && u.status !== 'LOCKED') throw new AppError(409, 'ACCOUNT_NOT_LOCKED', 'Tài khoản không bị khóa');
+    return this.db.one(
+      `UPDATE app_user SET status = $2::varchar, inactive_since = CASE WHEN $2::varchar = 'LOCKED' THEN now() ELSE NULL END, last_synced_at = now() WHERE id = $1
+       RETURNING id, student_code, full_name, status`,
+      [userId, khoa ? 'LOCKED' : 'ACTIVE'],
+    );
   }
 
   /** UC-03: QR động thay thẻ, hết hạn sau vài chục giây, chỉ dùng một lần. */
@@ -141,14 +159,14 @@ export class HoSoService {
     );
   }
 
-  async datNhanSu(userId: string, d: { role: string; campus_ids: string[]; allowed_networks?: string[]; mfa_required?: boolean }) {
+  async datNhanSu(userId: string, d: { role: string; campus_ids: string[]; allowed_networks?: string[] }) {
     const user = await this.repo.theoId(userId);
     if (!user) throw khongTimThay('tài khoản');
     if (d.role === 'LIBRARIAN' && d.campus_ids.length === 0) {
       throw new AppError(422, 'CAMPUS_SCOPE_REQUIRED', 'Thủ thư phải gắn ít nhất một cơ sở');
     }
-    // Quản trị bắt buộc xác thực hai lớp qua Google (BRD 8)
-    const mfa = d.role === 'ADMIN' ? true : (d.mfa_required ?? false);
+    // v1.1: mọi nhân sự bắt buộc xác thực hai lớp (BRD 8 sửa đổi)
+    const mfa = true;
     return this.db.tx(async (c) => {
       const before = await this.repo.nhanSu(userId);
       await c.query(
@@ -173,6 +191,23 @@ export class HoSoService {
 
   dsCoSo() {
     return this.db.many('SELECT * FROM campus ORDER BY code');
+  }
+
+  /** App gọi khi mở màn tự mượn hoặc in: tự điền cơ sở theo Wi-Fi thư viện đang kết nối */
+  async coSoTheoMang(ip: string) {
+    const cs = await timCoSoTheoIp(this.db, ip);
+    return { in_library_network: !!cs, campus: cs };
+  }
+
+  /** Quản trị đặt dải IP Wi-Fi riêng cho một cơ sở; không được trùng dải của cơ sở khác */
+  async datMangCoSo(campusId: string, cidrs: string[]) {
+    const ds = [...new Set(cidrs.map((c) => c.trim()).filter(Boolean))];
+    const khac = await this.db.many<{ code: string; self_service_networks: string[] }>(
+      'SELECT code, self_service_networks FROM campus WHERE id <> $1', [campusId]);
+    kiemTraDanhSachCidr(ds, khac.map((k) => ({ code: k.code, nets: k.self_service_networks ?? [] })));
+    const r = await this.db.one('UPDATE campus SET self_service_networks = $2::jsonb WHERE id = $1 RETURNING *', [campusId, JSON.stringify(ds)]);
+    if (!r) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy cơ sở');
+    return r;
   }
 
   taoCoSo(code: string, name: string, isPilot: boolean) {

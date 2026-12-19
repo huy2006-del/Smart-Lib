@@ -1,11 +1,12 @@
--- 04 Chế độ sự cố (ERD 3.3, phần incident)
+-- 04 Chế độ sự cố rút gọn cho pilot (ERD 3.3, phần incident)
+-- Pilot: quản trị bật/tắt từ web khi cổng thanh toán hoặc BE 2 lỗi, server trung tâm vẫn chạy.
+-- Bản 1.5: công tắc cục bộ tại agent (source = LOCAL_CODE) và in khi server sập, do BE 2 làm phía agent.
 CREATE TABLE incident_mode (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   scope                 varchar(10) NOT NULL CHECK (scope IN ('ALL','CAMPUS')),
   campus_id             uuid REFERENCES campus(id),
   source                varchar(20) NOT NULL CHECK (source IN ('WEB','LOCAL_CODE')),
-  external_ref          varchar(100) UNIQUE,      -- mã agent tự sinh khi bật cục bộ, chống trùng khi đồng bộ
-  agent_id              uuid REFERENCES site_agent(id),
+  external_ref          varchar(100) UNIQUE,      -- bản 1.5: mã agent tự sinh khi bật cục bộ
   activated_by          uuid REFERENCES app_user(id),
   reason                text NOT NULL,
   per_user_sheet_limit  int NOT NULL,
@@ -29,8 +30,7 @@ CREATE TABLE incident_usage (
 CREATE TABLE incident_print (
   event_id        varchar(100) PRIMARY KEY,
   incident_id     uuid NOT NULL REFERENCES incident_mode(id),
-  user_id         uuid NOT NULL REFERENCES app_user(id),
-  agent_id        uuid REFERENCES site_agent(id),
+  user_id         uuid REFERENCES app_user(id),
   print_job_id    uuid REFERENCES print_job(id),
   sheets          int NOT NULL,
   original_value  numeric(12,0) NOT NULL DEFAULT 0,

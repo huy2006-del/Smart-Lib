@@ -8,3 +8,8 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.SERVICE_TOKEN = 'test-service-token';
 process.env.CLAMAV_HOST = '';
 process.env.SOFFICE_BIN = '';
+
+// Kịch bản in đầu cuối cần cả phần miễn phí lẫn phần trả tiền trong cùng luồng, nên giữ quy tắc hẹp
+// (chỉ sinh viên, chỉ A4 đen trắng). Quy tắc thật đã chốt (mọi bạn đọc, mọi loại in) test ở 03-in-an/tests/mien-phi.spec.ts.
+process.env.FREE_SHEETS_GROUPS = 'STUDENT';
+process.env.FREE_SHEETS_ONLY_A4_BW = 'true';

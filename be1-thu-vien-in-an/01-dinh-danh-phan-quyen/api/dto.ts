@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, Matches, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
 
 export class DangNhapGoogleDto {
   @ApiProperty({ description: 'ID token lấy từ Google Sign-In trên app/web' })
@@ -44,8 +44,8 @@ export class ThemTheDto {
 }
 
 export class DatNhanSuDto {
-  @ApiProperty({ enum: ['LIBRARIAN', 'ADMIN', 'SUPPORT_L2'] })
-  @IsIn(['LIBRARIAN', 'ADMIN', 'SUPPORT_L2'])
+  @ApiProperty({ enum: ['LIBRARIAN', 'ADMIN', 'SUPPORT_L2', 'ACCOUNTANT'] })
+  @IsIn(['LIBRARIAN', 'ADMIN', 'SUPPORT_L2', 'ACCOUNTANT'])
   role: string;
 
   @ApiProperty({ type: [String], description: 'Cơ sở được phép thao tác (thủ thư bắt buộc)' })
@@ -60,10 +60,6 @@ export class DatNhanSuDto {
   @IsString({ each: true })
   allowed_networks?: string[];
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  mfa_required?: boolean;
 }
 
 export class TaoCoSoDto {
@@ -81,4 +77,40 @@ export class TaoCoSoDto {
   @IsOptional()
   @IsBoolean()
   is_pilot?: boolean;
+}
+
+export class MaXacThucDto {
+  @ApiProperty({ example: '123456', description: 'Mã 6 số trong ứng dụng xác thực' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Mã gồm 6 chữ số' })
+  code: string;
+}
+
+export class YeuCauDuLieuDto {
+  @ApiProperty({ enum: ['DELETE'], description: 'Xóa dữ liệu cá nhân (ẩn danh hóa tài khoản)' })
+  @IsIn(['DELETE'])
+  kind: 'DELETE';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+}
+
+export class XuLyYeuCauDto {
+  @ApiProperty() @IsBoolean() approve: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
+
+export class KhoaTaiKhoanDto {
+  @ApiProperty({ description: 'Lý do khóa/mở khóa thủ công' }) @IsString() @Length(3, 500) reason: string;
+}
+
+export class MangCoSoDto {
+  @ApiProperty({ example: ['113.161.50.0/24', '10.20.0.0/16'], description: 'Dải IP Wi-Fi thư viện của cơ sở (IPv4/CIDR). Rỗng = không giới hạn' })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  cidrs: string[];
 }

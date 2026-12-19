@@ -1,0 +1,74 @@
+"""Xác thực hai lớp bắt buộc cho mọi nhân sự (BRD v1.1 mục 8): thủ thư, kế toán, quản trị, kỹ thuật.
+
+Hai tầng: (1) Google Workspace bật 2-Step Verification cho đơn vị của nhân sự; (2) BE 1 tự kiểm TOTP
+để không phụ thuộc cấu hình Workspace (ID token Google không cho biết đã qua 2FA hay chưa).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from app.chung.phu_thuoc import ctx
+from app.core.bao_mat import AuthUser
+from app.core.config import settings
+from app.core.db import db
+from app.core.loi import AppError, khong_tim_thay
+from app.dinh_danh.domain.totp import giai_ma, khoa_ma_hoa, kiem_tra_ma, ma_hoa, otpauth_url, tao_bi_mat
+
+
+def _khoa() -> bytes:
+    return khoa_ma_hoa(settings.MFA_ENC_KEY or f"mfa:{settings.JWT_SECRET}")
+
+
+def trang_thai(user_id: str) -> dict[str, bool]:
+    r = db.one("SELECT enabled_at FROM staff_mfa WHERE user_id = :u", {"u": user_id})
+    return {"enrolled": bool(r and r["enabled_at"])}
+
+
+def thiet_lap(u: AuthUser) -> dict[str, Any]:
+    """Tạo bí mật mới (chỉ khi chưa kích hoạt). Web quản trị hiện QR từ otpauth_url."""
+    if not u.role:
+        raise AppError(403, "FORBIDDEN", "Chỉ tài khoản nhân sự cần 2FA")
+    cur = db.one("SELECT enabled_at FROM staff_mfa WHERE user_id = :u", {"u": u.id})
+    if cur and cur["enabled_at"]:
+        raise AppError(409, "MFA_ALREADY_ENROLLED", "Đã kích hoạt 2FA. Mất điện thoại thì nhờ quản trị đặt lại")
+    user = db.one("SELECT email FROM app_user WHERE id = :u", {"u": u.id})
+    assert user
+    secret = tao_bi_mat()
+    db.exec(
+        """INSERT INTO staff_mfa (user_id, secret_enc) VALUES (:u, :s)
+           ON CONFLICT (user_id) DO UPDATE SET secret_enc = EXCLUDED.secret_enc, last_step = 0, created_at = now()""",
+        {"u": u.id, "s": ma_hoa(_khoa(), secret)},
+    )
+    return {"secret": secret, "otpauth_url": otpauth_url(settings.MFA_ISSUER, user["email"], secret)}
+
+
+def xac_minh(user_id: str, code: str) -> bool:
+    """Kiểm mã 6 số. Lần đầu đúng thì kích hoạt."""
+    with db.tx() as c:
+        r = db.one(
+            "SELECT secret_enc, enabled_at, last_step FROM staff_mfa WHERE user_id = :u FOR UPDATE", {"u": user_id}, c
+        )
+        if not r:
+            raise AppError(409, "MFA_NOT_ENROLLED", "Chưa thiết lập 2FA, gọi /auth/mfa/setup trước")
+        step = kiem_tra_ma(giai_ma(_khoa(), r["secret_enc"]), code, int(r["last_step"]))
+        if step is None:
+            ok = False
+        else:
+            db.exec(
+                "UPDATE staff_mfa SET last_step = :s, enabled_at = COALESCE(enabled_at, now()) WHERE user_id = :u",
+                {"u": user_id, "s": step},
+                c,
+            )
+            ok = True
+    if not ok:
+        ctx.be2.ghi_audit(actorId=user_id, action="MFA_FAILED", targetType="USER", targetId=user_id)
+    return ok
+
+
+def dat_lai(admin: AuthUser, user_id: str, ip: str | None = None) -> dict[str, bool]:
+    """Quản trị đặt lại 2FA khi nhân sự mất điện thoại."""
+    if not db.exec("DELETE FROM staff_mfa WHERE user_id = :u", {"u": user_id}):
+        raise khong_tim_thay("thiết lập 2FA")
+    ctx.be2.ghi_audit(actorId=admin.id, action="MFA_RESET", targetType="USER", targetId=user_id, ip=ip)
+    return {"reset": True}

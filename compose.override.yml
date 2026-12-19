@@ -1,0 +1,39 @@
+# Chỉ dùng khi dev (docker compose tự nạp file này). Chạy thật: docker compose -f compose.yml up -d
+services:
+  proxy:
+    command:
+      - --providers.docker
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.http.address=:80
+      - --accesslog
+      - --log
+      # Bảng điều khiển Traefik: http://localhost:8090
+      - --api.insecure=true
+      - --entrypoints.traefik.address=:8090
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "8090:8090"
+
+  db:
+    ports:
+      - "5432:5432"
+
+  be1:
+    # Sửa code trong app/ là BE tự nạp lại
+    command: fastapi run app/main.py --host 0.0.0.0 --port 8000 --reload --proxy-headers --forwarded-allow-ips "*"
+    volumes:
+      - ./be1-thu-vien-in-an/app:/app/app
+    ports:
+      - "8000:8000"
+
+  # Xem dữ liệu Postgres: http://adminer.localhost (máy chủ: db)
+  adminer:
+    image: adminer
+    depends_on:
+      - db
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.adminer.rule=Host(`adminer.localhost`)
+      - traefik.http.routers.adminer.entrypoints=http
+      - traefik.http.routers.adminer.priority=10
+      - traefik.http.services.adminer.loadbalancer.server.port=8080

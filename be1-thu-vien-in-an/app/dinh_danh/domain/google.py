@@ -98,7 +98,7 @@ class DanhBaGoogleThat:
             r.raise_for_status()
             u = r.json()
         except Exception as e:
-            log.warning("Không lấy được hồ sơ %s: %s", email, e)
+            log.warning("Không lấy được hồ sơ Google (%s)", type(e).__name__)
             return None
         ou = u.get("orgUnitPath", "")
         ext = next((x for x in u.get("externalIds", []) if x.get("type") in ("organization", "login_id")), None)

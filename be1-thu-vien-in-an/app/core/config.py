@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_TTL_MINUTES: int = 15
     REFRESH_TOKEN_TTL_DAYS: int = 30
     STAFF_REFRESH_TOKEN_TTL_HOURS: int = 12
+    GOOGLE_SYNC_INTERVAL_MINUTES: int = Field(default=30, ge=1)
+    GOOGLE_SYNC_STALE_HOURS: int = Field(default=24, ge=1)
+    GOOGLE_SYNC_BATCH_SIZE: int = Field(default=50, ge=1)
     GOOGLE_CLIENT_IDS: Annotated[list[str], NoDecode] = Field(default_factory=list)
     GOOGLE_ALLOWED_DOMAIN: str = ""
     GOOGLE_DIRECTORY_SA_JSON: str = ""

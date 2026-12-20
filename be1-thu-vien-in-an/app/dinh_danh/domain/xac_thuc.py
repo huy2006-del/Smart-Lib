@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import Any
 
 from app.core.bao_mat import AuthUser, giai_token, kiem_phien_nhan_su, ky_token, nhan_su_hien_tai
 from app.core.config import settings
+from app.core.db import db
 from app.core.loi import AppError
 from app.core.thoi_gian import bay_gio
 from app.dinh_danh.data.models import AppUser
 from app.dinh_danh.data.nguoi_dung_repo import repo
 from app.dinh_danh.domain.google import DanhBaGoogle, DanhBaGoogleThat, DanhBaRong, XacMinhGoogle, XacMinhGoogleThat
 
-MOT_NGAY = timedelta(days=1)
+log = logging.getLogger(__name__)
 
 
 def _google() -> XacMinhGoogle:
@@ -39,8 +41,10 @@ class XacThucService:
         elif not user.google_subject:
             user = repo.cap_nhat(user.id, google_subject=g.sub)
         assert user
-        # Lần đầu hoặc dữ liệu cũ hơn 24 giờ thì đồng bộ hồ sơ từ Google Directory
-        if not user.last_synced_at or bay_gio() - user.last_synced_at > MOT_NGAY:
+        # Lần đầu hoặc dữ liệu cũ hơn ngưỡng thì đồng bộ hồ sơ từ Google Directory
+        if not user.last_synced_at or bay_gio() - user.last_synced_at > timedelta(
+            hours=settings.GOOGLE_SYNC_STALE_HOURS
+        ):
             user = self._dong_bo_ho_so(user)
         return self.cap_phien(user)
 
@@ -76,20 +80,21 @@ class XacThucService:
 
     def _dong_bo_ho_so(self, user: AppUser) -> AppUser:
         hs = (self.danh_ba or _danh_ba()).lay_ho_so(user.email)
+        if hs is None:
+            return user
         f: dict[str, Any] = {"last_synced_at": bay_gio()}
-        if hs:
-            if hs.full_name:
-                f["full_name"] = hs.full_name
-            if hs.group:
-                f["user_group"] = hs.group
-            if hs.student_code:
-                f["student_code"] = hs.student_code
-            # Bị khóa hoặc tốt nghiệp thì quyền mượn và in khóa theo (BRD 4.1)
-            f["status"] = "LOCKED" if hs.locked else "GRADUATED" if hs.graduated else "ACTIVE"
-            if f["status"] != "ACTIVE" and user.status == "ACTIVE":
-                f["inactive_since"] = bay_gio()
-            if f["status"] == "ACTIVE":
-                f["inactive_since"] = None
+        if hs.full_name:
+            f["full_name"] = hs.full_name
+        if hs.group:
+            f["user_group"] = hs.group
+        if hs.student_code:
+            f["student_code"] = hs.student_code
+        # Bị khóa hoặc tốt nghiệp thì quyền mượn và in khóa theo (BRD 4.1)
+        f["status"] = "LOCKED" if hs.locked else "GRADUATED" if hs.graduated else "ACTIVE"
+        if f["status"] != "ACTIVE" and user.status == "ACTIVE":
+            f["inactive_since"] = bay_gio()
+        if f["status"] == "ACTIVE":
+            f["inactive_since"] = None
         u = repo.cap_nhat(user.id, dong_bo=True, **f)
         assert u
         return u
@@ -132,3 +137,30 @@ class XacThucService:
 
 
 xac_thuc = XacThucService()
+
+
+def job_05() -> None:
+    """Đồng bộ Directory theo lô. Không đánh dấu thành công nếu không lấy được hồ sơ."""
+
+    def chay() -> None:
+        directory = xac_thuc.danh_ba or _danh_ba()
+        if isinstance(directory, DanhBaRong):
+            return
+        service = XacThucService(danh_ba=directory)
+        batch = db.many(
+            """
+            SELECT id FROM app_user WHERE google_subject IS NOT NULL AND status <> 'ANONYMIZED'
+              AND (last_synced_at IS NULL OR last_synced_at < now() - make_interval(hours=>:hours))
+            ORDER BY last_synced_at NULLS FIRST, id LIMIT :size
+        """,
+            {"hours": settings.GOOGLE_SYNC_STALE_HOURS, "size": settings.GOOGLE_SYNC_BATCH_SIZE},
+        )
+        for row in batch:
+            try:
+                user = repo.theo_id(row["id"])
+                if user and user.status != "ANONYMIZED" and service._dong_bo_ho_so(user) is user:
+                    log.warning("JOB-05 thiếu hồ sơ %s", row["id"])
+            except Exception as exc:
+                log.warning("JOB-05 lỗi tài khoản %s (%s)", row["id"], type(exc).__name__)
+
+    db.with_job_lock("JOB-05", chay)

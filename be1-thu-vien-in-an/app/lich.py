@@ -27,6 +27,7 @@ def bat_lich() -> None:
 
 
 def _jobs_khac() -> list[dict]:
+    from app.dinh_danh.domain.xac_thuc import job_05
     from app.in_an.domain import hoan_tien, lenh_in, tep_in
     from app.may_in_su_co.domain import su_co
     from app.thu_vien.domain import nhac_han, phat
@@ -49,6 +50,7 @@ def _jobs_khac() -> list[dict]:
         db.with_job_lock("don-file-in", chay)
 
     return [
+        {"func": job_05, "trigger": "interval", "minutes": settings.GOOGLE_SYNC_INTERVAL_MINUTES, "id": "JOB-05"},
         {"func": nhac_han.hang_ngay, "trigger": "cron", "hour": 0, "minute": 0, "id": "nhac-han"},
         {"func": nhac_han.het_han_giu, "trigger": "cron", "minute": "*/15", "id": "het-han-giu-sach"},
         {"func": phat.gui_lai_phi, "trigger": "cron", "minute": "*/10", "id": "bao-phi-ils"},

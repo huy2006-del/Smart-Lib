@@ -11,7 +11,7 @@ from typing import Any
 
 from cryptography.exceptions import InvalidTag
 
-from app.chung.phu_thuoc import ctx
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser
 from app.core.config import settings
 from app.core.db import db
@@ -57,12 +57,13 @@ def thiet_lap(u: AuthUser) -> dict[str, Any]:
         {"u": u.id, "s": ma_hoa(_khoa(), secret)},
     ):
         raise AppError(409, "MFA_ALREADY_ENROLLED", "Đã kích hoạt 2FA")
+    ghi_audit(actorId=u.id, action="MFA_SETUP", targetType="USER", targetId=u.id)
     return {"secret": secret, "otpauth_url": otpauth_url(settings.MFA_ISSUER, user["email"], secret)}
 
 
 def xac_minh(user_id: str, code: str) -> bool:
     """Kiểm mã 6 số. Lần đầu đúng thì kích hoạt."""
-    with db.tx() as c:
+    with db.atomic() as c:
         r = db.one(
             """SELECT secret_enc, enabled_at, last_step, failed_attempts, locked_until,
                 locked_until > now() AS locked FROM staff_mfa WHERE user_id = :u FOR UPDATE""",
@@ -92,16 +93,15 @@ def xac_minh(user_id: str, code: str) -> bool:
                 c,
             )
             ok = True
-    if not ok:
-        ctx.be2.ghi_audit(actorId=user_id, action="MFA_FAILED", targetType="USER", targetId=user_id)
+        ghi_audit(actorId=user_id, action="MFA_VERIFIED" if ok else "MFA_FAILED", targetType="USER", targetId=user_id)
     return ok
 
 
 def dat_lai(admin: AuthUser, user_id: str, ip: str | None = None) -> dict[str, bool]:
     """Quản trị đặt lại 2FA khi nhân sự mất điện thoại."""
-    with db.tx() as c:
+    with db.atomic() as c:
         db.exec("UPDATE app_user SET token_version=token_version+1 WHERE id=:u", {"u": user_id}, c)
         if not db.exec("DELETE FROM staff_mfa WHERE user_id = :u", {"u": user_id}, c):
             raise khong_tim_thay("thiết lập 2FA")
-    ctx.be2.ghi_audit(actorId=admin.id, action="MFA_RESET", targetType="USER", targetId=user_id, ip=ip)
+        ghi_audit(actorId=admin.id, action="MFA_RESET", targetType="USER", targetId=user_id, ip=ip)
     return {"reset": True}

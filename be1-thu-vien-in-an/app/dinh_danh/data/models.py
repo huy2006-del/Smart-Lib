@@ -126,3 +126,13 @@ class IdempotencyRecord(SQLModel, table=True):
     response_status: int | None = None
     response_body: Any | None = Field(default=None, sa_column=Column(JSONB))
     created_at: datetime | None = _now()
+
+
+class AuditOutbox(SQLModel, table=True):
+    __tablename__ = "audit_outbox"
+    id: uuid.UUID = _uuid()
+    payload: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+    attempts: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    status: str = Field(default="PENDING", max_length=10, sa_column_kwargs={"server_default": "PENDING"})
+    next_attempt_at: datetime | None = _now()
+    created_at: datetime | None = _now()

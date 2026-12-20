@@ -6,6 +6,7 @@ import logging
 from datetime import timedelta
 from typing import Any
 
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser, giai_token, kiem_phien_nhan_su, ky_token, nhan_su_hien_tai
 from app.core.config import settings
 from app.core.db import db
@@ -118,6 +119,8 @@ class XacThucService:
         rights = {"role": staff["role"], "cps": staff["campus_ids"], "nets": staff["allowed_networks"]} if staff else {}
         access = ky_token({**base, **rights, "typ": "access"}, timedelta(seconds=access_ttl))
         refresh = ky_token({**base, "typ": "refresh"}, timedelta(seconds=refresh_ttl))
+        if staff and previous is None:
+            ghi_audit(actorId=str(user.id), action="STAFF_LOGIN", targetType="USER", targetId=str(user.id))
         consent = repo.da_dong_y(user.id, settings.CONSENT_VERSION)
         active = user.status == "ACTIVE" and consent
         return {

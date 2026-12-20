@@ -7,6 +7,7 @@ import secrets
 from datetime import timedelta
 from typing import Any
 
+from app.core.audit import ghi_audit
 from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_tim_thay, xung_dot
@@ -73,12 +74,20 @@ def _quyen(user_id: Any, consent: bool) -> dict[str, Any]:
 def dong_y(user_id: str, version: str) -> dict[str, Any]:
     if version != settings.CONSENT_VERSION:
         raise AppError(422, "CONSENT_VERSION_MISMATCH", f"Phiên bản hiện hành là {settings.CONSENT_VERSION}")
-    db.exec(
+    changed = db.exec(
         """INSERT INTO consent_record (user_id, consent_version) VALUES (:u, :v)
            ON CONFLICT (user_id, consent_version) DO UPDATE SET accepted_at = now(), withdrawn_at = NULL
            WHERE consent_record.withdrawn_at IS NOT NULL""",
         {"u": user_id, "v": version},
     )
+    if changed:
+        ghi_audit(
+            actorId=user_id,
+            action="CONSENT_ACCEPT",
+            targetType="USER",
+            targetId=user_id,
+            after={"consent_version": version},
+        )
     return {"consent_version": version, "accepted": True}
 
 

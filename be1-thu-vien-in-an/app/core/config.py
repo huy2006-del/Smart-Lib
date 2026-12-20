@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     MFA_ISSUER: str = "Smart-Lib"
 
     # ===== BE 2 =====
+    AUDIT_BATCH_SIZE: int = Field(default=50, ge=1)
+    AUDIT_MAX_ATTEMPTS: int = Field(default=8, ge=1)
     BE2_MODE: Literal["fake", "http"] = "fake"
     BE2_BASE_URL: str = "http://localhost:3002"
     SERVICE_TOKEN: str = "dev-service-token"

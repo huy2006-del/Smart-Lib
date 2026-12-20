@@ -8,7 +8,7 @@ from typing import Any
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
-from app.core.db import engine
+from app.core.db import db
 from app.core.dong_y import da_dong_y
 from app.dinh_danh.data.models import AppUser, CardMapping, StaffAccount, StaffCampusScope, StaffMfa
 
@@ -26,7 +26,7 @@ class NguoiDungRepo:
         self._s = s
 
     def _session(self) -> Session:
-        return self._s or Session(engine, expire_on_commit=False)
+        return self._s or db.session()
 
     def theo_id(self, id: Any) -> AppUser | None:
         with self._session() as s:

@@ -120,6 +120,7 @@ class DataRequest(SQLModel, table=True):
 class IdempotencyRecord(SQLModel, table=True):
     __tablename__ = "idempotency_record"
     user_id: str = Field(primary_key=True, max_length=64)
+    request_hash: str | None = Field(default=None, max_length=64)
     idem_key: str = Field(primary_key=True, max_length=100)
     route: str = Field(max_length=200)
     status: str = Field(default="IN_PROGRESS", max_length=20)

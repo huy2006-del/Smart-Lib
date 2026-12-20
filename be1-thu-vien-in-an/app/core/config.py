@@ -112,6 +112,7 @@ class Settings(BaseSettings):
     RETENTION_INACTIVE_ACCOUNT_MONTHS: int = 12
     RETENTION_NOTIFICATION_DAYS: int = 90
 
+    IDEMPOTENCY_STALE_MINUTES: int = Field(default=15, ge=1)
     SCHEDULER_ENABLED: bool = True
 
     @model_validator(mode="after")

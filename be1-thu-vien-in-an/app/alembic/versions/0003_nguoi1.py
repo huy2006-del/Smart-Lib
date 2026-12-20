@@ -10,6 +10,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("""
+        ALTER TABLE idempotency_record ADD COLUMN request_hash varchar(64);
         CREATE TABLE audit_outbox (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             payload jsonb NOT NULL,
@@ -29,6 +30,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("""
+        ALTER TABLE idempotency_record DROP COLUMN request_hash;
         DROP TABLE audit_outbox;
         ALTER TABLE staff_mfa DROP COLUMN locked_until, DROP COLUMN failed_attempts;
         ALTER TABLE app_user DROP COLUMN token_version, DROP COLUMN manually_locked;

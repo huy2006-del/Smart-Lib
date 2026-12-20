@@ -32,7 +32,7 @@ def ho_so(user_id: str, role: str | None, campus_ids: list[str]) -> dict[str, An
         "user": user.model_dump(),
         "role": role,
         "campus_ids": campus_ids,
-        **quyen(user_id),
+        **_quyen(user_id, consent),
         "consent_required": not consent,
         "consent_version": settings.CONSENT_VERSION,
         "cards": cards,
@@ -42,6 +42,10 @@ def ho_so(user_id: str, role: str | None, campus_ids: list[str]) -> dict[str, An
 def quyen(user_id: Any) -> dict[str, Any]:
     """Quyền mượn/in tính ở BE (BRD 11). Không mượn mới khi còn sách quá hạn
     (và khi còn phạt chưa trả nếu bật BLOCK_BORROW_ON_UNPAID_FINES)."""
+    return _quyen(user_id, repo.da_dong_y(user_id, settings.CONSENT_VERSION))
+
+
+def _quyen(user_id: Any, consent: bool) -> dict[str, Any]:
     r = db.one(
         """SELECT u.status,
              (SELECT count(*) FROM loan l WHERE l.user_id = u.id AND l.returned_at IS NULL
@@ -52,7 +56,6 @@ def quyen(user_id: Any) -> dict[str, Any]:
     )
     if not r:
         raise khong_tim_thay("tài khoản")
-    consent = repo.da_dong_y(user_id, settings.CONSENT_VERSION)
     active = r["status"] == "ACTIVE"
     reasons: list[str] = []
     if not active:

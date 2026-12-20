@@ -7,8 +7,10 @@ from typing import Any
 
 from sqlmodel import Session, col, select
 
+from app.core.config import settings
 from app.core.db import engine
-from app.dinh_danh.data.models import AppUser, CardMapping, ConsentRecord, StaffAccount, StaffCampusScope, StaffMfa
+from app.core.dong_y import da_dong_y
+from app.dinh_danh.data.models import AppUser, CardMapping, StaffAccount, StaffCampusScope, StaffMfa
 
 
 def _uid(v: Any) -> uuid.UUID:
@@ -84,18 +86,9 @@ class NguoiDungRepo:
             return {**st.model_dump(), "campus_ids": [str(c) for c in cps]}
 
     def da_dong_y(self, user_id: Any, version: str) -> bool:
-        """Đã đồng ý phiên bản này và chưa rút lại."""
+        """Giữ chữ ký cũ cho module thư viện."""
         with self._session() as s:
-            return (
-                s.exec(
-                    select(ConsentRecord.id).where(
-                        ConsentRecord.user_id == _uid(user_id),
-                        ConsentRecord.consent_version == version,
-                        col(ConsentRecord.withdrawn_at).is_(None),
-                    )
-                ).first()
-                is not None
-            )
+            return version == settings.CONSENT_VERSION and da_dong_y(s, user_id)
 
     def da_bat_2fa(self, user_id: Any) -> bool:
         with self._session() as s:

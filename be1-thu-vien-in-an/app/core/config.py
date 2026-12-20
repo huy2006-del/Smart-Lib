@@ -1,27 +1,36 @@
 """Cấu hình đọc từ biến môi trường (.env). Xem .env.example ở gốc repo để biết ý nghĩa từng biến."""
 
+import logging
+import secrets
+import warnings
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 def _ds(v: object) -> list[str]:
     if isinstance(v, str):
         return [s.strip() for s in v.split(",") if s.strip()]
-    return list(v or [])  # type: ignore[arg-type]
+    if isinstance(v, (list, tuple, set)):
+        return list(v)
+    if v is None:
+        return []
+    raise ValueError("Cần danh sách hoặc chuỗi phân cách bằng dấu phẩy")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True, hide_input_in_errors=True
+    )
 
-    ENVIRONMENT: Literal["local", "test", "staging", "production"] = "local"
+    ENVIRONMENT: Literal["local", "dev", "test", "staging", "production", "prod"] = "local"
     DATABASE_URL: str = "postgresql+psycopg://smartlib:smartlib@localhost:5432/smartlib_be1"
     # Đường gốc khi chạy sau Traefik (ví dụ /api). Chỉ ảnh hưởng tài liệu /docs.
     ROOT_PATH: str = ""
-    # Lấy IP thật từ X-Forwarded-For (bật khi chạy sau Traefik; Traefik tự bỏ header giả từ ngoài vào)
-    TRUST_PROXY: bool = True
+    TRUSTED_PROXIES: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    ALLOW_ANY_NETWORK_IN_DEV: bool = False
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost", "http://localhost:5173"]
     )
@@ -30,7 +39,14 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "dev-secret-chi-dung-khi-dev-doi-khi-chay-that"
     ACCESS_TOKEN_TTL_MINUTES: int = 15
     REFRESH_TOKEN_TTL_DAYS: int = 30
-    STAFF_REFRESH_TOKEN_TTL_HOURS: int = 12
+    # Đơn vị giờ, giữ tên biến cũ cho các bản triển khai đang chuyển đổi.
+    STAFF_REFRESH_TOKEN_TTL: int = Field(default=12, ge=1)
+    legacy_staff_ttl: int | None = Field(
+        default=None, validation_alias="STAFF_REFRESH_TOKEN_TTL_HOURS", ge=1, exclude=True
+    )
+    GOOGLE_SYNC_INTERVAL_MINUTES: int = Field(default=30, ge=1)
+    GOOGLE_SYNC_STALE_HOURS: int = Field(default=24, ge=1)
+    GOOGLE_SYNC_BATCH_SIZE: int = Field(default=50, ge=1)
     GOOGLE_CLIENT_IDS: Annotated[list[str], NoDecode] = Field(default_factory=list)
     GOOGLE_ALLOWED_DOMAIN: str = ""
     GOOGLE_DIRECTORY_SA_JSON: str = ""
@@ -40,9 +56,14 @@ class Settings(BaseSettings):
     CONSENT_VERSION: str = "2026-09"
     STAFF_MFA_REQUIRED: bool = True
     MFA_ENC_KEY: str = ""
+    MFA_LEGACY_KEY_FALLBACK: bool = False
+    MFA_MAX_ATTEMPTS: int = Field(default=5, ge=1)
+    MFA_LOCK_MINUTES: int = Field(default=15, ge=1)
     MFA_ISSUER: str = "Smart-Lib"
 
     # ===== BE 2 =====
+    AUDIT_BATCH_SIZE: int = Field(default=50, ge=1)
+    AUDIT_MAX_ATTEMPTS: int = Field(default=8, ge=1)
     BE2_MODE: Literal["fake", "http"] = "fake"
     BE2_BASE_URL: str = "http://localhost:3002"
     SERVICE_TOKEN: str = "dev-service-token"
@@ -100,9 +121,48 @@ class Settings(BaseSettings):
     RETENTION_INACTIVE_ACCOUNT_MONTHS: int = 12
     RETENTION_NOTIFICATION_DAYS: int = 90
 
+    IDEMPOTENCY_STALE_MINUTES: int = Field(default=15, ge=1)
     SCHEDULER_ENABLED: bool = True
 
-    @field_validator("GOOGLE_CLIENT_IDS", "FREE_SHEETS_GROUPS", "CORS_ORIGINS", mode="before")
+    @model_validator(mode="after")
+    def _staff_ttl(self) -> Self:
+        if self.legacy_staff_ttl is not None:
+            warnings.warn(
+                "STAFF_REFRESH_TOKEN_TTL_HOURS deprecated, dùng STAFF_REFRESH_TOKEN_TTL (giờ)",
+                FutureWarning,
+                stacklevel=2,
+            )
+            if "STAFF_REFRESH_TOKEN_TTL" not in self.model_fields_set:
+                self.STAFF_REFRESH_TOKEN_TTL = self.legacy_staff_ttl
+        self.STAFF_REFRESH_TOKEN_TTL = min(self.STAFF_REFRESH_TOKEN_TTL, 12)
+        return self
+
+    @model_validator(mode="after")
+    def _bi_mat(self) -> Self:
+        defaults = {
+            "doi-chuoi-bi-mat-jwt-dai-it-nhat-32-ky-tu",
+            "doi-token-noi-bo-be2-goi-be1",
+            "dev-secret-chi-dung-khi-dev-doi-khi-chay-that",
+            "dev-service-token",
+        }
+        weak = [
+            name
+            for name in ("JWT_SECRET", "SERVICE_TOKEN", "MFA_ENC_KEY")
+            if len(getattr(self, name).strip()) < 32 or getattr(self, name).strip() in defaults
+        ]
+        if self.MFA_ENC_KEY and self.MFA_ENC_KEY in (self.JWT_SECRET, self.SERVICE_TOKEN):
+            weak.append("MFA_ENC_KEY")
+        if weak:
+            msg = "Cần bí mật riêng, khác mặc định, tối thiểu 32 ký tự cho " + ", ".join(weak)
+            if self.ENVIRONMENT in {"production", "prod"}:
+                raise ValueError(msg)
+            logging.getLogger(__name__).warning(msg)
+        if not self.MFA_ENC_KEY:
+            logging.getLogger(__name__).warning("MFA_ENC_KEY tạm chỉ dùng được trong tiến trình này")
+            self.MFA_ENC_KEY = secrets.token_hex(32)
+        return self
+
+    @field_validator("TRUSTED_PROXIES", "GOOGLE_CLIENT_IDS", "FREE_SHEETS_GROUPS", "CORS_ORIGINS", mode="before")
     @classmethod
     def _tach_dau_phay(cls, v: object) -> list[str]:
         return _ds(v)

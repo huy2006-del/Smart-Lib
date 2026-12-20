@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 from typing import Any, TypeVar
 
@@ -38,9 +39,28 @@ class Db:
 
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
+        self._current: ContextVar[Connection | None] = ContextVar("transaction", default=None)
+
+    def session(self) -> Session:
+        conn = self._current.get()
+        if conn is not None:
+            return Session(conn, expire_on_commit=False, join_transaction_mode="create_savepoint")
+        return Session(self.engine, expire_on_commit=False)
+
+    @contextmanager
+    def atomic(self) -> Iterator[Connection]:
+        """Chia sẻ kết nối trong lời gọi đồng bộ. Khôi phục context kể cả khi rollback."""
+        with self.tx() as conn:
+            token = self._current.set(conn)
+            try:
+                yield conn
+            finally:
+                self._current.reset(token)
 
     @contextmanager
     def _conn(self, c: Connection | None) -> Iterator[Connection]:
+        if c is None:
+            c = self._current.get()
         if c is not None:
             yield c
             return
@@ -64,6 +84,11 @@ class Db:
     @contextmanager
     def tx(self) -> Iterator[Connection]:
         """Transaction: lỗi thì ROLLBACK."""
+        parent = self._current.get()
+        if parent is not None:
+            with parent.begin_nested():
+                yield parent
+            return
         with self.engine.begin() as conn:
             yield conn
 

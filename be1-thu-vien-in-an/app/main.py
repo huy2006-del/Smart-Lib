@@ -14,6 +14,7 @@ from app.chung.phu_thuoc import ctx
 from app.core.config import settings
 from app.core.db import db
 from app.core.loi import gan_xu_ly_loi
+from app.core.openapi import gan_openapi
 from app.core.thoi_gian import bay_gio
 from app.dinh_danh.api.routes import quan_tri as dinh_danh_qt
 from app.dinh_danh.api.routes import router as dinh_danh
@@ -91,6 +92,7 @@ def tao_app(chay_lich: bool = True) -> FastAPI:
                 return Response(status_code=404)
             return Response(data, media_type="application/octet-stream")
 
+    gan_openapi(app)
     return app
 
 

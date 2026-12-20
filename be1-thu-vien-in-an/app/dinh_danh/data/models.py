@@ -19,7 +19,7 @@ class Campus(SQLModel, table=True):
     code: str = Field(max_length=20, unique=True)
     name: str = Field(max_length=200)
     is_pilot: bool = False
-    # Dải IP (CIDR) Wi-Fi thư viện. Rỗng = không giới hạn (dev)
+    # Dải IP (CIDR) Wi-Fi thư viện. Rỗng mặc định từ chối
     self_service_networks: list[str] = Field(
         default_factory=list, sa_column=Column(JSONB, nullable=False, server_default="[]")
     )
@@ -28,6 +28,9 @@ class Campus(SQLModel, table=True):
 class AppUser(SQLModel, table=True):
     __tablename__ = "app_user"
     id: uuid.UUID = _uuid()
+    # Lưu trên app_user để phiên cũ vẫn bị thu hồi khi gán lại quyền sau khi xóa.
+    manually_locked: bool = Field(default=False, exclude=True, sa_column_kwargs={"server_default": "false"})
+    token_version: int = Field(default=0, exclude=True, sa_column_kwargs={"server_default": "0"})
     student_code: str | None = Field(default=None, max_length=30, unique=True)
     google_subject: str | None = Field(default=None, max_length=64, unique=True)
     email: str = Field(max_length=254, unique=True)
@@ -35,6 +38,7 @@ class AppUser(SQLModel, table=True):
     user_group: str = Field(default="STUDENT", max_length=20)
     status: str = Field(default="ACTIVE", max_length=20)
     home_campus_id: uuid.UUID | None = Field(default=None, foreign_key="campus.id")
+    sync_attempted_at: datetime | None = Field(default=None, exclude=True, sa_column=Column(DateTime(timezone=True)))
     last_synced_at: datetime | None = _ts()
     inactive_since: datetime | None = _ts()
     anonymized_at: datetime | None = _ts()
@@ -55,6 +59,8 @@ class StaffAccount(SQLModel, table=True):
 class StaffMfa(SQLModel, table=True):
     __tablename__ = "staff_mfa"
     user_id: uuid.UUID = Field(primary_key=True, foreign_key="app_user.id", ondelete="CASCADE")
+    failed_attempts: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    locked_until: datetime | None = _ts()
     secret_enc: str = Field(sa_type=Text)
     enabled_at: datetime | None = _ts()
     last_step: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))
@@ -115,9 +121,20 @@ class DataRequest(SQLModel, table=True):
 class IdempotencyRecord(SQLModel, table=True):
     __tablename__ = "idempotency_record"
     user_id: str = Field(primary_key=True, max_length=64)
+    request_hash: str | None = Field(default=None, max_length=64)
     idem_key: str = Field(primary_key=True, max_length=100)
     route: str = Field(max_length=200)
     status: str = Field(default="IN_PROGRESS", max_length=20)
     response_status: int | None = None
     response_body: Any | None = Field(default=None, sa_column=Column(JSONB))
+    created_at: datetime | None = _now()
+
+
+class AuditOutbox(SQLModel, table=True):
+    __tablename__ = "audit_outbox"
+    id: uuid.UUID = _uuid()
+    payload: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+    attempts: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    status: str = Field(default="PENDING", max_length=10, sa_column_kwargs={"server_default": "PENDING"})
+    next_attempt_at: datetime | None = _now()
     created_at: datetime | None = _now()

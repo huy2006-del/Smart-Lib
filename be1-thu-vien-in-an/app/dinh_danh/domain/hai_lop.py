@@ -48,8 +48,12 @@ def thiet_lap(u: AuthUser) -> dict[str, Any]:
     cur = db.one("SELECT enabled_at FROM staff_mfa WHERE user_id = :u", {"u": u.id})
     if cur and cur["enabled_at"]:
         raise AppError(409, "MFA_ALREADY_ENROLLED", "Đã kích hoạt 2FA. Mất điện thoại thì nhờ quản trị đặt lại")
-    user = db.one("SELECT email FROM app_user WHERE id = :u", {"u": u.id})
-    assert user
+    # Nếu quản trị reset giữa bước đọc token và thiết lập, không cho phiên cũ đặt khóa mới.
+    user = db.one(
+        "SELECT email FROM app_user WHERE id=:u AND token_version=:v FOR UPDATE", {"u": u.id, "v": u.token_version}
+    )
+    if not user:
+        raise AppError(401, "TOKEN_INVALID", "Phiên nhân sự đã bị thu hồi")
     secret = tao_bi_mat()
     if not db.exec(
         """INSERT INTO staff_mfa (user_id, secret_enc) VALUES (:u, :s)

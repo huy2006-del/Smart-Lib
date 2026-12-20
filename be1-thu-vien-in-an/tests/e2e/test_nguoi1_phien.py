@@ -5,6 +5,7 @@ import pytest
 from app.core.bao_mat import AuthUser, giai_token, ky_token
 from app.core.config import settings
 from app.core.db import db
+from app.core.loi import AppError
 from app.core.thoi_gian import bay_gio
 from app.dinh_danh.domain import hai_lop, ho_so
 from app.dinh_danh.domain.totp import buoc_hien_tai, ma_tai_buoc
@@ -53,6 +54,10 @@ def test_khoa_tam_va_reset(monkeypatch):
     db.exec("UPDATE staff_mfa SET locked_until=now()-interval '1 second' WHERE user_id=:u", {"u": uid})
     session = kiem(api.post("/auth/mfa/verify", {"code": code}), 200).json()
     assert db.one("SELECT failed_attempts FROM staff_mfa WHERE user_id=:u", {"u": uid}) == {"failed_attempts": 0}
-    hai_lop.dat_lai(AuthUser(uid, "STAFF", "ADMIN"), uid)
+    stale = AuthUser(uid, "STAFF", "ADMIN", token_version=giai_token(login)["ver"])
+    hai_lop.dat_lai(stale, uid)
+    with pytest.raises(AppError) as err:
+        hai_lop.thiet_lap(stale)
+    assert err.value.code == "TOKEN_INVALID"
     kiem(mt.api(session["access_token"]).get("/me"), 401)
     kiem(mt.client.post("/auth/refresh", json={"refresh_token": session["refresh_token"]}), 401)

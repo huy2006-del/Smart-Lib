@@ -2,6 +2,7 @@
 
 import logging
 import secrets
+import warnings
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 
@@ -12,7 +13,11 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 def _ds(v: object) -> list[str]:
     if isinstance(v, str):
         return [s.strip() for s in v.split(",") if s.strip()]
-    return list(v or [])  # type: ignore[arg-type]
+    if isinstance(v, (list, tuple, set)):
+        return list(v)
+    if v is None:
+        return []
+    raise ValueError("Cần danh sách hoặc chuỗi phân cách bằng dấu phẩy")
 
 
 class Settings(BaseSettings):
@@ -122,8 +127,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _staff_ttl(self) -> Self:
         if self.legacy_staff_ttl is not None:
-            logging.getLogger(__name__).warning(
-                "STAFF_REFRESH_TOKEN_TTL_HOURS deprecated, dùng STAFF_REFRESH_TOKEN_TTL (giờ)"
+            warnings.warn(
+                "STAFF_REFRESH_TOKEN_TTL_HOURS deprecated, dùng STAFF_REFRESH_TOKEN_TTL (giờ)",
+                FutureWarning,
+                stacklevel=2,
             )
             if "STAFF_REFRESH_TOKEN_TTL" not in self.model_fields_set:
                 self.STAFF_REFRESH_TOKEN_TTL = self.legacy_staff_ttl

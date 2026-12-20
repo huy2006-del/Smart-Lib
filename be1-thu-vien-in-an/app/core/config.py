@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     CONSENT_VERSION: str = "2026-09"
     STAFF_MFA_REQUIRED: bool = True
     MFA_ENC_KEY: str = ""
+    MFA_MAX_ATTEMPTS: int = Field(default=5, ge=1)
+    MFA_LOCK_MINUTES: int = Field(default=15, ge=1)
     MFA_ISSUER: str = "Smart-Lib"
 
     # ===== BE 2 =====

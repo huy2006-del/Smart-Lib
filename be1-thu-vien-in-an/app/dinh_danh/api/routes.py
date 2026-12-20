@@ -48,9 +48,11 @@ def mfa_setup(u: NhanSuChuaCan2FA) -> dict[str, Any]:
 
 @router.post("/auth/mfa/verify", summary="Nhập mã 6 số. Đúng thì cấp phiên mới có quyền nhân sự (mfa = true)")
 def mfa_verify(u: NhanSuChuaCan2FA, d: s.MaXacThuc) -> dict[str, Any]:
+    if not u.role:
+        raise AppError(403, "FORBIDDEN", "Chỉ nhân sự được xác minh 2FA")
     if not hai_lop.xac_minh(u.id, d.code):
         raise AppError(401, "MFA_INVALID", "Mã xác thực không đúng hoặc đã dùng")
-    return xac_thuc.phien_sau_2fa(u.id)
+    return xac_thuc.phien_sau_2fa(u)
 
 
 # ----- Hồ sơ -----

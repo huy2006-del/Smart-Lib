@@ -189,6 +189,7 @@ def dat_nhan_su(user_id: str, role: str, campus_ids: list[str], allowed_networks
             {"u": user_id, "r": role, "n": json.dumps(nets)},
             c,
         )
+        db.exec("UPDATE app_user SET token_version=token_version+1 WHERE id=:u", {"u": user_id}, c)
         db.exec("DELETE FROM staff_campus_scope WHERE user_id = :u", {"u": user_id}, c)
         for cid in campus_ids:
             db.exec("INSERT INTO staff_campus_scope (user_id, campus_id) VALUES (:u, :c)", {"u": user_id, "c": cid}, c)
@@ -198,6 +199,7 @@ def dat_nhan_su(user_id: str, role: str, campus_ids: list[str], allowed_networks
 
 def xoa_nhan_su(user_id: str) -> None:
     with db.tx() as c:
+        db.exec("UPDATE app_user SET token_version=token_version+1 WHERE id=:u", {"u": user_id}, c)
         db.exec("DELETE FROM staff_campus_scope WHERE user_id = :u", {"u": user_id}, c)
         db.exec("DELETE FROM staff_account WHERE user_id = :u", {"u": user_id}, c)
 

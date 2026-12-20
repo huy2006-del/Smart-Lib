@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from app.core.bao_mat import giai_token, ky_token
+from app.core.bao_mat import AuthUser, giai_token, kiem_phien_nhan_su, ky_token, nhan_su_hien_tai
 from app.core.config import settings
 from app.core.loi import AppError
 from app.core.thoi_gian import bay_gio
@@ -61,14 +61,18 @@ class XacThucService:
         user = repo.theo_id(p["sub"])
         if not user or user.status == "ANONYMIZED":
             raise AppError(401, "TOKEN_INVALID", "Tài khoản không tồn tại")
-        # Giữ trạng thái 2FA của phiên (refresh nhân sự hạn ngắn STAFF_REFRESH_TOKEN_TTL_HOURS)
-        return self.cap_phien(user, bool(p.get("mfa")))
+        return self.cap_phien(user, bool(p.get("mfa")), previous=p)
 
-    def phien_sau_2fa(self, user_id: str) -> dict[str, Any]:
-        user = repo.theo_id(user_id)
-        if not user:
+    def phien_sau_2fa(self, u: AuthUser) -> dict[str, Any]:
+        user = repo.theo_id(u.id)
+        if not user or u.token_version is None:
             raise AppError(401, "TOKEN_INVALID", "Tài khoản không tồn tại")
-        return self.cap_phien(user, True)
+        # Nhập lại từ phiên đã qua 2FA không gia hạn thời điểm gốc.
+        return self.cap_phien(
+            user,
+            True,
+            previous={"ver": u.token_version, "staff_since": u.staff_since if u.mfa else int(bay_gio().timestamp())},
+        )
 
     def _dong_bo_ho_so(self, user: AppUser) -> AppUser:
         hs = (self.danh_ba or _danh_ba()).lay_ho_so(user.email)
@@ -90,29 +94,31 @@ class XacThucService:
         assert u
         return u
 
-    def cap_phien(self, user: AppUser, mfa: bool = False) -> dict[str, Any]:
+    def cap_phien(self, user: AppUser, mfa: bool = False, *, previous: dict[str, Any] | None = None) -> dict[str, Any]:
         if user.status == "ANONYMIZED":
             raise AppError(403, "ACCOUNT_ANONYMIZED", "Tài khoản đã được xóa dữ liệu theo yêu cầu")
-        staff = repo.nhan_su(user.id)
+        staff = nhan_su_hien_tai(str(user.id))
         base: dict[str, Any] = {"sub": str(user.id), "grp": user.user_group}
-        if staff:
-            base |= {"role": staff["role"], "cps": staff["campus_ids"], "nets": staff["allowed_networks"], "mfa": mfa}
-        access = ky_token({**base, "typ": "access"}, timedelta(minutes=settings.ACCESS_TOKEN_TTL_MINUTES))
-        refresh_ttl = (
-            timedelta(hours=settings.STAFF_REFRESH_TOKEN_TTL_HOURS)
-            if staff
-            else timedelta(days=settings.REFRESH_TOKEN_TTL_DAYS)
-        )
-        refresh = ky_token(
-            {"sub": str(user.id), "grp": user.user_group, **({"mfa": mfa} if staff else {}), "typ": "refresh"},
-            refresh_ttl,
-        )
+        access_ttl = settings.ACCESS_TOKEN_TTL_MINUTES * 60
+        refresh_ttl = settings.REFRESH_TOKEN_TTL_DAYS * 86400
+        if staff or (previous and ("mfa" in previous or "ver" in previous)):
+            now = int(bay_gio().timestamp())
+            since = kiem_phien_nhan_su(previous, staff) if previous else now
+            assert staff
+            if staff["status"] != "ACTIVE":
+                raise AppError(403, "ACCOUNT_INACTIVE", "Tài khoản không hoạt động")
+            base.update(mfa=mfa, ver=staff["token_version"], staff_since=since)
+            refresh_ttl = since + settings.STAFF_REFRESH_TOKEN_TTL_HOURS * 3600 - now
+            access_ttl = min(access_ttl, refresh_ttl)
+        rights = {"role": staff["role"], "cps": staff["campus_ids"], "nets": staff["allowed_networks"]} if staff else {}
+        access = ky_token({**base, **rights, "typ": "access"}, timedelta(seconds=access_ttl))
+        refresh = ky_token({**base, "typ": "refresh"}, timedelta(seconds=refresh_ttl))
         consent = repo.da_dong_y(user.id, settings.CONSENT_VERSION)
         active = user.status == "ACTIVE" and consent
         return {
             "access_token": access,
             "refresh_token": refresh,
-            "expires_in": settings.ACCESS_TOKEN_TTL_MINUTES * 60,
+            "expires_in": access_ttl,
             "user": user.model_dump(),
             "role": staff["role"] if staff else None,
             "can_borrow": active,

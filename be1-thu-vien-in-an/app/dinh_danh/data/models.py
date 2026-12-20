@@ -28,6 +28,8 @@ class Campus(SQLModel, table=True):
 class AppUser(SQLModel, table=True):
     __tablename__ = "app_user"
     id: uuid.UUID = _uuid()
+    # Lưu trên app_user để phiên cũ vẫn bị thu hồi khi gán lại quyền sau khi xóa.
+    token_version: int = Field(default=0, exclude=True, sa_column_kwargs={"server_default": "0"})
     student_code: str | None = Field(default=None, max_length=30, unique=True)
     google_subject: str | None = Field(default=None, max_length=64, unique=True)
     email: str = Field(max_length=254, unique=True)
@@ -55,6 +57,8 @@ class StaffAccount(SQLModel, table=True):
 class StaffMfa(SQLModel, table=True):
     __tablename__ = "staff_mfa"
     user_id: uuid.UUID = Field(primary_key=True, foreign_key="app_user.id", ondelete="CASCADE")
+    failed_attempts: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    locked_until: datetime | None = _ts()
     secret_enc: str = Field(sa_type=Text)
     enabled_at: datetime | None = _ts()
     last_step: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))

@@ -35,11 +35,12 @@ def thiet_lap(u: AuthUser) -> dict[str, Any]:
     user = db.one("SELECT email FROM app_user WHERE id = :u", {"u": u.id})
     assert user
     secret = tao_bi_mat()
-    db.exec(
+    if not db.exec(
         """INSERT INTO staff_mfa (user_id, secret_enc) VALUES (:u, :s)
-           ON CONFLICT (user_id) DO UPDATE SET secret_enc = EXCLUDED.secret_enc, last_step = 0, created_at = now()""",
+           ON CONFLICT (user_id) DO UPDATE SET secret_enc = EXCLUDED.secret_enc, last_step = 0, created_at = now() WHERE staff_mfa.enabled_at IS NULL""",
         {"u": u.id, "s": ma_hoa(_khoa(), secret)},
-    )
+    ):
+        raise AppError(409, "MFA_ALREADY_ENROLLED", "Đã kích hoạt 2FA")
     return {"secret": secret, "otpauth_url": otpauth_url(settings.MFA_ISSUER, user["email"], secret)}
 
 
@@ -47,16 +48,29 @@ def xac_minh(user_id: str, code: str) -> bool:
     """Kiểm mã 6 số. Lần đầu đúng thì kích hoạt."""
     with db.tx() as c:
         r = db.one(
-            "SELECT secret_enc, enabled_at, last_step FROM staff_mfa WHERE user_id = :u FOR UPDATE", {"u": user_id}, c
+            """SELECT secret_enc, enabled_at, last_step, failed_attempts, locked_until,
+                locked_until > now() AS locked FROM staff_mfa WHERE user_id = :u FOR UPDATE""",
+            {"u": user_id},
+            c,
         )
         if not r:
             raise AppError(409, "MFA_NOT_ENROLLED", "Chưa thiết lập 2FA, gọi /auth/mfa/setup trước")
+        if r["locked"]:
+            return False
         step = kiem_tra_ma(giai_ma(_khoa(), r["secret_enc"]), code, int(r["last_step"]))
         if step is None:
+            count = 1 if r["locked_until"] else r["failed_attempts"] + 1
+            db.exec(
+                """UPDATE staff_mfa SET failed_attempts=:n,
+                locked_until=CASE WHEN :n >= :limit THEN now()+make_interval(mins=>:mins) END
+                WHERE user_id=:u""",
+                {"n": count, "limit": settings.MFA_MAX_ATTEMPTS, "mins": settings.MFA_LOCK_MINUTES, "u": user_id},
+                c,
+            )
             ok = False
         else:
             db.exec(
-                "UPDATE staff_mfa SET last_step = :s, enabled_at = COALESCE(enabled_at, now()) WHERE user_id = :u",
+                "UPDATE staff_mfa SET failed_attempts=0, locked_until=NULL, last_step = :s, enabled_at = COALESCE(enabled_at, now()) WHERE user_id = :u",
                 {"u": user_id, "s": step},
                 c,
             )
@@ -68,7 +82,9 @@ def xac_minh(user_id: str, code: str) -> bool:
 
 def dat_lai(admin: AuthUser, user_id: str, ip: str | None = None) -> dict[str, bool]:
     """Quản trị đặt lại 2FA khi nhân sự mất điện thoại."""
-    if not db.exec("DELETE FROM staff_mfa WHERE user_id = :u", {"u": user_id}):
-        raise khong_tim_thay("thiết lập 2FA")
+    with db.tx() as c:
+        db.exec("UPDATE app_user SET token_version=token_version+1 WHERE id=:u", {"u": user_id}, c)
+        if not db.exec("DELETE FROM staff_mfa WHERE user_id = :u", {"u": user_id}, c):
+            raise khong_tim_thay("thiết lập 2FA")
     ctx.be2.ghi_audit(actorId=admin.id, action="MFA_RESET", targetType="USER", targetId=user_id, ip=ip)
     return {"reset": True}

@@ -14,6 +14,9 @@ os.environ["DATABASE_URL"] = os.environ.get(
 os.environ.update(
     {
         "ENVIRONMENT": "test",
+        # Seed chưa có dải Wi-Fi. Khi đã đặt CIDR, test vẫn phải đi đúng mạng.
+        "ALLOW_ANY_NETWORK_IN_DEV": "true",
+        "TRUSTED_PROXIES": "192.0.2.10/32",
         "BE2_MODE": "fake",
         "STORAGE_MODE": "memory",
         "AUTH_DEV_LOGIN": "true",

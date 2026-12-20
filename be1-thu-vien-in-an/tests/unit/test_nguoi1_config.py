@@ -16,3 +16,14 @@ def test_bi_mat(env):
                 Settings(ENVIRONMENT=env, **(values | {name: bad}))
             assert name in str(err.value)
             assert all(v not in str(err.value) for v in values.values())
+
+
+def test_ttl_cu_va_moi(monkeypatch, caplog):
+    monkeypatch.delenv("STAFF_REFRESH_TOKEN_TTL", raising=False)
+    monkeypatch.setenv("STAFF_REFRESH_TOKEN_TTL_HOURS", "6")
+    assert Settings().STAFF_REFRESH_TOKEN_TTL == 6
+    assert "deprecated" in caplog.text
+    monkeypatch.setenv("STAFF_REFRESH_TOKEN_TTL", "8")
+    assert Settings().STAFF_REFRESH_TOKEN_TTL == 8
+    monkeypatch.setenv("STAFF_REFRESH_TOKEN_TTL", "24")
+    assert Settings().STAFF_REFRESH_TOKEN_TTL == 12

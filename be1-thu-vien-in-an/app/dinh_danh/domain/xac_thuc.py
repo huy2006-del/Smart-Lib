@@ -114,7 +114,7 @@ class XacThucService:
             if staff["status"] != "ACTIVE":
                 raise AppError(403, "ACCOUNT_INACTIVE", "Tài khoản không hoạt động")
             base.update(mfa=mfa, ver=staff["token_version"], staff_since=since)
-            refresh_ttl = since + settings.STAFF_REFRESH_TOKEN_TTL_HOURS * 3600 - now
+            refresh_ttl = since + settings.STAFF_REFRESH_TOKEN_TTL * 3600 - now
             access_ttl = min(access_ttl, refresh_ttl)
         rights = {"role": staff["role"], "cps": staff["campus_ids"], "nets": staff["allowed_networks"]} if staff else {}
         access = ky_token({**base, **rights, "typ": "access"}, timedelta(seconds=access_ttl))

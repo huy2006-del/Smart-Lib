@@ -110,7 +110,7 @@ def kiem_phien_nhan_su(p: dict[str, Any], staff: dict[str, Any] | None) -> int:
         or staff["status"] != "ACTIVE"
         or staff["token_version"] != p.get("ver")
         or not isinstance(since, int)
-        or not 0 <= now - since < settings.STAFF_REFRESH_TOKEN_TTL_HOURS * 3600
+        or not 0 <= now - since < settings.STAFF_REFRESH_TOKEN_TTL * 3600
     ):
         raise AppError(401, "TOKEN_INVALID", "Phiên nhân sự hết hạn hoặc đã bị thu hồi")
     return since

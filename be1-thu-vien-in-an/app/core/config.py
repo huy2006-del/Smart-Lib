@@ -34,7 +34,11 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "dev-secret-chi-dung-khi-dev-doi-khi-chay-that"
     ACCESS_TOKEN_TTL_MINUTES: int = 15
     REFRESH_TOKEN_TTL_DAYS: int = 30
-    STAFF_REFRESH_TOKEN_TTL_HOURS: int = 12
+    # Đơn vị giờ, giữ tên biến cũ cho các bản triển khai đang chuyển đổi.
+    STAFF_REFRESH_TOKEN_TTL: int = Field(default=12, ge=1)
+    legacy_staff_ttl: int | None = Field(
+        default=None, validation_alias="STAFF_REFRESH_TOKEN_TTL_HOURS", ge=1, exclude=True
+    )
     GOOGLE_SYNC_INTERVAL_MINUTES: int = Field(default=30, ge=1)
     GOOGLE_SYNC_STALE_HOURS: int = Field(default=24, ge=1)
     GOOGLE_SYNC_BATCH_SIZE: int = Field(default=50, ge=1)
@@ -114,6 +118,17 @@ class Settings(BaseSettings):
 
     IDEMPOTENCY_STALE_MINUTES: int = Field(default=15, ge=1)
     SCHEDULER_ENABLED: bool = True
+
+    @model_validator(mode="after")
+    def _staff_ttl(self) -> Self:
+        if self.legacy_staff_ttl is not None:
+            logging.getLogger(__name__).warning(
+                "STAFF_REFRESH_TOKEN_TTL_HOURS deprecated, dùng STAFF_REFRESH_TOKEN_TTL (giờ)"
+            )
+            if "STAFF_REFRESH_TOKEN_TTL" not in self.model_fields_set:
+                self.STAFF_REFRESH_TOKEN_TTL = self.legacy_staff_ttl
+        self.STAFF_REFRESH_TOKEN_TTL = min(self.STAFF_REFRESH_TOKEN_TTL, 12)
+        return self
 
     @model_validator(mode="after")
     def _bi_mat(self) -> Self:

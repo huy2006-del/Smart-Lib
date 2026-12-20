@@ -28,4 +28,4 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --retries=5 CMD curl -fs http://localhost:8000/health || exit 1
-CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers"]

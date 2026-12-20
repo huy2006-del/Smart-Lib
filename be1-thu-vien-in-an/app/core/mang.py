@@ -3,31 +3,43 @@
 Mỗi cơ sở có một dải IP Wi-Fi thư viện riêng (campus.self_service_networks).
 - Tự mượn, tự trả, nhả lệnh in chỉ nhận từ mạng thư viện (chặn quét mã vạch trên ảnh chụp, quét QR máy in từ xa).
 - App không cần chọn cơ sở: BE 1 nhận ra cơ sở từ IP và tự điền (BRD mục 4.2).
-Cơ sở có danh sách rỗng = chưa giới hạn (dùng khi dev).
+Cơ sở có danh sách rỗng mặc định từ chối truy cập.
 """
 
 from __future__ import annotations
 
 import ipaddress
-import re
 from typing import Any
 
+from app.core.config import settings
 from app.core.db import Db
 from app.core.loi import AppError
 
 
 def chuan_ip(ip: str | None) -> str:
-    return (ip or "").removeprefix("::ffff:")
+    try:
+        a = ipaddress.ip_address(ip or "")
+    except ValueError:
+        return ""
+    return str(a.ipv4_mapped if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped else a)
+
+
+def _mang(cidr: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
+    net = ipaddress.ip_network(cidr, strict=False)
+    if isinstance(net, ipaddress.IPv6Network) and net.prefixlen >= 96 and net.network_address.ipv4_mapped:
+        return ipaddress.IPv4Network((net.network_address.ipv4_mapped, net.prefixlen - 96))
+    return net
 
 
 def ip_trong_cidr(ip: str, cidr: str) -> bool:
-    """IPv4 có nằm trong CIDR không. IPv6 / sai định dạng → False."""
     try:
-        a = ipaddress.IPv4Address(chuan_ip(ip))
-        n = ipaddress.IPv4Network(cidr, strict=False)
+        return ipaddress.ip_address(chuan_ip(ip)) in _mang(cidr)
     except ValueError:
         return False
-    return a in n
+
+
+def _cho_mang_rong() -> bool:
+    return settings.ENVIRONMENT in {"dev", "test"} and settings.ALLOW_ANY_NETWORK_IN_DEV
 
 
 def tim_co_so_theo_ip(db: Db, ip: str) -> dict[str, Any] | None:
@@ -47,7 +59,9 @@ def kiem_tra_mang_thu_vien(db: Db, campus_id: Any, ip: str) -> None:
     if not c:
         raise AppError(404, "NOT_FOUND", "Không tìm thấy cơ sở")
     nets = c["self_service_networks"] or []
-    if nets and not any(ip_trong_cidr(chuan_ip(ip), n) for n in nets):
+    if not nets and _cho_mang_rong():
+        return
+    if not any(ip_trong_cidr(chuan_ip(ip), n) for n in nets):
         raise AppError(403, "OUTSIDE_LIBRARY_NETWORK", "Hãy kết nối Wi-Fi của thư viện để thực hiện thao tác này")
 
 
@@ -65,19 +79,17 @@ def xac_dinh_co_so(db: Db, ip: str, campus_id: Any | None = None) -> Any:
         kiem_tra_mang_thu_vien(db, campus_id, ip)
         return campus_id
     n = db.one("SELECT count(*) AS n FROM campus WHERE jsonb_array_length(self_service_networks) > 0")
-    if n and n["n"] > 0:
+    if not _cho_mang_rong() or (n and n["n"] > 0):
         raise AppError(403, "OUTSIDE_LIBRARY_NETWORK", "Hãy kết nối Wi-Fi của thư viện để thực hiện thao tác này")
     raise AppError(400, "CAMPUS_REQUIRED", "Chưa cấu hình Wi-Fi thư viện, hãy chọn cơ sở")
 
 
-_RE_CIDR = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(/(\d|[12]\d|3[0-2]))?$")
-
-
 def kiem_tra_danh_sach_cidr(cidrs: list[str], cac_co_so_khac: list[dict[str, Any]]) -> None:
-    """CIDR hợp lệ (IPv4) và không trùng dải của cơ sở khác. `cac_co_so_khac`: [{code, nets}]."""
+    """CIDR hợp lệ (IPv4, IPv6) và không trùng dải của cơ sở khác. `cac_co_so_khac`: [{code, nets}]."""
     for c in cidrs:
-        m = _RE_CIDR.match(c)
-        if not m or any(int(x) > 255 for x in m.groups()[:4]):
+        try:
+            _mang(c)
+        except ValueError:
             raise AppError(400, "INVALID_CIDR", f"Dải IP không hợp lệ: {c}", {"cidr": c})
 
     def dau(x: str) -> str:

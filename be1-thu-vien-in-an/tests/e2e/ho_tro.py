@@ -10,7 +10,8 @@ from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from fastapi.testclient import TestClient
+from fastapi import FastAPI
+from fastapi.testclient import TestClient as FastAPITestClient
 from httpx import Response
 from pypdf import PdfWriter
 
@@ -24,6 +25,13 @@ from app.thu_vien.data.tich_hop import dat_thu_vien_ngoai
 
 GOC = Path(__file__).resolve().parents[2]
 SERVICE_TOKEN = "test-service-token"
+
+
+class TestClient(FastAPITestClient):
+    """Mô phỏng proxy duy nhất được tin cậy trong tests/conftest.py."""
+
+    def __init__(self, app: FastAPI) -> None:
+        super().__init__(app, client=("192.0.2.10", 50000))
 
 
 def lam_sach_db() -> None:

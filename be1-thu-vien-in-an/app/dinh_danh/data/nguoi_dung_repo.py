@@ -7,8 +7,10 @@ from typing import Any
 
 from sqlmodel import Session, col, select
 
-from app.core.db import engine
-from app.dinh_danh.data.models import AppUser, CardMapping, ConsentRecord, StaffAccount, StaffCampusScope, StaffMfa
+from app.core.config import settings
+from app.core.db import db
+from app.core.dong_y import da_dong_y
+from app.dinh_danh.data.models import AppUser, CardMapping, StaffAccount, StaffCampusScope, StaffMfa
 
 
 def _uid(v: Any) -> uuid.UUID:
@@ -24,7 +26,7 @@ class NguoiDungRepo:
         self._s = s
 
     def _session(self) -> Session:
-        return self._s or Session(engine, expire_on_commit=False)
+        return self._s or db.session()
 
     def theo_id(self, id: Any) -> AppUser | None:
         with self._session() as s:
@@ -63,11 +65,18 @@ class NguoiDungRepo:
             s.refresh(u)
             return u
 
-    def cap_nhat(self, id: Any, **f: Any) -> AppUser | None:
+    def cap_nhat(self, id: Any, *, dong_bo: bool = False, **f: Any) -> AppUser | None:
         with self._session() as s:
-            u = s.get(AppUser, _uid(id))
+            u = s.get(AppUser, _uid(id), with_for_update=dong_bo)
             if not u:
                 return None
+            # Google có thể trả về sau khi thủ thư vừa khóa hoặc xóa dữ liệu.
+            if dong_bo:
+                if u.status == "ANONYMIZED":
+                    return u
+                if u.manually_locked:
+                    f.pop("status", None)
+                    f.pop("inactive_since", None)
             for k, v in f.items():
                 setattr(u, k, v)
             s.add(u)
@@ -84,18 +93,9 @@ class NguoiDungRepo:
             return {**st.model_dump(), "campus_ids": [str(c) for c in cps]}
 
     def da_dong_y(self, user_id: Any, version: str) -> bool:
-        """Đã đồng ý phiên bản này và chưa rút lại."""
+        """Giữ chữ ký cũ cho module thư viện."""
         with self._session() as s:
-            return (
-                s.exec(
-                    select(ConsentRecord.id).where(
-                        ConsentRecord.user_id == _uid(user_id),
-                        ConsentRecord.consent_version == version,
-                        col(ConsentRecord.withdrawn_at).is_(None),
-                    )
-                ).first()
-                is not None
-            )
+            return version == settings.CONSENT_VERSION and da_dong_y(s, user_id)
 
     def da_bat_2fa(self, user_id: Any) -> bool:
         with self._session() as s:

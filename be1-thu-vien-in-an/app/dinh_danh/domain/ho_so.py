@@ -7,6 +7,7 @@ import secrets
 from datetime import timedelta
 from typing import Any
 
+from app.core.audit import ghi_audit
 from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_tim_thay, xung_dot
@@ -32,7 +33,7 @@ def ho_so(user_id: str, role: str | None, campus_ids: list[str]) -> dict[str, An
         "user": user.model_dump(),
         "role": role,
         "campus_ids": campus_ids,
-        **quyen(user_id),
+        **_quyen(user_id, consent),
         "consent_required": not consent,
         "consent_version": settings.CONSENT_VERSION,
         "cards": cards,
@@ -42,6 +43,10 @@ def ho_so(user_id: str, role: str | None, campus_ids: list[str]) -> dict[str, An
 def quyen(user_id: Any) -> dict[str, Any]:
     """Quyền mượn/in tính ở BE (BRD 11). Không mượn mới khi còn sách quá hạn
     (và khi còn phạt chưa trả nếu bật BLOCK_BORROW_ON_UNPAID_FINES)."""
+    return _quyen(user_id, repo.da_dong_y(user_id, settings.CONSENT_VERSION))
+
+
+def _quyen(user_id: Any, consent: bool) -> dict[str, Any]:
     r = db.one(
         """SELECT u.status,
              (SELECT count(*) FROM loan l WHERE l.user_id = u.id AND l.returned_at IS NULL
@@ -52,7 +57,6 @@ def quyen(user_id: Any) -> dict[str, Any]:
     )
     if not r:
         raise khong_tim_thay("tài khoản")
-    consent = repo.da_dong_y(user_id, settings.CONSENT_VERSION)
     active = r["status"] == "ACTIVE"
     reasons: list[str] = []
     if not active:
@@ -70,12 +74,20 @@ def quyen(user_id: Any) -> dict[str, Any]:
 def dong_y(user_id: str, version: str) -> dict[str, Any]:
     if version != settings.CONSENT_VERSION:
         raise AppError(422, "CONSENT_VERSION_MISMATCH", f"Phiên bản hiện hành là {settings.CONSENT_VERSION}")
-    db.exec(
+    changed = db.exec(
         """INSERT INTO consent_record (user_id, consent_version) VALUES (:u, :v)
            ON CONFLICT (user_id, consent_version) DO UPDATE SET accepted_at = now(), withdrawn_at = NULL
            WHERE consent_record.withdrawn_at IS NOT NULL""",
         {"u": user_id, "v": version},
     )
+    if changed:
+        ghi_audit(
+            actorId=user_id,
+            action="CONSENT_ACCEPT",
+            targetType="USER",
+            targetId=user_id,
+            after={"consent_version": version},
+        )
     return {"consent_version": version, "accepted": True}
 
 
@@ -88,12 +100,15 @@ def khoa_thu_cong(user_id: str, khoa: bool) -> dict[str, Any] | None:
         raise AppError(409, "ACCOUNT_NOT_ACTIVE", "Tài khoản không ở trạng thái hoạt động")
     if not khoa and u.status != "LOCKED":
         raise AppError(409, "ACCOUNT_NOT_LOCKED", "Tài khoản không bị khóa")
-    return db.one(
-        """UPDATE app_user SET status = CAST(:s AS varchar),
+    changed = db.one(
+        """UPDATE app_user SET status = CAST(:s AS varchar), manually_locked=:lock,
              inactive_since = CASE WHEN CAST(:s AS varchar) = 'LOCKED' THEN now() ELSE NULL END, last_synced_at = now()
-           WHERE id = :u RETURNING id, student_code, full_name, status""",
-        {"u": user_id, "s": "LOCKED" if khoa else "ACTIVE"},
+           WHERE id = :u AND status=:old RETURNING id, student_code, full_name, status""",
+        {"u": user_id, "old": u.status, "lock": khoa, "s": "LOCKED" if khoa else "ACTIVE"},
     )
+    if not changed:
+        raise xung_dot("ACCOUNT_NOT_ACTIVE" if khoa else "ACCOUNT_NOT_LOCKED", "Trạng thái tài khoản đã thay đổi")
+    return changed
 
 
 def tao_qr(user_id: str) -> dict[str, Any]:
@@ -178,6 +193,8 @@ def dat_nhan_su(user_id: str, role: str, campus_ids: list[str], allowed_networks
     before = repo.nhan_su(user_id)
     nets = allowed_networks or []
     with db.tx() as c:
+        # Thứ tự khóa giống thu hồi nhân sự / đặt lại 2FA.
+        db.exec("UPDATE app_user SET token_version=token_version+1 WHERE id=:u", {"u": user_id}, c)
         # v1.1: mọi nhân sự bắt buộc 2FA (BRD 8 sửa đổi)
         db.exec(
             """INSERT INTO staff_account (user_id, role, mfa_required, allowed_networks) VALUES (:u, :r, true, CAST(:n AS jsonb))
@@ -195,6 +212,7 @@ def dat_nhan_su(user_id: str, role: str, campus_ids: list[str], allowed_networks
 
 def xoa_nhan_su(user_id: str) -> None:
     with db.tx() as c:
+        db.exec("UPDATE app_user SET token_version=token_version+1 WHERE id=:u", {"u": user_id}, c)
         db.exec("DELETE FROM staff_campus_scope WHERE user_id = :u", {"u": user_id}, c)
         db.exec("DELETE FROM staff_account WHERE user_id = :u", {"u": user_id}, c)
 

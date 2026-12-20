@@ -16,12 +16,12 @@ def _ds(v: object) -> list[str]:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
 
-    ENVIRONMENT: Literal["local", "test", "staging", "production"] = "local"
+    ENVIRONMENT: Literal["local", "dev", "test", "staging", "production", "prod"] = "local"
     DATABASE_URL: str = "postgresql+psycopg://smartlib:smartlib@localhost:5432/smartlib_be1"
     # Đường gốc khi chạy sau Traefik (ví dụ /api). Chỉ ảnh hưởng tài liệu /docs.
     ROOT_PATH: str = ""
-    # Lấy IP thật từ X-Forwarded-For (bật khi chạy sau Traefik; Traefik tự bỏ header giả từ ngoài vào)
-    TRUST_PROXY: bool = True
+    TRUSTED_PROXIES: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    ALLOW_ANY_NETWORK_IN_DEV: bool = False
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost", "http://localhost:5173"]
     )
@@ -102,7 +102,7 @@ class Settings(BaseSettings):
 
     SCHEDULER_ENABLED: bool = True
 
-    @field_validator("GOOGLE_CLIENT_IDS", "FREE_SHEETS_GROUPS", "CORS_ORIGINS", mode="before")
+    @field_validator("TRUSTED_PROXIES", "GOOGLE_CLIENT_IDS", "FREE_SHEETS_GROUPS", "CORS_ORIGINS", mode="before")
     @classmethod
     def _tach_dau_phay(cls, v: object) -> list[str]:
         return _ds(v)

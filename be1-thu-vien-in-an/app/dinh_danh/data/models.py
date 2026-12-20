@@ -19,7 +19,7 @@ class Campus(SQLModel, table=True):
     code: str = Field(max_length=20, unique=True)
     name: str = Field(max_length=200)
     is_pilot: bool = False
-    # Dải IP (CIDR) Wi-Fi thư viện. Rỗng = không giới hạn (dev)
+    # Dải IP (CIDR) Wi-Fi thư viện. Rỗng mặc định từ chối
     self_service_networks: list[str] = Field(
         default_factory=list, sa_column=Column(JSONB, nullable=False, server_default="[]")
     )

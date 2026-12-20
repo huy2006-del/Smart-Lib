@@ -24,7 +24,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import settings
 from app.core.loi import AppError, khong_co_quyen
-from app.core.mang import ip_trong_cidr
+from app.core.mang import chuan_ip, ip_trong_cidr
 from app.core.thoi_gian import bay_gio
 
 _bearer = HTTPBearer(auto_error=False)
@@ -63,11 +63,21 @@ def giai_token(token: str) -> dict[str, Any]:
 
 
 def ip_client(req: Request) -> str:
-    if settings.TRUST_PROXY:
-        xff = req.headers.get("x-forwarded-for")
-        if xff:
-            return xff.split(",")[0].strip()
-    return req.client.host if req.client else ""
+    """Tin chuỗi chuyển tiếp tới đúng ranh giới proxy đã cấu hình."""
+
+    def trusted(ip: str) -> bool:
+        return any(ip_trong_cidr(ip, n) for n in settings.TRUSTED_PROXIES)
+
+    peer = chuan_ip(req.client.host if req.client else None)
+    if not trusted(peer):
+        return peer
+    for value in reversed(req.headers.getlist("x-forwarded-for")):
+        for hop in reversed(value.split(",")):
+            ip = chuan_ip(hop.strip())
+            if not trusted(ip):
+                return ip
+    # Không có địa chỉ client đáng tin, không cấp quyền theo IP proxy.
+    return ""
 
 
 def co_quyen_co_so(u: AuthUser, campus_id: Any) -> bool:

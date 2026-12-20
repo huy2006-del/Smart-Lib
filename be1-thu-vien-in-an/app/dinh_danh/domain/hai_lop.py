@@ -6,7 +6,10 @@ Hai tầng: (1) Google Workspace bật 2-Step Verification cho đơn vị của 
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+from cryptography.exceptions import InvalidTag
 
 from app.chung.phu_thuoc import ctx
 from app.core.bao_mat import AuthUser
@@ -17,7 +20,20 @@ from app.dinh_danh.domain.totp import giai_ma, khoa_ma_hoa, kiem_tra_ma, ma_hoa,
 
 
 def _khoa() -> bytes:
-    return khoa_ma_hoa(settings.MFA_ENC_KEY or f"mfa:{settings.JWT_SECRET}")
+    return khoa_ma_hoa(settings.MFA_ENC_KEY)
+
+
+def _doc_bi_mat(enc: str) -> tuple[str, bool]:
+    try:
+        return giai_ma(_khoa(), enc), False
+    except InvalidTag:
+        if settings.MFA_LEGACY_KEY_FALLBACK:
+            logging.getLogger(__name__).warning("Đang thử khóa 2FA cũ, tắt MFA_LEGACY_KEY_FALLBACK sau chuyển đổi")
+            try:
+                return giai_ma(khoa_ma_hoa(f"mfa:{settings.JWT_SECRET}"), enc), True
+            except InvalidTag:
+                pass
+        raise AppError(401, "MFA_INVALID", "Không đọc được thiết lập 2FA")
 
 
 def trang_thai(user_id: str) -> dict[str, bool]:
@@ -57,7 +73,8 @@ def xac_minh(user_id: str, code: str) -> bool:
             raise AppError(409, "MFA_NOT_ENROLLED", "Chưa thiết lập 2FA, gọi /auth/mfa/setup trước")
         if r["locked"]:
             return False
-        step = kiem_tra_ma(giai_ma(_khoa(), r["secret_enc"]), code, int(r["last_step"]))
+        secret, legacy = _doc_bi_mat(r["secret_enc"])
+        step = kiem_tra_ma(secret, code, int(r["last_step"]))
         if step is None:
             count = 1 if r["locked_until"] else r["failed_attempts"] + 1
             db.exec(
@@ -70,8 +87,8 @@ def xac_minh(user_id: str, code: str) -> bool:
             ok = False
         else:
             db.exec(
-                "UPDATE staff_mfa SET failed_attempts=0, locked_until=NULL, last_step = :s, enabled_at = COALESCE(enabled_at, now()) WHERE user_id = :u",
-                {"u": user_id, "s": step},
+                "UPDATE staff_mfa SET secret_enc=:enc, failed_attempts=0, locked_until=NULL, last_step = :s, enabled_at = COALESCE(enabled_at, now()) WHERE user_id = :u",
+                {"u": user_id, "s": step, "enc": ma_hoa(_khoa(), secret) if legacy else r["secret_enc"]},
                 c,
             )
             ok = True

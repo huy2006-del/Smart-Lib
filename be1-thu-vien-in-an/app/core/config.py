@@ -1,9 +1,11 @@
 """Cấu hình đọc từ biến môi trường (.env). Xem .env.example ở gốc repo để biết ý nghĩa từng biến."""
 
+import logging
+import secrets
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -14,7 +16,9 @@ def _ds(v: object) -> list[str]:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True, hide_input_in_errors=True
+    )
 
     ENVIRONMENT: Literal["local", "dev", "test", "staging", "production", "prod"] = "local"
     DATABASE_URL: str = "postgresql+psycopg://smartlib:smartlib@localhost:5432/smartlib_be1"
@@ -40,6 +44,7 @@ class Settings(BaseSettings):
     CONSENT_VERSION: str = "2026-09"
     STAFF_MFA_REQUIRED: bool = True
     MFA_ENC_KEY: str = ""
+    MFA_LEGACY_KEY_FALLBACK: bool = False
     MFA_MAX_ATTEMPTS: int = Field(default=5, ge=1)
     MFA_LOCK_MINUTES: int = Field(default=15, ge=1)
     MFA_ISSUER: str = "Smart-Lib"
@@ -103,6 +108,31 @@ class Settings(BaseSettings):
     RETENTION_NOTIFICATION_DAYS: int = 90
 
     SCHEDULER_ENABLED: bool = True
+
+    @model_validator(mode="after")
+    def _bi_mat(self) -> Self:
+        defaults = {
+            "doi-chuoi-bi-mat-jwt-dai-it-nhat-32-ky-tu",
+            "doi-token-noi-bo-be2-goi-be1",
+            "dev-secret-chi-dung-khi-dev-doi-khi-chay-that",
+            "dev-service-token",
+        }
+        weak = [
+            name
+            for name in ("JWT_SECRET", "SERVICE_TOKEN", "MFA_ENC_KEY")
+            if len(getattr(self, name).strip()) < 32 or getattr(self, name).strip() in defaults
+        ]
+        if self.MFA_ENC_KEY and self.MFA_ENC_KEY in (self.JWT_SECRET, self.SERVICE_TOKEN):
+            weak.append("MFA_ENC_KEY")
+        if weak:
+            msg = "Cần bí mật riêng, khác mặc định, tối thiểu 32 ký tự cho " + ", ".join(weak)
+            if self.ENVIRONMENT in {"production", "prod"}:
+                raise ValueError(msg)
+            logging.getLogger(__name__).warning(msg)
+        if not self.MFA_ENC_KEY:
+            logging.getLogger(__name__).warning("MFA_ENC_KEY tạm chỉ dùng được trong tiến trình này")
+            self.MFA_ENC_KEY = secrets.token_hex(32)
+        return self
 
     @field_validator("TRUSTED_PROXIES", "GOOGLE_CLIENT_IDS", "FREE_SHEETS_GROUPS", "CORS_ORIGINS", mode="before")
     @classmethod

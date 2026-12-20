@@ -29,6 +29,7 @@ class AppUser(SQLModel, table=True):
     __tablename__ = "app_user"
     id: uuid.UUID = _uuid()
     # Lưu trên app_user để phiên cũ vẫn bị thu hồi khi gán lại quyền sau khi xóa.
+    manually_locked: bool = Field(default=False, exclude=True, sa_column_kwargs={"server_default": "false"})
     token_version: int = Field(default=0, exclude=True, sa_column_kwargs={"server_default": "0"})
     student_code: str | None = Field(default=None, max_length=30, unique=True)
     google_subject: str | None = Field(default=None, max_length=64, unique=True)

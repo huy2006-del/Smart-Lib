@@ -90,7 +90,7 @@ class XacThucService:
                 f["inactive_since"] = bay_gio()
             if f["status"] == "ACTIVE":
                 f["inactive_since"] = None
-        u = repo.cap_nhat(user.id, **f)
+        u = repo.cap_nhat(user.id, dong_bo=True, **f)
         assert u
         return u
 

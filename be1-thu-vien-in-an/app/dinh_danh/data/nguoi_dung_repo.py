@@ -65,11 +65,18 @@ class NguoiDungRepo:
             s.refresh(u)
             return u
 
-    def cap_nhat(self, id: Any, **f: Any) -> AppUser | None:
+    def cap_nhat(self, id: Any, *, dong_bo: bool = False, **f: Any) -> AppUser | None:
         with self._session() as s:
-            u = s.get(AppUser, _uid(id))
+            u = s.get(AppUser, _uid(id), with_for_update=dong_bo)
             if not u:
                 return None
+            # Google có thể trả về sau khi thủ thư vừa khóa hoặc xóa dữ liệu.
+            if dong_bo:
+                if u.status == "ANONYMIZED":
+                    return u
+                if u.manually_locked:
+                    f.pop("status", None)
+                    f.pop("inactive_since", None)
             for k, v in f.items():
                 setattr(u, k, v)
             s.add(u)

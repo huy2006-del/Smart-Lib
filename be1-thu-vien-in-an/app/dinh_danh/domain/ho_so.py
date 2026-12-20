@@ -91,12 +91,15 @@ def khoa_thu_cong(user_id: str, khoa: bool) -> dict[str, Any] | None:
         raise AppError(409, "ACCOUNT_NOT_ACTIVE", "Tài khoản không ở trạng thái hoạt động")
     if not khoa and u.status != "LOCKED":
         raise AppError(409, "ACCOUNT_NOT_LOCKED", "Tài khoản không bị khóa")
-    return db.one(
-        """UPDATE app_user SET status = CAST(:s AS varchar),
+    changed = db.one(
+        """UPDATE app_user SET status = CAST(:s AS varchar), manually_locked=:lock,
              inactive_since = CASE WHEN CAST(:s AS varchar) = 'LOCKED' THEN now() ELSE NULL END, last_synced_at = now()
-           WHERE id = :u RETURNING id, student_code, full_name, status""",
-        {"u": user_id, "s": "LOCKED" if khoa else "ACTIVE"},
+           WHERE id = :u AND status=:old RETURNING id, student_code, full_name, status""",
+        {"u": user_id, "old": u.status, "lock": khoa, "s": "LOCKED" if khoa else "ACTIVE"},
     )
+    if not changed:
+        raise xung_dot("ACCOUNT_NOT_ACTIVE" if khoa else "ACCOUNT_NOT_LOCKED", "Trạng thái tài khoản đã thay đổi")
+    return changed
 
 
 def tao_qr(user_id: str) -> dict[str, Any]:

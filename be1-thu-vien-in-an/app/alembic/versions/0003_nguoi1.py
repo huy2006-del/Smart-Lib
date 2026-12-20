@@ -20,6 +20,7 @@ def upgrade() -> None:
             created_at timestamptz NOT NULL DEFAULT now()
         );
         CREATE INDEX audit_pending_idx ON audit_outbox(next_attempt_at) WHERE status='PENDING';
+        ALTER TABLE app_user ADD COLUMN sync_attempted_at timestamptz;
         ALTER TABLE app_user ADD COLUMN manually_locked boolean NOT NULL DEFAULT false;
         UPDATE app_user SET manually_locked=true WHERE status='LOCKED';
         ALTER TABLE app_user ADD COLUMN token_version integer NOT NULL DEFAULT 0;
@@ -33,5 +34,5 @@ def downgrade() -> None:
         ALTER TABLE idempotency_record DROP COLUMN request_hash;
         DROP TABLE audit_outbox;
         ALTER TABLE staff_mfa DROP COLUMN locked_until, DROP COLUMN failed_attempts;
-        ALTER TABLE app_user DROP COLUMN token_version, DROP COLUMN manually_locked;
+        ALTER TABLE app_user DROP COLUMN token_version, DROP COLUMN manually_locked, DROP COLUMN sync_attempted_at;
     """)

@@ -154,14 +154,18 @@ def job_05() -> None:
             """
             SELECT id FROM app_user WHERE google_subject IS NOT NULL AND status <> 'ANONYMIZED'
               AND (last_synced_at IS NULL OR last_synced_at < now() - make_interval(hours=>:hours))
-            ORDER BY last_synced_at NULLS FIRST, id LIMIT :size
+            ORDER BY greatest(sync_attempted_at,last_synced_at) NULLS FIRST, id LIMIT :size
         """,
             {"hours": settings.GOOGLE_SYNC_STALE_HOURS, "size": settings.GOOGLE_SYNC_BATCH_SIZE},
         )
         for row in batch:
             try:
                 user = repo.theo_id(row["id"])
-                if user and user.status != "ANONYMIZED" and service._dong_bo_ho_so(user) is user:
+                if not user or user.status == "ANONYMIZED":
+                    continue
+                # Một hồ sơ lỗi liên tục không được chiếm chỗ của lô sau.
+                db.exec("UPDATE app_user SET sync_attempted_at=now() WHERE id=:id", {"id": row["id"]})
+                if service._dong_bo_ho_so(user) is user:
                     log.warning("JOB-05 thiếu hồ sơ %s", row["id"])
             except Exception as exc:
                 log.warning("JOB-05 lỗi tài khoản %s (%s)", row["id"], type(exc).__name__)

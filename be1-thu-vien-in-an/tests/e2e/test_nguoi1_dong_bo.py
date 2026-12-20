@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from app.core.config import settings
 from app.core.db import db
 from app.dinh_danh.data.nguoi_dung_repo import repo
 from app.dinh_danh.domain.google import HoSoDanhBa
@@ -28,7 +29,9 @@ def test_giu_khoa_thu_cong_du_ho_so_doc_truoc_khi_khoa():
     assert updated.status == "GRADUATED" and not updated.manually_locked
 
 
-def test_job_05_cach_ly_loi_va_bo_qua_ho_so_moi(monkeypatch):
+@pytest.mark.parametrize("size", [1, 2])
+def test_job_05_cach_ly_loi_va_bo_qua_ho_so_moi(monkeypatch, size):
+    monkeypatch.setattr(settings, "GOOGLE_SYNC_BATCH_SIZE", size)
     dung_moi_truong()
     db.exec("UPDATE app_user SET google_subject=NULL")
     db.exec("""UPDATE app_user SET google_subject=student_code,
@@ -38,6 +41,10 @@ def test_job_05_cach_ly_loi_va_bo_qua_ho_so_moi(monkeypatch):
     directory.lay_ho_so.side_effect = [ValueError(), HoSoDanhBa(full_name="Đã đồng bộ"), ValueError()]
     monkeypatch.setattr(xac_thuc, "danh_ba", directory)
     job_05()
+    if size == 1:
+        assert directory.lay_ho_so.call_count == 1
+        assert repo.theo_ma_so("22510423").last_synced_at is None
+        job_05()
     user = repo.theo_ma_so("23510001")
     assert user.full_name == "Đã đồng bộ" and user.last_synced_at
     job_05()

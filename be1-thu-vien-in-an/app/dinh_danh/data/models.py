@@ -38,6 +38,7 @@ class AppUser(SQLModel, table=True):
     user_group: str = Field(default="STUDENT", max_length=20)
     status: str = Field(default="ACTIVE", max_length=20)
     home_campus_id: uuid.UUID | None = Field(default=None, foreign_key="campus.id")
+    sync_attempted_at: datetime | None = Field(default=None, exclude=True, sa_column=Column(DateTime(timezone=True)))
     last_synced_at: datetime | None = _ts()
     inactive_since: datetime | None = _ts()
     anonymized_at: datetime | None = _ts()

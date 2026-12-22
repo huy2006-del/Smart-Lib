@@ -1,0 +1,63 @@
+/* Phần 02 Tài khoản, theo mục "Tài khoản" của mẫu web.html */
+.wrap.acc { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; padding-top: 32px; padding-bottom: 56px; align-items: start; }
+.wrap.acc-mot { max-width: 720px; padding-top: 32px; padding-bottom: 56px; }
+.acc h1 { font-size: 28px; }
+.acc-than, .acc section, .acc-mot section, .acc form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; }
+.acc-than > *, .acc section > *:not(.btn, dialog), .acc-mot section > *:not(.btn, dialog), .acc form > *:not(.btn, dialog) { width: 100%; }
+.vcard { background: var(--c-primary); color: #fff; border-radius: var(--r-lg); padding: 20px; }
+.vcard .ten { font-weight: 700; font-size: 18px; }
+.vcard .num { color: #C9D6E6; font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
+.acc-nav { margin-top: 16px; display: flex; flex-direction: column; gap: 2px; }
+.acc-nav a { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--c-fg-2); text-decoration: none; white-space: nowrap; }
+.acc-nav a:hover { background: var(--c-primary-50); }
+.acc-nav a[aria-current=page] { background: var(--c-surface); color: var(--c-primary); font-weight: 700; box-shadow: var(--shadow-1); }
+
+.ds, .ds-gon, .ds-tim { list-style: none; margin: 0; padding: 0; }
+.ds { display: grid; gap: 12px; }
+.dong { display: grid; grid-template-columns: minmax(0, 1fr) 190px 150px; gap: 8px 20px; align-items: center; padding: 16px 20px; }
+.dong h2 { font-size: 18px; }
+.dong .banner { grid-column: 1 / -1; }
+.dong-han { display: grid; gap: 4px; justify-items: start; }
+.dong-nut { display: grid; gap: 4px; justify-items: end; text-align: right; }
+.so-tien { font-size: 20px; text-align: right; }
+
+.muc-phu { font-size: 18px; margin-top: 12px; }
+.ds-gon li, .ds-tim a { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 12px 20px; }
+.ds-gon li + li, .ds-tim li + li { border-top: 1px solid var(--c-border); }
+.ds-tim a { color: var(--c-fg); text-decoration: none; }
+.ds-tim a:hover { background: var(--c-primary-50); }
+.ds-gon .grow, .ds-tim .grow { flex-basis: 220px; }
+
+.tim-dat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.tim-dat form { display: flex; gap: 8px; }
+.tim-dat .searchbar { flex: 1; min-width: 0; }
+
+.crumb { font-size: 14px; }
+.chon-co-so { margin: 0; padding: 8px 20px; min-width: 0; }
+.chon-co-so label { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.chon-co-so label + label { border-top: 1px solid var(--c-border); }
+.chon-co-so label.tat { cursor: default; }
+.chon-co-so input { width: 18px; height: 18px; accent-color: var(--c-primary); }
+
+.dong-y { padding: 20px 24px; display: grid; gap: 16px; }
+.dong-y h2 { font-size: 16px; }
+.dong-y ul { margin: 6px 0 0; padding-left: 20px; }
+.ghi-chu { color: var(--c-fg-2); }
+.nut-hang { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.hop-thoai .nut-hang { margin-top: 20px; }
+
+.tong strong { font-size: 28px; color: var(--c-danger); margin-left: 8px; }
+.thanh-toan { display: grid; gap: 16px; margin-top: 8px; }
+.qr { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.thu { display: grid; gap: 8px; justify-items: start; padding: 12px 16px; border: 1px dashed var(--c-border-strong); border-radius: var(--r-md); }
+
+@media (max-width: 860px) {
+  .wrap.acc { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 16px; }
+  .acc-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 12px; }
+}
+@media (max-width: 720px) {
+  .dong { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 12px; }
+  .dong-han { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .dong-nut { display: flex; align-items: center; gap: 10px; justify-content: flex-start; text-align: left; }
+  .so-tien { text-align: left; }
+}

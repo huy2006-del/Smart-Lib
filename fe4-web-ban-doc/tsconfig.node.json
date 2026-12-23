@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": true,
+    "outDir": "node_modules/.tmp/tsc-node"
+  },
+  "include": ["vite.config.ts", "playwright.config.ts", "tests-e2e", "thanh-toan-thu"]
+}

@@ -706,13 +706,14 @@ def quyet_toan_ton() -> None:
         quyet_toan(r["id"])
 
 
-def ds_lenh_treo(gio: int = 2) -> list[dict[str, Any]]:
+def ds_lenh_treo(staff: AuthUser, gio: int = 2) -> list[dict[str, Any]]:
     """Lệnh nhả tại máy mà agent mất liên lạc quá lâu: cảnh báo để thủ thư kiểm tra (không tự trừ tiền)."""
-    return db.many(
+    rows = db.many(
         """SELECT id, code, campus_id, printer_id, printer_name, released_at, sheets_printed, sheets_planned
                       FROM print_job WHERE status IN ('RELEASED','PRINTING') AND released_at < now() - make_interval(hours => :g)""",
         {"g": gio},
     )
+    return [r for r in rows if co_quyen_co_so(staff, r["campus_id"])]
 
 
 # ===================== tiện ích =====================

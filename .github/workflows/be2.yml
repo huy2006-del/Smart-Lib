@@ -1,0 +1,61 @@
+# CI riêng cho BE 2 (đặt tên be2.yml, không đè be1.yml của BE 1).
+# Khi đẩy lên repo tổng Smart-Lib, copy file này vào Smart-Lib/.github/workflows/be2.yml
+name: BE 2 (Node.js) CI
+
+on:
+  push:
+    branches: ["main", "develop"]
+    paths:
+      - "be2-vi-thanh-toan-ai/**"
+      - ".github/workflows/be2.yml"
+  pull_request:
+    paths:
+      - "be2-vi-thanh-toan-ai/**"
+      - ".github/workflows/be2.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: be2-vi-thanh-toan-ai
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: smartlib_be2
+          POSTGRES_PASSWORD: ci-test-password-123
+          POSTGRES_DB: smartlib_be2
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U smartlib_be2 -d smartlib_be2"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      NODE_ENV: test
+      PORT: 8000
+      DATABASE_URL: postgresql://smartlib_be2:ci-test-password-123@localhost:5432/smartlib_be2
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars-long
+      SERVICE_TOKEN: ci-test-service-token-123456
+      STAFF_MFA_REQUIRED: "true"
+      STAFF_REFRESH_TOKEN_TTL: "12"
+      BE1_BASE_URL: http://127.0.0.1:18000
+      PAYMENT_MODE: PER_JOB
+      SCHEDULER_ENABLED: "false"
+      SEED_DEMO: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - run: npm run check
+      - run: npm run migrate
+      - run: npm run seed
+      # Kiểm tra idempotency: chạy lại migration & seed lần 2 phải không lỗi
+      - run: npm run migrate
+      - run: npm run seed
+      - run: npm test

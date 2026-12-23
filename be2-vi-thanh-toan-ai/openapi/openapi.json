@@ -1,0 +1,804 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Smart-Lib BE 2 API",
+    "version": "1.1.0",
+    "description": "Hợp đồng API chính thức BE 2 (Nhóm 7 — Node.js 22): Phê duyệt chung (UC-34, UC-43, SQ-07), Audit Log chống trùng outbox & cảnh báo (UC-48, AD-48), quyền dữ liệu cá nhân & JOB-06 (UC-22, UC-49), và hợp đồng BE 1 (`http.py`/`audit.py`/`bao_mat.py`)."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3002",
+      "description": "Local / Docker BE 2 host port (không đụng BE 1 ở 8000)"
+    },
+    {
+      "url": "http://be2:8000",
+      "description": "Mạng nội bộ Docker (BE1 -> BE2)"
+    },
+    {
+      "url": "http://localhost/be2-api",
+      "description": "Qua Traefik reverse proxy"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "serviceToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-service-token"
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "SELF_APPROVAL_FORBIDDEN"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "nullable": true
+          },
+          "details": {}
+        }
+      },
+      "AuditLogInput": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "actorId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Định dạng BE 1 (UUID hoặc string như 'scheduler')"
+          },
+          "staffId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "example": "STAFF_LOGIN"
+          },
+          "targetType": {
+            "type": "string",
+            "nullable": true,
+            "example": "USER"
+          },
+          "targetId": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetRef": {
+            "type": "string",
+            "nullable": true
+          },
+          "before": {
+            "nullable": true
+          },
+          "after": {
+            "nullable": true
+          },
+          "ip": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceService": {
+            "type": "string",
+            "enum": [
+              "BE1",
+              "BE2",
+              "AGENT",
+              "SCHEDULER"
+            ]
+          }
+        }
+      },
+      "ApprovalCreateInput": {
+        "type": "object",
+        "required": [
+          "actionType",
+          "targetRef",
+          "reason"
+        ],
+        "properties": {
+          "proposerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Bắt buộc khi gọi bằng x-service-token"
+          },
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "REFUND_OVER_LIMIT",
+              "REFUND_NO_ERROR_LOG",
+              "REFUND_READER_LIMIT",
+              "PAYMENT_MANUAL_ADJUSTMENT",
+              "FINE_WAIVE_LARGE",
+              "CATALOG_NEW_TITLE",
+              "BOOK_DISPOSAL",
+              "OTHER"
+            ]
+          },
+          "targetRef": {
+            "type": "string",
+            "example": "print_job:550e8400-e29b-41d4-a716-446655440000"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Kẹt giấy sau 2/10 tờ, máy không gửi log lỗi"
+          },
+          "amount": {
+            "type": "integer",
+            "nullable": true,
+            "example": 25000
+          },
+          "campusId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "payload": {
+            "type": "object",
+            "nullable": true
+          }
+        }
+      },
+      "ApprovalDecisionInput": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewerRole": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "ACCOUNTANT"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Core (TV1)"
+        ],
+        "summary": "Kiểm tra liveness",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Core (TV1)"
+        ],
+        "summary": "Kiểm tra kết nối PostgreSQL",
+        "responses": {
+          "200": {
+            "description": "Ready"
+          },
+          "503": {
+            "description": "DB unavailable"
+          }
+        }
+      }
+    },
+    "/audit-logs": {
+      "post": {
+        "tags": [
+          "Audit Log (TV1)"
+        ],
+        "summary": "Ghi nhật ký thao tác (khớp 100% BE 1 audit.py + chống trùng Idempotency-Key)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Mã outbox từ BE 1 để retry không tạo trùng bản ghi"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditLogInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã ghi bản ghi mới"
+          },
+          "200": {
+            "description": "Bản ghi trùng Idempotency-Key (header Idempotent-Replayed: true)"
+          },
+          "401": {
+            "description": "Sai X-Service-Token"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Audit Log (TV1)"
+        ],
+        "summary": "Tra cứu nhật ký kiểm toán có lọc & phân trang (chỉ ADMIN + 2FA)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sourceService",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BE1",
+                "BE2",
+                "AGENT",
+                "SCHEDULER"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Thiếu token hoặc MFA_REQUIRED"
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      }
+    },
+    "/audit-logs/alerts": {
+      "get": {
+        "tags": [
+          "Audit Log (TV1)"
+        ],
+        "summary": "Cảnh báo bất thường: hoàn tiền dồn dập, tự duyệt, sai MFA, callback lỗi (ADMIN + 2FA)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "windowHours",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 24
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách cảnh báo"
+          }
+        }
+      }
+    },
+    "/audit-logs/{id}": {
+      "get": {
+        "tags": [
+          "Audit Log (TV1)"
+        ],
+        "summary": "Chi tiết bản ghi audit_log (ADMIN + 2FA)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Không tìm thấy"
+          }
+        }
+      }
+    },
+    "/approvals": {
+      "post": {
+        "tags": [
+          "Approvals (TV1)"
+        ],
+        "summary": "Tạo đề xuất cần duyệt (UC-34, AD-34)",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCreateInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Lỗi dữ liệu"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Approvals (TV1)"
+        ],
+        "summary": "Danh sách yêu cầu phê duyệt (Thủ thư chỉ thấy của mình; Admin/Kế toán thấy tất cả)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/approvals/{id}": {
+      "get": {
+        "tags": [
+          "Approvals (TV1)"
+        ],
+        "summary": "Chi tiết yêu cầu phê duyệt",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Không tìm thấy"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/decision": {
+      "post": {
+        "tags": [
+          "Approvals (TV1)"
+        ],
+        "summary": "Phê duyệt / từ chối đề xuất (UC-43, AD-43, SQ-07; cấm tự duyệt)",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecisionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã chốt & thực thi callback nếu APPROVED"
+          },
+          "403": {
+            "description": "SELF_APPROVAL_FORBIDDEN hoặc INSUFFICIENT_APPROVAL_ROLE"
+          },
+          "409": {
+            "description": "APPROVAL_ALREADY_DECIDED"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/retry-execution": {
+      "post": {
+        "tags": [
+          "Approvals (TV1)"
+        ],
+        "summary": "Chạy lại callback cho đề xuất đã APPROVED nhưng thực thi thất bại (ADMIN + 2FA)",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kết quả chạy lại"
+          },
+          "409": {
+            "description": "Chưa APPROVED hoặc đã SUCCEEDED"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Approvals (TV1)"
+        ],
+        "summary": "Hủy đề xuất đang chờ (PENDING)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã hủy"
+          }
+        }
+      }
+    },
+    "/internal/users/{userId}/privacy-export": {
+      "get": {
+        "tags": [
+          "Privacy & Ops (TV1)"
+        ],
+        "summary": "Xuất dữ liệu cá nhân BE 2 của bạn đọc (UC-22)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON dữ liệu BE 2"
+          }
+        }
+      }
+    },
+    "/internal/users/{userId}/anonymize": {
+      "post": {
+        "tags": [
+          "Privacy & Ops (TV1)"
+        ],
+        "summary": "Ẩn danh dữ liệu bạn đọc tại BE 2 (UC-49, giữ sổ cái 10 năm)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tổng hợp ẩn danh"
+          }
+        }
+      }
+    },
+    "/internal/jobs/retention/run": {
+      "post": {
+        "tags": [
+          "Privacy & Ops (TV1)"
+        ],
+        "summary": "Chạy tay JOB-06 (ẩn danh & dọn dữ liệu quá hạn)",
+        "security": [
+          {
+            "serviceToken": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kết quả chạy JOB-06"
+          }
+        }
+      }
+    },
+    "/prices/quote": {
+      "post": {
+        "tags": [
+          "Stub - TV2"
+        ],
+        "summary": "[Chờ TV2] Báo giá lệnh in (UC-12, SQ-03)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented yet"
+          }
+        }
+      }
+    },
+    "/payments": {
+      "post": {
+        "tags": [
+          "Stub - TV2"
+        ],
+        "summary": "[Chờ TV2] Tạo thanh toán MoMo/VietQR (UC-13, UC-17, SQ-05)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented yet"
+          }
+        }
+      }
+    },
+    "/payments/{paymentRef}/refunds": {
+      "post": {
+        "tags": [
+          "Stub - TV3"
+        ],
+        "summary": "[Chờ TV3] Hoàn tiền tự động/một phần (BR-07, BR-08, SQ-07)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented yet"
+          }
+        }
+      }
+    },
+    "/printers/by-qr/{qr}": {
+      "get": {
+        "tags": [
+          "Stub - TV4"
+        ],
+        "summary": "[Chờ TV4] Tra cứu máy in theo QR SLP1.<mã máy> (UC-14, SQ-04)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented yet"
+          }
+        }
+      }
+    },
+    "/printers/{printerId}/jobs": {
+      "post": {
+        "tags": [
+          "Stub - TV4"
+        ],
+        "summary": "[Chờ TV4] Đẩy lệnh in đã nhả xuống Agent (UC-14, SQ-04)",
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented yet"
+          }
+        }
+      }
+    },
+    "/assistant/messages": {
+      "post": {
+        "tags": [
+          "Stub - TV5 (P2)"
+        ],
+        "summary": "[Chờ TV5] Chat trợ lý AI nội bộ (UC-20, SQ-10)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented yet"
+          }
+        }
+      }
+    },
+    "/support-tickets": {
+      "post": {
+        "tags": [
+          "Stub - TV5 (P2)"
+        ],
+        "summary": "[Chờ TV5] Tạo phiếu báo sự cố (UC-19)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented yet"
+          }
+        }
+      }
+    }
+  }
+}

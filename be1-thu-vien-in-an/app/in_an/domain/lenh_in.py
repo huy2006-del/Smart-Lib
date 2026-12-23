@@ -343,7 +343,7 @@ def thanh_toan_loi(job_id: str, payment_ref: str) -> dict[str, Any]:
     j = _job(job_id)
     if j["payment_ref"] != payment_ref:
         raise AppError(409, "PAYMENT_REF_MISMATCH", "Mã thanh toán không khớp lệnh in")
-    ket_thuc_chua_in(job_id, "CANCELLED", "PAYMENT_FAILED")
+    ket_thuc_chua_in(job_id, "CANCELLED", "PAYMENT_FAILED", chi_tu=("AWAITING_PAYMENT",))
     return hien_thi(_job(job_id))
 
 
@@ -604,14 +604,18 @@ def _chot_lenh(c: Connection, j: dict[str, Any], printed: int, status: str, reas
         )
 
 
-def ket_thuc_chua_in(job_id: Any, status: str, reason: str) -> dict[str, Any] | None:
+def ket_thuc_chua_in(
+    job_id: Any,
+    status: str,
+    reason: str,
+    chi_tu: tuple[str, ...] = ("AWAITING_PAYMENT", "HELD", "HOLD_FAILED", "PENDING_HOLD"),
+) -> dict[str, Any] | None:
     """Kết thúc lệnh chưa in (hủy, hết hạn): nhả tờ miễn phí, hạn mức sự cố, đánh dấu nhả tiền.
     Trả None nếu lệnh không còn ở trạng thái cho phép (ví dụ vừa được nhả tại máy)."""
     with db.tx() as c:
         j = db.one(
-            """SELECT * FROM print_job WHERE id = :id
-                      AND status IN ('AWAITING_PAYMENT','HELD','HOLD_FAILED','PENDING_HOLD') FOR UPDATE""",
-            {"id": job_id},
+            "SELECT * FROM print_job WHERE id = :id AND status = ANY(:tu) FOR UPDATE",
+            {"id": job_id, "tu": list(chi_tu)},
             c,
         )
         if not j:

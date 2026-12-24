@@ -157,20 +157,23 @@ def ds_ban_sach(
     return danh_muc.ds_ban_sach(u, str(title_id) if title_id else None, barcode)
 
 
-@quan_tri.patch("/admin/copies/{id}/shelf", summary="Chuyển kệ")
+@quan_tri.patch("/admin/copies/{id}/shelf", dependencies=[KhongTichHop], summary="Chuyển kệ")
 def chuyen_ke(id: uuid.UUID, d: s.ChuyenKe, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> dict[str, Any]:
     return danh_muc.chuyen_ke(u, str(id), d.shelf_code, ip)
-
 
 @quan_tri.post("/admin/copies/{id}/loss", status_code=201, dependencies=[KhongTichHop], summary="Báo mất / hỏng sách")
 def bao_mat(id: uuid.UUID, d: s.BaoMat, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> Any:
     return phat.bao_mat(u, str(id), d.type, d.amount, d.note, ip)
 
 
-@quan_tri.post("/admin/catalog/import", status_code=201, summary="UC-30 Nhập hàng loạt (dry_run mặc định true)")
+@quan_tri.post(
+    "/admin/catalog/import",
+    status_code=201,
+    dependencies=[KhongTichHop],
+    summary="UC-30 Nhập hàng loạt (dry_run mặc định true)",
+)
 def nhap(d: s.NhapHangLoat, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> dict[str, Any]:
     return danh_muc.nhap_hang_loat(u, [i.model_dump() for i in d.items], d.dry_run, ip)
-
 
 @quan_tri.get("/admin/fines", summary="Khoản phạt của một bạn đọc (thủ thư xem tại quầy)")
 def ds_phat(

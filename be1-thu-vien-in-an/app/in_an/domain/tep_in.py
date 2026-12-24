@@ -98,10 +98,18 @@ def xem_truoc(u: AuthUser, id: str) -> dict[str, Any]:
 
 
 def _xu_ly_an_toan(id: str) -> None:
-    try:
-        xu_ly(id)
-    except Exception:
-        log.exception("Xử lý file %s lỗi", id)
+    """Khóa theo từng file để worker và job quét file kẹt không xử lý trùng; lỗi lạ thì chuyển REJECTED."""
+
+    def chay() -> None:
+        try:
+            xu_ly(id)
+        except Exception:
+            log.exception("Xử lý file %s lỗi", id)
+            f = db.one("SELECT * FROM print_file WHERE id = :id AND status = 'PROCESSING'", {"id": id})
+            if f:
+                _tu_choi(f, "PROCESSING_FAILED")
+
+    db.with_job_lock(f"xu-ly-tep:{id}", chay)
 
 
 def xu_ly(id: str) -> None:

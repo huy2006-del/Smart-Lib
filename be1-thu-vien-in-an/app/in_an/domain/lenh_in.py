@@ -20,6 +20,7 @@ from sqlalchemy import Connection
 from app.chung.be2.client import Be2Error
 from app.chung.phu_thuoc import ctx
 from app.chung.thong_bao import ThongBaoDay
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
@@ -660,10 +661,14 @@ def quyet_toan(job_id: Any) -> None:
                     reason="PRINT_PARTIAL" if da_in else f"JOB_{j['status']}",
                     idempotencyKey=f"{j['id']}:auto-refund",
                 )
-            db.exec(
-                "UPDATE print_job SET settlement = 'DONE', amount_refunded = :h WHERE id = :id",
-                {"id": j["id"], "h": max(hoan, 0)},
-            )
+            with db.atomic():
+                moi = db.exec(
+                    "UPDATE print_job SET settlement = 'DONE', amount_refunded = :h "
+                    "WHERE id = :id AND settlement = 'PENDING'",
+                    {"id": j["id"], "h": max(hoan, 0)},
+                )
+                if moi and hoan > 0:
+                    ghi_audit(actorId=None, action="PRINT_REFUND_AUTO", targetType="PRINT_JOB", targetId=str(j["id"]))
     except Exception as e:  # noqa: BLE001
         db.exec("UPDATE print_job SET settlement_attempts = settlement_attempts + 1 WHERE id = :id", {"id": j["id"]})
         log.warning("Quyết toán lệnh %s chưa xong, sẽ thử lại: %s", j["code"], e)

@@ -178,7 +178,7 @@ def ds_phat(
     status: Literal["UNPAID", "PAID", "WAIVED"] | None = None,
     u: ThuThu = can_vai_tro("LIBRARIAN", "ACCOUNTANT", "SUPPORT_L2"),
 ) -> list[dict[str, Any]]:
-    return phat.ds_cua_ban_doc(u, str(user_id), status)sss
+    return phat.ds_cua_ban_doc(u, str(user_id), status)
 
 
 @quan_tri.post("/admin/fines/{id}/waive", status_code=201, summary="Miễn phạt (chỉ quản trị, chốt 16/12)")

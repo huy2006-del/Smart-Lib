@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { BanDoc } from './01-thu-vien/screens/BanDoc'
 import { BaoCao } from './01-thu-vien/screens/BaoCao'
 import { ChinhSachMuon } from './01-thu-vien/screens/ChinhSachMuon'
@@ -11,7 +11,7 @@ import { DanhSachHoanTien } from './03-vi-tai-khoan/screens/HoanTien'
 import { NhanSu, VAI_TRO } from './03-vi-tai-khoan/screens/NhanSu'
 import { YeuCauDuLieu } from './03-vi-tai-khoan/screens/YeuCauDuLieu'
 import { DangNhap } from './chung/DangNhap'
-import { luuPhien, phienHienTai, type Phien } from './chung/api'
+import { HET_PHIEN, luuPhien, phienHienTai, type Phien } from './chung/api'
 
 type VaiTro = 'LIBRARIAN' | 'ADMIN' | 'ACCOUNTANT' | 'SUPPORT_L2'
 
@@ -51,6 +51,15 @@ const duocXem = (m: Muc, p: Phien) => p.role === 'ADMIN' || m.vaiTro.includes(p.
 export function App() {
   const [phien, setPhien] = useState<Phien | null>(phienHienTai())
   const [trang, setTrang] = useState<string | null>(null)
+
+  useEffect(() => {
+    const het = () => {
+      setPhien(null)
+      setTrang(null)
+    }
+    window.addEventListener(HET_PHIEN, het)
+    return () => window.removeEventListener(HET_PHIEN, het)
+  }, [])
 
   if (!phien) return <DangNhap onXong={setPhien} />
 

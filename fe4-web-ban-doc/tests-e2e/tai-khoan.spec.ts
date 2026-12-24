@@ -3,7 +3,7 @@ import { chuanBi, EMAIL, sql } from './chuan-bi'
 
 async function dangNhap(page: Page, duong = '') {
   await page.goto(`/${duong}`)
-  await page.getByLabel('Email trường').fill(EMAIL)
+  await page.getByLabel('Email sinh viên').fill(EMAIL)
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.getByTestId('nguoi-dung')).toBeVisible()
 }

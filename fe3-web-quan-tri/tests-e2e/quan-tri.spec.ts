@@ -8,8 +8,7 @@ async function dangNhapNhanSu(page: Page, email: string) {
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   const biMat = await page.getByTestId('bi-mat-totp').textContent()
   expect(biMat).toMatch(/^[A-Z2-7]{16,}$/)
-  await page.getByLabel('Mã xác thực 6 số').fill(maTotp(biMat!))
-  await page.getByRole('button', { name: 'Xác nhận' }).click()
+  await page.getByLabel('Số thứ 1').fill(maTotp(biMat!))
   await expect(page.getByTestId('nguoi-dung')).toBeVisible()
 }
 

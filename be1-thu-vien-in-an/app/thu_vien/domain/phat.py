@@ -139,7 +139,7 @@ def tra(u: AuthUser, fine_id: str) -> dict[str, Any] | None:
             e.code,
             "Số dư ví không đủ, vui lòng nạp thêm" if e.status == 402 else "Ví đang bận, thử lại sau",
         )
-   gan_ils = f["fine_type"] == "ILS_BALANCE"
+    gan_ils = f["fine_type"] == "ILS_BALANCE"
     r = db.one(
         "UPDATE fine SET status = 'PAID', payment_ref = :p, ils_sync = :s, updated_at = now() "
         "WHERE id = :id AND status = 'UNPAID' RETURNING *",

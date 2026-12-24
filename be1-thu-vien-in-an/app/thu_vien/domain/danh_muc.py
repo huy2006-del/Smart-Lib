@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 import uuid
 from typing import Any
 
@@ -15,15 +16,30 @@ from app.thu_vien.data.models import Copy, Title
 
 COT_DAU_SACH = ("isbn", "name", "authors", "publisher", "pub_year", "subject", "material_type")
 
+_CO_DAU = "áàảãạăắằẳẵặâấầẩẫậđéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵ"
+_KHONG_DAU = "aaaaaaaaaaaaaaaaadeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy"
+
+
+def _bo_dau(s: str) -> str:
+    s = s.replace("đ", "d").replace("Đ", "D")
+    return "".join(ch for ch in unicodedata.normalize("NFD", s) if unicodedata.category(ch) != "Mn").lower()
+
+
+def _sql_bo_dau(col: str) -> str:
+    return f"translate(lower(COALESCE({col}, '')), '{_CO_DAU}', '{_KHONG_DAU}')"
+
 
 def tim(q: str, campus_id: str | None, page: int, size: int) -> dict[str, Any]:
-    """Tìm theo tên, tác giả, ISBN, chủ đề; kèm số bản còn sẵn theo cơ sở."""
+    """Tìm theo tên, tác giả, ISBN, chủ đề (hỗ trợ cả tiếng Việt có dấu và không dấu)."""
     where = "TRUE"
+    q_kd = _bo_dau(q)
     if q:
-        # Kết hợp full-text (tsvector) và ILIKE cho tiếng Việt có dấu, tìm theo cụm từ
         where = (
-            "(t.search_vector @@ plainto_tsquery('simple', :q) OR t.name ILIKE '%' || :q || '%' "
-            "OR t.authors ILIKE '%' || :q || '%' OR t.isbn = :q)"
+            f"(t.search_vector @@ plainto_tsquery('simple', :q) OR t.name ILIKE '%' || :q || '%' "
+            f"OR t.authors ILIKE '%' || :q || '%' OR t.subject ILIKE '%' || :q || '%' OR t.isbn = :q "
+            f"OR {_sql_bo_dau('t.name')} LIKE '%' || :q_kd || '%' "
+            f"OR {_sql_bo_dau('t.authors')} LIKE '%' || :q_kd || '%' "
+            f"OR {_sql_bo_dau('t.subject')} LIKE '%' || :q_kd || '%')"
         )
     rows = db.many(
         f"""SELECT t.id, t.isbn, t.name, t.authors, t.publisher, t.pub_year, t.subject, t.material_type,
@@ -33,7 +49,7 @@ def tim(q: str, campus_id: str | None, page: int, size: int) -> dict[str, Any]:
             FROM title t LEFT JOIN copy c ON c.title_id = t.id
             WHERE {where}
             GROUP BY t.id ORDER BY t.name LIMIT :lim OFFSET :off""",
-        {"q": q, "cp": campus_id, "lim": size, "off": (page - 1) * size},
+        {"q": q, "q_kd": q_kd, "cp": campus_id, "lim": size, "off": (page - 1) * size},
     )
     total = rows[0]["total_count"] if rows else 0
     return {
@@ -195,8 +211,6 @@ def nhap_hang_loat(staff: AuthUser, items: list[dict[str, Any]], dry_run: bool, 
     report = {"titles": len(items), "copies": len(all_barcodes), "errors": errors, "imported": False}
     if not dry_run and any(e.get("error") == "CAMPUS_NOT_IN_SCOPE" for e in errors):
         raise khong_co_quyen("Bạn không phụ trách cơ sở này")
-    if dry_run or errors:
-        return report
     if dry_run or errors:
         return report
     with Session(engine) as s:

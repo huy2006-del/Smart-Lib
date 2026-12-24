@@ -224,11 +224,54 @@ def test_sip2_may_chu_khong_phan_hoi() -> None:
         a.tra("1")
 
 
-def test_khung_phan_mem_rieng_bao_loi_ro_rang() -> None:
-    """ILS_MODE=CUSTOM chưa viết: báo lỗi kỹ thuật (BE 1 trả 503 ILS_UNAVAILABLE), không âm thầm cho mượn."""
-    a = PhanMemRiengAdapter("", "")
+def test_phan_mem_rieng_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ILS_MODE=CUSTOM: thiếu URL thì báo lỗi rõ ràng; đủ cấu hình thì gọi đủ 6 hàm và bắt lỗi 5xx."""
+    with pytest.raises(ThuVienNgoaiLoi, match="ILS_CUSTOM_BASE_URL"):
+        PhanMemRiengAdapter("", "")
+
+    a = PhanMemRiengAdapter("http://ils.test", "tok")
     assert a.mode == "CUSTOM"
-    with pytest.raises(ThuVienNgoaiLoi):
+    fail = False
+
+    class _Resp:
+        def __init__(self, status_code: int, data: dict[str, object]) -> None:
+            self.status_code = status_code
+            self.is_success = 200 <= status_code < 300
+            self.content = b"{}"
+            self._data = data
+
+        def json(self) -> dict[str, object]:
+            return self._data
+
+    class _Client:
+        def __init__(self, **_: object) -> None:
+            pass
+
+        def __enter__(self) -> object:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            pass
+
+        def request(self, method: str, url: str, **_: object) -> _Resp:
+            if fail:
+                return _Resp(503, {})
+            if url.endswith("/borrow"):
+                return _Resp(200, {"ok": True, "due_date": "2026-12-31", "title_name": "Mạng máy tính"})
+            if url.endswith(("/return", "/renew", "/fee-payments")):
+                return _Resp(200, {"ok": True})
+            if "/items/" in url:
+                return _Resp(200, {"found": True, "title_name": "Mạng máy tính", "circulation_status": "AVAILABLE"})
+            return _Resp(200, {"valid": True, "blocked": False, "fee_amount": 5000})
+
+    monkeypatch.setattr("app.thu_vien.data.tich_hop.phan_mem_rieng.httpx.Client", _Client)
+    assert a.muon("22510423", "0100500000").due_date == "2026-12-31"
+    assert a.tra("0100500000").ok is True
+    assert a.gia_han("22510423", "0100500000").ok is True
+    assert a.ban_sach("0100500000").found is True
+    assert a.ban_doc("22510423").fee_amount == 5000
+    assert a.ghi_nhan_tra_phi("22510423", 5000, "txn-1").ok is True
+
+    fail = True
+    with pytest.raises(ThuVienNgoaiLoi, match="503"):
         a.muon("22510423", "0100500000")
-    with pytest.raises(ThuVienNgoaiLoi, match="phan_mem_rieng.py"):
-        a.ghi_nhan_tra_phi("22510423", 5000, "x")

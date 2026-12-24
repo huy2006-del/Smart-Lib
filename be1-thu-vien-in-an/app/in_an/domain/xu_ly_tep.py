@@ -82,7 +82,16 @@ def word_sang_pdf(buf: bytes, loai: str, soffice_bin: str) -> bytes:
         inp = Path(d) / f"in.{loai}"
         inp.write_bytes(buf)
         subprocess.run(
-            [soffice_bin, "--headless", "--convert-to", "pdf", "--outdir", d, str(inp)],
+            [
+                soffice_bin,
+                f"-env:UserInstallation={(Path(d) / 'profile').as_uri()}",
+                "--headless",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                d,
+                str(inp),
+            ],
             check=True,
             timeout=120,
             capture_output=True,

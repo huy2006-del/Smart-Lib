@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { goi } from '../../chung/api'
 import { ngayGio, ThongBao, useThaoTac } from '../../chung/dung-chung'
@@ -51,7 +52,7 @@ export function YeuCauDuLieu() {
         className="rong"
       />
       <ThongBao t={t} />
-      <table aria-label="Yêu cầu dữ liệu">
+      <Bang aria-label="Yêu cầu dữ liệu">
         <thead>
           <tr>
             <th>Gửi lúc</th>
@@ -86,7 +87,7 @@ export function YeuCauDuLieu() {
             </tr>
           )}
         </tbody>
-      </table>
+      </Bang>
     </section>
   )
 }

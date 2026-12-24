@@ -86,13 +86,36 @@ def dang_bat(campus_id: str) -> dict[str, Any] | None:
 def ds(staff: AuthUser, campus_id: str | None = None) -> list[dict[str, Any]]:
     if campus_id and not co_quyen_co_so(staff, campus_id):
         raise khong_co_quyen("Bạn không phụ trách cơ sở này")
-    return db.many(
+    rows = db.many(
         """SELECT i.*, (SELECT coalesce(sum(sheets_used),0) FROM incident_usage u WHERE u.incident_id = i.id) AS sheets_used,
                   (SELECT coalesce(sum(original_value),0) FROM incident_usage u WHERE u.incident_id = i.id) AS lost_revenue
            FROM incident_mode i WHERE (CAST(:c AS uuid) IS NULL OR i.scope = 'ALL' OR i.campus_id = CAST(:c AS uuid))
            ORDER BY i.started_at DESC LIMIT 100""",
         {"c": campus_id},
     )
+    if staff.role != "LIBRARIAN":
+        return rows
+    ket_qua = []
+    for i in rows:
+        if i["scope"] == "ALL":
+            # Đợt toàn hệ thống: thủ thư chỉ thấy số liệu của cơ sở mình
+            t = _tong_theo_co_so(i["id"], staff.campus_ids)
+            ket_qua.append({**i, "sheets_used": t["sheets"], "lost_revenue": t["original_value"]})
+        elif co_quyen_co_so(staff, i["campus_id"]):
+            ket_qua.append(i)
+    return ket_qua
+
+
+def _tong_theo_co_so(incident_id: Any, campus_ids: list[str]) -> dict[str, Any]:
+    r = db.one(
+        """SELECT count(*) AS prints, coalesce(sum(p.sheets),0) AS sheets,
+                  coalesce(sum(p.original_value),0) AS original_value, count(DISTINCT p.user_id) AS users
+           FROM incident_print p JOIN print_job j ON j.id = p.print_job_id
+           WHERE p.incident_id = :id AND j.campus_id = ANY(CAST(:cs AS uuid[]))""",
+        {"id": incident_id, "cs": list(campus_ids)},
+    )
+    assert r
+    return r
 
 
 def bao_cao(staff: AuthUser, id: str) -> dict[str, Any]:
@@ -102,6 +125,17 @@ def bao_cao(staff: AuthUser, id: str) -> dict[str, Any]:
         raise khong_tim_thay("đợt sự cố")
     if i["campus_id"] and not co_quyen_co_so(staff, i["campus_id"]):
         raise khong_co_quyen()
+    if staff.role == "LIBRARIAN" and i["scope"] == "ALL":
+        theo_nguoi_cs = db.many(
+            """SELECT p.user_id, a.student_code, sum(p.sheets) AS sheets_used,
+                      sum(p.original_value) AS original_value
+               FROM incident_print p JOIN print_job j ON j.id = p.print_job_id
+               LEFT JOIN app_user a ON a.id = p.user_id
+               WHERE p.incident_id = :id AND j.campus_id = ANY(CAST(:cs AS uuid[]))
+               GROUP BY p.user_id, a.student_code ORDER BY sum(p.sheets) DESC""",
+            {"id": id, "cs": list(staff.campus_ids)},
+        )
+        return {"incident": i, "totals": _tong_theo_co_so(id, staff.campus_ids), "by_user": theo_nguoi_cs}
     tong = db.one(
         """SELECT count(*) AS prints, coalesce(sum(sheets),0) AS sheets, coalesce(sum(original_value),0) AS original_value,
                             count(DISTINCT user_id) AS users FROM incident_print WHERE incident_id = :id""",

@@ -105,8 +105,8 @@ def ds_quan_tri(
 
 
 @quan_tri.get("/print-jobs/stuck", summary="Lệnh đã nhả quá 2 giờ chưa có kết quả từ máy in (cần kiểm tra)")
-def treo(_: AuthUser = can_vai_tro("LIBRARIAN", "SUPPORT_L2")) -> list[dict[str, Any]]:
-    return lenh_in.ds_lenh_treo()
+def treo(u: AuthUser = can_vai_tro("LIBRARIAN", "SUPPORT_L2")) -> list[dict[str, Any]]:
+    return lenh_in.ds_lenh_treo(u)
 
 
 @quan_tri.get(

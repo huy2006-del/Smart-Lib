@@ -1,4 +1,4 @@
-"""Khung tích hợp qua REST API của phần mềm thư viện. ĐƯỜNG DẪN LÀ GIẢ ĐỊNH: sửa theo tài liệu API thật."""
+"""Tích hợp qua REST API chuẩn của phần mềm thư viện (ILS_MODE=REST)."""
 
 from __future__ import annotations
 
@@ -33,13 +33,19 @@ class RestAdapter:
             raise ThuVienNgoaiLoi(f"ILS lỗi kết nối: {e}")
         if r.status_code >= 500:
             raise ThuVienNgoaiLoi(f"ILS trả lỗi {r.status_code}")
-        j = r.json() if r.content else {}
+        try:
+            j = r.json() if r.content else {}
+        except ValueError:
+            j = {}
         return {**j, "ok": r.is_success and j.get("ok") is not False}
 
     @staticmethod
     def _kq(j: dict[str, Any]) -> KetQuaLuuThong:
         return KetQuaLuuThong(
-            ok=j["ok"], due_date=j.get("dueDate"), title_name=j.get("titleName"), message=j.get("message")
+            ok=j["ok"],
+            due_date=j.get("dueDate") or j.get("due_date"),
+            title_name=j.get("titleName") or j.get("title_name"),
+            message=j.get("message"),
         )
 
     def muon(self, patron_id: str, barcode: str) -> KetQuaLuuThong:
@@ -55,17 +61,18 @@ class RestAdapter:
         j = self._call("GET", f"/items/{quote(barcode, safe='')}")
         return ThongTinBanSachNgoai(
             found=bool(j.get("found")),
-            title_name=j.get("titleName"),
-            circulation_status=j.get("circulationStatus"),
-            due_date=j.get("dueDate"),
+            title_name=j.get("titleName") or j.get("title_name"),
+            circulation_status=j.get("circulationStatus") or j.get("circulation_status"),
+            due_date=j.get("dueDate") or j.get("due_date"),
         )
 
     def ban_doc(self, patron_id: str) -> ThongTinBanDocNgoai:
         j = self._call("GET", f"/patrons/{quote(patron_id, safe='')}")
+        fee = j.get("feeAmount") if j.get("feeAmount") is not None else j.get("fee_amount")
         return ThongTinBanDocNgoai(
             valid=bool(j.get("valid")),
             blocked=bool(j.get("blocked")),
-            fee_amount=int(j.get("feeAmount") or 0),
+            fee_amount=int(fee or 0),
             message=j.get("message"),
         )
 

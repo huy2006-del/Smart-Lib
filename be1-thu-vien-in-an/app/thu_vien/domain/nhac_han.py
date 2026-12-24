@@ -1,4 +1,4 @@
-"""SQ-11: nhắc hạn 3 ngày, 1 ngày, báo quá hạn; cập nhật phạt theo ngày. Chạy 00:00 giờ VN (BRD: gửi 7:00 qua hàng đợi FCM)."""
+"""SQ-11: nhắc hạn 3 ngày, 1 ngày, báo quá hạn; cập nhật phạt theo ngày. Chạy 07:00 giờ VN."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from app.chung.thong_bao import ThongBaoDay
 from app.core.config import settings
 from app.core.db import db
 from app.core.thoi_gian import cong_ngay, ngay_vn, to_ymd
+from app.thu_vien.data.tich_hop import thu_vien_ngoai
 from app.thu_vien.domain import dat_truoc
 from app.thu_vien.domain.quy_tac_muon import tinh_phat_tre
 
@@ -49,6 +50,7 @@ def chay(hom_nay: str | None = None) -> dict[str, int]:
         {"d": hom_nay},
     )
     fines = 0
+    la_noi_bo = thu_vien_ngoai().mode == "NONE"
     for lo in qua_han:
         sent += _gui(
             lo["user_id"],
@@ -57,21 +59,23 @@ def chay(hom_nay: str | None = None) -> dict[str, int]:
             "Bạn có sách đã quá hạn trả",
             "Vui lòng trả sách sớm để tránh phát sinh thêm phí",
         )
-        tien = tinh_phat_tre(to_ymd(lo["due_date"]), hom_nay, lo["fine_per_day"])["so_tien"]
-        with db.tx() as c:
-            from app.thu_vien.data.thu_vien_repo import ghi_phat_tre
+        if la_noi_bo:
+            tien = tinh_phat_tre(to_ymd(lo["due_date"]), hom_nay, lo["fine_per_day"])["so_tien"]
+            with db.tx() as c:
+                from app.thu_vien.data.thu_vien_repo import ghi_phat_tre
 
-            fines += ghi_phat_tre(c, lo["id"], lo["user_id"], tien)
+                fines += ghi_phat_tre(c, lo["id"], lo["user_id"], tien)
     return {"sent": sent, "fines_updated": fines}
 
 
 def _gui(user_id: object, kind: str, ref_id: object, title: str, body: str) -> int:
-    """Nội dung chung, không ghi tên sách (BRD 10.1). Chống gửi trùng bằng notification_log."""
-    n = db.exec(
-        "INSERT INTO notification_log (user_id, kind, ref_id) VALUES (:u, :k, :r) ON CONFLICT DO NOTHING",
-        {"u": user_id, "k": kind, "r": str(ref_id)},
-    )
-    if not n:
+    """Nội dung chung, không ghi tên sách (BRD 10.1). Chỉ ghi notification_log sau khi gửi thành công."""
+    params = {"u": user_id, "k": kind, "r": str(ref_id)}
+    if db.one("SELECT 1 FROM notification_log WHERE user_id = :u AND kind = :k AND ref_id = :r", params):
         return 0
     ctx.thong_bao.gui(ThongBaoDay(str(user_id), kind, title, body, {"loan_id": str(ref_id)}))
+    db.exec(
+        "INSERT INTO notification_log (user_id, kind, ref_id) VALUES (:u, :k, :r) ON CONFLICT DO NOTHING",
+        params,
+    )
     return 1

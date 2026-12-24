@@ -11,7 +11,7 @@ from typing import Any
 
 from app.chung.be2.client import Be2Error
 from app.chung.phu_thuoc import ctx
-from app.core.bao_mat import AuthUser
+from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_co_quyen, khong_tim_thay
@@ -70,14 +70,21 @@ def cua_toi(u: AuthUser, status: str | None) -> list[dict[str, Any]]:
     )
 
 
-def ds_cua_ban_doc(user_id: str, status: str | None) -> list[dict[str, Any]]:
+def ds_cua_ban_doc(staff: AuthUser, user_id: str, status: str | None) -> list[dict[str, Any]]:
     """Thủ thư xem khoản phạt của một bạn đọc tại quầy (để thu hoặc chuyển quản trị miễn)."""
     dong_bo_phi(user_id)
+    loc_co_so = ""
+    params: dict[str, Any] = {"u": user_id, "s": status}
+    if staff.role == "LIBRARIAN":
+        loc_co_so = "AND (f.loan_id IS NULL OR COALESCE(c.campus_id, l.borrow_campus_id) = ANY(CAST(:cs AS uuid[])))"
+        params["cs"] = list(staff.campus_ids)
     return db.many(
-        """SELECT f.*, t.name AS title_name, l.due_date, l.returned_at, c.barcode
-           FROM fine f LEFT JOIN loan l ON l.id = f.loan_id LEFT JOIN copy c ON c.id = l.copy_id LEFT JOIN title t ON t.id = c.title_id
-           WHERE f.user_id = :u AND (CAST(:s AS text) IS NULL OR f.status = :s) ORDER BY f.created_at DESC""",
-        {"u": user_id, "s": status},
+        f"""SELECT f.*, t.name AS title_name, l.due_date, l.returned_at, c.barcode
+            FROM fine f LEFT JOIN loan l ON l.id = f.loan_id LEFT JOIN copy c ON c.id = l.copy_id LEFT JOIN title t ON t.id = c.title_id
+            WHERE f.user_id = :u AND (CAST(:s AS text) IS NULL OR f.status = :s)
+              {loc_co_so}
+            ORDER BY f.created_at DESC""",
+        params,
     )
 
 
@@ -209,6 +216,11 @@ def bao_mat(
 ) -> dict[str, Any] | None:
     """Báo mất / hỏng sách: đóng lượt mượn, bản sách LOST, phát sinh phạt LOST / DAMAGED."""
     with db.tx() as c:
+        copy = db.one("SELECT id, campus_id FROM copy WHERE id = :c FOR UPDATE", {"c": copy_id}, c)
+        if not copy:
+            raise khong_tim_thay("bản sách")
+        if not co_quyen_co_so(staff, copy["campus_id"]):
+            raise khong_co_quyen("Bạn không phụ trách cơ sở này")
         loan = db.one("SELECT * FROM loan WHERE copy_id = :c AND returned_at IS NULL FOR UPDATE", {"c": copy_id}, c)
         if not loan:
             raise AppError(409, "NO_OPEN_LOAN", "Bản sách không có lượt mượn đang mở")

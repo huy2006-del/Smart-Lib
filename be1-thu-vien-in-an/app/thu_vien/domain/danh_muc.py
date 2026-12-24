@@ -69,18 +69,24 @@ def chi_tiet(title_id: str) -> dict[str, Any]:
     return {**t, "availability": ton_kho, "shelves": ke, "waiting_reservations": cho["n"] if cho else 0}
 
 
-def ds_ban_sach(title_id: str | None, barcode: str | None) -> list[dict[str, Any]]:
+def ds_ban_sach(staff: AuthUser, title_id: str | None, barcode: str | None) -> list[dict[str, Any]]:
     """Bản sách của một đầu sách (hoặc tìm theo mã vạch) để thủ thư chuyển kệ, báo mất/hỏng."""
     if not title_id and not barcode:
         raise AppError(400, "BAD_REQUEST", "Cần title_id hoặc barcode")
+    loc_co_so = ""
+    params: dict[str, Any] = {"t": title_id, "b": barcode}
+    if staff.role == "LIBRARIAN":
+        loc_co_so = "AND c.campus_id = ANY(CAST(:cs AS uuid[]))"
+        params["cs"] = list(staff.campus_ids)
     return db.many(
-        """SELECT c.id, c.barcode, c.title_id, t.name AS title_name, c.campus_id, cp.code AS campus_code,
-                  c.shelf_code, c.status
-           FROM copy c JOIN title t ON t.id = c.title_id JOIN campus cp ON cp.id = c.campus_id
-           WHERE (CAST(:t AS uuid) IS NULL OR c.title_id = CAST(:t AS uuid))
-             AND (CAST(:b AS text) IS NULL OR c.barcode = :b)
-           ORDER BY cp.code, c.barcode LIMIT 200""",
-        {"t": title_id, "b": barcode},
+        f"""SELECT c.id, c.barcode, c.title_id, t.name AS title_name, c.campus_id, cp.code AS campus_code,
+                   c.shelf_code, c.status
+            FROM copy c JOIN title t ON t.id = c.title_id JOIN campus cp ON cp.id = c.campus_id
+            WHERE (CAST(:t AS uuid) IS NULL OR c.title_id = CAST(:t AS uuid))
+              AND (CAST(:b AS text) IS NULL OR c.barcode = :b)
+              {loc_co_so}
+            ORDER BY cp.code, c.barcode LIMIT 200""",
+        params,
     )
 
 
@@ -137,18 +143,29 @@ def tao_ban_sach(
     return out
 
 
-def chuyen_ke(staff: AuthUser, copy_id: str, shelf_code: str) -> dict[str, Any]:
+def chuyen_ke(staff: AuthUser, copy_id: str, shelf_code: str, ip: str | None = None) -> dict[str, Any]:
     with Session(engine) as s:
         cp = s.get(Copy, uuid.UUID(copy_id))
         if not cp:
             raise khong_tim_thay("bản sách")
         if not co_quyen_co_so(staff, cp.campus_id):
             raise khong_co_quyen("Bạn không phụ trách cơ sở này")
+        before = cp.model_dump()
         cp.shelf_code = shelf_code
         s.add(cp)
         s.commit()
         s.refresh(cp)
-        return cp.model_dump()
+        after = cp.model_dump()
+    ctx.be2.ghi_audit(
+        actorId=staff.id,
+        action="COPY_MOVE_SHELF",
+        targetType="COPY",
+        targetId=str(after["id"]),
+        before=before,
+        after=after,
+        ip=ip,
+    )
+    return after
 
 
 def nhap_hang_loat(staff: AuthUser, items: list[dict[str, Any]], dry_run: bool, ip: str | None) -> dict[str, Any]:
@@ -176,6 +193,10 @@ def nhap_hang_loat(staff: AuthUser, items: list[dict[str, Any]], dry_run: bool, 
             elif not co_quyen_co_so(staff, campuses[c["campus_code"]]):
                 errors.append({"index": i, "barcode": bc, "error": "CAMPUS_NOT_IN_SCOPE"})
     report = {"titles": len(items), "copies": len(all_barcodes), "errors": errors, "imported": False}
+    if not dry_run and any(e.get("error") == "CAMPUS_NOT_IN_SCOPE" for e in errors):
+        raise khong_co_quyen("Bạn không phụ trách cơ sở này")
+    if dry_run or errors:
+        return report
     if dry_run or errors:
         return report
     with Session(engine) as s:

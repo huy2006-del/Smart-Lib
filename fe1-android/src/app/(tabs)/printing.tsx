@@ -1,5 +1,1 @@
-import PlaceholderScreen from "../../shared/components/PlaceholderScreen";
-
-export default function PrintingScreen() {
-    return <PlaceholderScreen title="In ấn" />;
-}
+export { default } from "../../../02-in-an/screens/PrintingScreen";

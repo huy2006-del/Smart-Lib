@@ -56,7 +56,20 @@ Nhân sự **bắt buộc 2FA**: sau `dev-login` gọi `POST /auth/mfa/setup` l�
 | `bash scripts/test.sh` | Như CI: ruff + pytest có độ phủ |
 | `uv run python scripts/xuat_openapi.py > openapi.json` | Xuất OpenAPI cho 3 FE |
 
-Test đầu cuối tự xóa và dựng lại DB test mỗi lần chạy. Đổi DB test bằng `TEST_DATABASE_URL`. Tạo DB test một lần: `createdb -U smartlib smartlib_be1_test` (hoặc qua Adminer ở http://adminer.localhost).
+Test đầu cuối tự xóa và dựng lại DB test mỗi lần chạy. Đổi DB test bằng `TEST_DATABASE_URL`. Tạo DB test một lần: `createdb -U smartlib smartlib_be1_test` (hoặc `docker compose exec db createdb -U smartlib smartlib_be1_test`, hoặc qua Adminer ở http://adminer.localhost).
+
+Trên Windows PowerShell:
+
+```powershell
+cd be1-thu-vien-in-an
+uv sync --frozen
+uv run pytest tests/unit -v                                   # không cần PostgreSQL
+$env:TEST_DATABASE_URL = "postgresql+psycopg://smartlib:<mật khẩu>@localhost:5432/smartlib_be1_test"
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+uv run alembic upgrade head
+uv run alembic check
+uv run pytest -v --cov=app --cov-report=term-missing:skip-covered
+```
 
 ## Cấu trúc
 

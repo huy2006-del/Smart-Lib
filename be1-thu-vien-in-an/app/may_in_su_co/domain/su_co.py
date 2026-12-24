@@ -7,6 +7,7 @@ Giao dịch "miễn phí do sự cố" giá trị 0, vẫn lưu số tờ và gi
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi.encoders import jsonable_encoder
@@ -18,6 +19,8 @@ from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_co_quyen, khong_tim_thay
 from app.may_in_su_co.data import su_co_repo
+
+log = logging.getLogger("su_co")
 
 
 def bat_dau(
@@ -170,12 +173,15 @@ def _bao_thu_thu(i: dict[str, Any], title: str) -> None:
         {"c": i["campus_id"]},
     )
     for s in ds_nv:
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                user_id=str(s["user_id"]),
-                kind="INCIDENT",
-                title=title,
-                body=i["reason"],
-                data={"incident_id": str(i["id"])},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    user_id=str(s["user_id"]),
+                    kind="INCIDENT",
+                    title=title,
+                    body=i["reason"],
+                    data={"incident_id": str(i["id"])},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo sự cố %s cho %s lỗi: %s", i["id"], s["user_id"], e)

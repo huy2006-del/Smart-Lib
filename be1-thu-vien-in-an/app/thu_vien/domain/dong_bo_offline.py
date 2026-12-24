@@ -122,7 +122,13 @@ def giai_quyet(staff: AuthUser, id: str, ghi_chu: str) -> dict[str, Any] | None:
     r = db.one("SELECT * FROM offline_conflict WHERE id = :id", {"id": id})
     if not r or not co_quyen_co_so(staff, r["campus_id"]):
         raise AppError(404, "NOT_FOUND", "Không tìm thấy xung đột")
-    return db.one(
-        "UPDATE offline_conflict SET resolved_at = now(), resolved_by = :s, resolution = :n WHERE id = :id RETURNING *",
+    if r["resolved_at"] is not None:
+        raise AppError(409, "CONFLICT_ALREADY_RESOLVED", "Xung đột đã được xử lý trước đó")
+    out = db.one(
+        "UPDATE offline_conflict SET resolved_at = now(), resolved_by = :s, resolution = :n "
+        "WHERE id = :id AND resolved_at IS NULL RETURNING *",
         {"id": id, "s": staff.id, "n": ghi_chu},
     )
+    if not out:
+        raise AppError(409, "CONFLICT_ALREADY_RESOLVED", "Xung đột đã được xử lý trước đó")
+    return out

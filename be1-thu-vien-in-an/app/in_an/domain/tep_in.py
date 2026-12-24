@@ -17,7 +17,16 @@ from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_tim_thay
 from app.core.thoi_gian import bay_gio
-from app.in_an.domain.xu_ly_tep import LOAI_CHO_PHEP, LoiXuLyTep, xu_ly_tep
+from app.in_an.domain.xu_ly_tep import (
+    LOAI_CHO_PHEP,
+    LoiXuLyTep,
+    dem_trang_pdf,
+    gop_anh_sang_pdf,
+    nhan_dien_loai,
+    quet_virus,
+    tai_google_drive,
+    xu_ly_tep,
+)
 
 log = logging.getLogger("tep_in")
 FILE_TTL_GIO = 24  # file chưa gửi lệnh thì tự xóa sau thời gian này
@@ -45,25 +54,30 @@ def khoi_tao(u: AuthUser, original_name: str, content_type: str, size_bytes: int
         },
     )
     assert f
+    upload_headers = {"Content-Type": content_type}
+    if settings.STORAGE_MODE == "s3":
+        upload_headers["x-amz-server-side-encryption"] = "AES256"
     return {
         "file_id": f["id"],
         "upload_url": ctx.kho.url_tai_len(key, content_type, 900),
         "upload_method": "PUT",
-        "upload_headers": {"Content-Type": content_type},
+        "upload_headers": upload_headers,
         "delete_after": f["delete_after"],
     }
 
 
-def cua_chu(u: AuthUser, id: str) -> dict[str, Any]:
+def cua_chu(u: AuthUser, id: str, *, cho_phep_tu_choi: bool = False) -> dict[str, Any]:
     f = db.one("SELECT * FROM print_file WHERE id = :id", {"id": id})
     # Truy cập file người khác bằng cách sửa đường dẫn → 404 (BRD 10.3)
-    if not f or str(f["owner_id"]) != u.id or f["deleted_at"]:
+    if not f or str(f["owner_id"]) != u.id:
+        raise khong_tim_thay("file")
+    if f["deleted_at"] and not (cho_phep_tu_choi and f["status"] == "REJECTED"):
         raise khong_tim_thay("file")
     return f
 
 
 def chi_tiet(u: AuthUser, id: str) -> dict[str, Any]:
-    f = cua_chu(u, id)
+    f = cua_chu(u, id, cho_phep_tu_choi=True)
     keys = (
         "id",
         "original_name",
@@ -77,6 +91,74 @@ def chi_tiet(u: AuthUser, id: str) -> dict[str, Any]:
         "delete_after",
     )
     return {k: f[k] for k in keys}
+
+
+def gop_anh(u: AuthUser, file_ids: list[str], original_name: str) -> dict[str, Any]:
+    """Gộp nhiều file ảnh (JPEG/PNG) đã tải lên thành một file PDF nhiều trang (tự xoay theo EXIF)."""
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    bat_buoc_quet = settings.ENVIRONMENT in {"production", "prod"}
+    buffers: list[bytes] = []
+    tong_size = 0
+    scan = "SKIPPED"
+    for fid in file_ids:
+        f = cua_chu(u, fid)
+        if f["content_type"] not in ("image/jpeg", "image/png"):
+            raise AppError(422, "FILE_TYPE_NOT_SUPPORTED", "Chỉ hỗ trợ gộp các file ảnh JPG/PNG")
+        buf = ctx.kho.doc(f["storage_key"])
+        if buf is None:
+            raise AppError(409, "FILE_NOT_UPLOADED", "Một hoặc nhiều ảnh chưa được tải lên kho")
+        thuc_te = nhan_dien_loai(buf)
+        if thuc_te not in ("jpg", "png") or LOAI_CHO_PHEP.get(f["content_type"]) != thuc_te:
+            raise AppError(422, "FILE_TYPE_MISMATCH", "Nội dung ảnh không khớp định dạng khai báo")
+        tong_size += len(buf)
+        if tong_size > max_bytes:
+            raise AppError(422, "FILE_TOO_LARGE", f"Tổng kích thước ảnh tối đa {settings.MAX_UPLOAD_MB} MB")
+        if settings.CLAMAV_HOST:
+            try:
+                res = quet_virus(buf, settings.CLAMAV_HOST, settings.CLAMAV_PORT)
+            except Exception as e:
+                raise AppError(503, "SCAN_UNAVAILABLE", "Hệ thống quét virus đang không sẵn sàng") from e
+            if res == "INFECTED":
+                raise AppError(422, "INFECTED", "Phát hiện mã độc trong ảnh tải lên")
+            scan = "CLEAN"
+        elif bat_buoc_quet:
+            raise AppError(503, "SCAN_UNAVAILABLE", "Hệ thống quét virus chưa được cấu hình")
+        buffers.append(buf)
+
+    pdf = gop_anh_sang_pdf(buffers)
+    pages = dem_trang_pdf(pdf)
+    key = f"enc/{bay_gio().strftime('%Y/%m/%d')}/{uuid.uuid4()}.pdf"
+    ctx.kho.ghi(key, pdf, "application/pdf")
+    ten = original_name[:300] if original_name.lower().endswith(".pdf") else f"{original_name[:296]}.pdf"
+    row = db.one(
+        """INSERT INTO print_file (owner_id, storage_key, pdf_storage_key, original_name, content_type, size_bytes,
+             source, status, page_count, scan_status, delete_after)
+           VALUES (:u, :k, :k, :n, 'application/pdf', :sz, 'CAMERA', 'READY', :p, :s, now() + make_interval(hours => :h))
+           RETURNING id""",
+        {"u": u.id, "k": key, "n": ten, "sz": len(pdf), "p": pages, "s": scan, "h": FILE_TTL_GIO},
+    )
+    assert row
+    return chi_tiet(u, str(row["id"]))
+
+
+def nhap_google_drive(
+    u: AuthUser, drive_file_id: str, access_token: str, original_name: str | None = None
+) -> dict[str, Any]:
+    """Nhập file từ Google Drive (Docs/Slides/Sheets xuất PDF hoặc file hỗ trợ), chạy đủ đường ống xử lý."""
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    buf, ten_goc, content_type = tai_google_drive(drive_file_id, access_token, max_bytes)
+    ten = (original_name or ten_goc)[:300]
+    key = f"enc/{bay_gio().strftime('%Y/%m/%d')}/{uuid.uuid4()}"
+    ctx.kho.ghi(key, buf, content_type)
+    f = db.one(
+        """INSERT INTO print_file (owner_id, storage_key, original_name, content_type, size_bytes, source, status, delete_after)
+           VALUES (:u, :k, :n, :ct, :sz, 'GOOGLE_DRIVE', 'PROCESSING', now() + make_interval(hours => :h))
+           RETURNING id""",
+        {"u": u.id, "k": key, "n": ten, "ct": content_type, "sz": len(buf), "h": FILE_TTL_GIO},
+    )
+    assert f
+    _xu_ly_an_toan(str(f["id"]))
+    return chi_tiet(u, str(f["id"]))
 
 
 def hoan_tat(u: AuthUser, id: str) -> dict[str, Any]:
@@ -128,6 +210,7 @@ def xu_ly(id: str) -> None:
             clamav_host=settings.CLAMAV_HOST,
             clamav_port=settings.CLAMAV_PORT,
             soffice_bin=settings.SOFFICE_BIN,
+            bat_buoc_quet=settings.ENVIRONMENT in {"production", "prod"},
         )
     except LoiXuLyTep as e:
         return _tu_choi(f, e.reason)
@@ -152,17 +235,23 @@ def _tu_choi(f: dict[str, Any], reason: str) -> None:
     xoa_vat_ly(f)
 
 
-def xoa_vat_ly(f: dict[str, Any]) -> None:
+def xoa_vat_ly(f: dict[str, Any]) -> bool:
+    """Xóa file vật lý khỏi kho; chỉ đánh dấu deleted_at khi xóa thành công toàn bộ, nếu lỗi sẽ để job thử lại."""
+    all_ok = True
     for k in {f["storage_key"], f.get("pdf_storage_key")} - {None}:
         try:
             ctx.kho.xoa(k)
         except Exception:
-            log.warning("Không xóa được %s", k)
+            all_ok = False
+            log.warning("Không xóa được %s, sẽ thử lại ở lượt sau", k)
+    if not all_ok:
+        return False
     db.exec(
         "UPDATE print_file SET deleted_at = now(), status = CASE WHEN status = 'REJECTED' THEN status ELSE 'DELETED' END "
         "WHERE id = :id",
         {"id": f["id"]},
     )
+    return True
 
 
 def don_dep() -> int:

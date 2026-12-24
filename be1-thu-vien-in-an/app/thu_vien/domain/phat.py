@@ -11,6 +11,7 @@ from typing import Any
 
 from app.chung.be2.client import Be2Error
 from app.chung.phu_thuoc import ctx
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
@@ -139,21 +140,38 @@ def tra(u: AuthUser, fine_id: str) -> dict[str, Any] | None:
             e.code,
             "Số dư ví không đủ, vui lòng nạp thêm" if e.status == 402 else "Ví đang bận, thử lại sau",
         )
+    gan_ils = f["fine_type"] == "ILS_BALANCE"
     r = db.one(
-        "UPDATE fine SET status = 'PAID', payment_ref = :p, updated_at = now() WHERE id = :id AND status = 'UNPAID' RETURNING *",
-        {"id": fine_id, "p": payment_ref},
+        "UPDATE fine SET status = 'PAID', payment_ref = :p, ils_sync = :s, updated_at = now() "
+        "WHERE id = :id AND status = 'UNPAID' RETURNING *",
+        {"id": fine_id, "p": payment_ref, "s": "PENDING" if gan_ils else "NONE"},
     )
+    if gan_ils:
+        _bao_phan_mem_thu_vien(fine_id)
     return r or db.one("SELECT * FROM fine WHERE id = :id", {"id": fine_id})
 
 
 def da_thanh_toan(fine_id: str, payment_ref: str, amount: int) -> dict[str, Any] | None:
-    """BE 2 báo đã nhận tiền phạt (PER_JOB). Idempotent. Tích hợp thì báo lại phần mềm thư viện."""
+    """BE 2 báo đã nhận tiền phạt (PER_JOB). Idempotent. Tích hợp thì báo lại phần mềm thư viện.
+    Nếu khoản phạt đã được miễn (WAIVED) trước khi tiền về thì hoàn lại tiền về nguồn thanh toán."""
     f = db.one("SELECT * FROM fine WHERE id = :id", {"id": fine_id})
     if not f:
         raise khong_tim_thay("khoản phạt")
     if f["payment_ref"] != payment_ref:
         raise AppError(409, "PAYMENT_REF_MISMATCH", "Mã thanh toán không khớp khoản phạt")
     if f["status"] == "PAID":
+        return f
+    if f["status"] == "WAIVED":
+        try:
+            ctx.be2.hoan_tien(
+                paymentRef=payment_ref,
+                amount=amount,
+                reason="FINE_WAIVED",
+                idempotencyKey=f"fine:{fine_id}:waived-refund",
+            )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Hoàn tiền phạt đã miễn %s lỗi: %s", fine_id, e)
+        ghi_audit(actorId=None, action="FINE_WAIVED_LATE_PAYMENT", targetType="FINE", targetId=str(fine_id))
         return f
     if amount != f["amount"]:
         raise AppError(422, "PAYMENT_AMOUNT_MISMATCH", "Số tiền nhận khác số tiền phạt")

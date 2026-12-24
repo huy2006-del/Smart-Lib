@@ -53,7 +53,7 @@ def _jobs_khac() -> list[dict]:
     return [
         {"func": gui_bu, "trigger": "interval", "seconds": 30, "id": "audit-outbox"},
         {"func": job_05, "trigger": "interval", "minutes": settings.GOOGLE_SYNC_INTERVAL_MINUTES, "id": "JOB-05"},
-        {"func": nhac_han.hang_ngay, "trigger": "cron", "hour": 0, "minute": 0, "id": "nhac-han"},
+        {"func": nhac_han.hang_ngay, "trigger": "cron", "hour": 7, "minute": 0, "id": "nhac-han"},
         {"func": nhac_han.het_han_giu, "trigger": "cron", "minute": "*/15", "id": "het-han-giu-sach"},
         {"func": phat.gui_lai_phi, "trigger": "cron", "minute": "*/10", "id": "bao-phi-ils"},
         {"func": het_han_lenh_in, "trigger": "cron", "minute": "*/5", "id": "het-han-lenh-in"},

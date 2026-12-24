@@ -153,7 +153,7 @@ class KetQuaOffline(BaseModel):
 class KhoanPhat(BaseModel):
     id: UUID
     loan_id: UUID | None
-    user_id: UUID
+    user_id: UUID | None
     fine_type: str
     amount: int
     status: str
@@ -445,6 +445,8 @@ NGHIEP_VU: dict[str, Any] = {
     "02-bao_cao_tv": BaoCaoThuVien,
     "Nội-da_tra_phat": KhoanPhat,
     "03-khoi_tao_tep": TaiLen,
+    "03-gop_anh": TepChiTiet,
+    "03-nhap_google_drive": TepChiTiet,
     "03-hoan_tat_tep": TepChiTiet,
     "03-tep_chi_tiet": TepChiTiet,
     "03-xem_truoc": XemTruoc,

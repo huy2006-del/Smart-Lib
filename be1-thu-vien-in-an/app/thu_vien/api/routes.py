@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app.core.bao_mat import AuthUser, IpClient, NguoiDung, can_vai_tro, dich_vu
 from app.core.chong_trung import IdemKey, chay_mot_lan
+from app.core.dong_y import yeu_cau_dong_y
 from app.core.loi import AppError
 from app.thu_vien.api import schemas as s
 from app.thu_vien.data.tich_hop import thu_vien_ngoai
@@ -67,7 +68,7 @@ def cua_toi(
 @router.post(
     "/reservations", status_code=201, dependencies=[KhongTichHop], summary="UC-08 Đặt trước sách đang có người mượn"
 )
-def dat(d: s.DatTruoc, u: NguoiDung) -> dict[str, Any]:
+def dat(d: s.DatTruoc, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     return dat_truoc.dat(u, str(d.title_id), str(d.pickup_campus_id))
 
 
@@ -157,7 +158,7 @@ def ds_ban_sach(
     return danh_muc.ds_ban_sach(u, str(title_id) if title_id else None, barcode)
 
 
-@quan_tri.patch("/admin/copies/{id}/shelf", summary="Chuyển kệ")
+@quan_tri.patch("/admin/copies/{id}/shelf", dependencies=[KhongTichHop], summary="Chuyển kệ")
 def chuyen_ke(id: uuid.UUID, d: s.ChuyenKe, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> dict[str, Any]:
     return danh_muc.chuyen_ke(u, str(id), d.shelf_code, ip)
 
@@ -167,7 +168,12 @@ def bao_mat(id: uuid.UUID, d: s.BaoMat, ip: IpClient, u: ThuThu = can_vai_tro("L
     return phat.bao_mat(u, str(id), d.type, d.amount, d.note, ip)
 
 
-@quan_tri.post("/admin/catalog/import", status_code=201, summary="UC-30 Nhập hàng loạt (dry_run mặc định true)")
+@quan_tri.post(
+    "/admin/catalog/import",
+    status_code=201,
+    dependencies=[KhongTichHop],
+    summary="UC-30 Nhập hàng loạt (dry_run mặc định true)",
+)
 def nhap(d: s.NhapHangLoat, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> dict[str, Any]:
     return danh_muc.nhap_hang_loat(u, [i.model_dump() for i in d.items], d.dry_run, ip)
 

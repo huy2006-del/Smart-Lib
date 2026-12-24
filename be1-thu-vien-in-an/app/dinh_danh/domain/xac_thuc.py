@@ -66,6 +66,8 @@ class XacThucService:
         user = repo.theo_id(p["sub"])
         if not user or user.status == "ANONYMIZED":
             raise AppError(401, "TOKEN_INVALID", "Tài khoản không tồn tại")
+        if p.get("ver") is not None and user.token_version != p.get("ver"):
+            raise AppError(401, "TOKEN_INVALID", "Phiên đăng nhập đã bị thu hồi")
         return self.cap_phien(user, bool(p.get("mfa")), previous=p)
 
     def phien_sau_2fa(self, u: AuthUser) -> dict[str, Any]:
@@ -104,10 +106,10 @@ class XacThucService:
         if user.status == "ANONYMIZED":
             raise AppError(403, "ACCOUNT_ANONYMIZED", "Tài khoản đã được xóa dữ liệu theo yêu cầu")
         staff = nhan_su_hien_tai(str(user.id))
-        base: dict[str, Any] = {"sub": str(user.id), "grp": user.user_group}
+        base: dict[str, Any] = {"sub": str(user.id), "grp": user.user_group, "ver": user.token_version}
         access_ttl = settings.ACCESS_TOKEN_TTL_MINUTES * 60
         refresh_ttl = settings.REFRESH_TOKEN_TTL_DAYS * 86400
-        if staff or (previous and ("mfa" in previous or "ver" in previous)):
+        if staff or (previous and ("mfa" in previous or "role" in previous or "staff_since" in previous)):
             now = int(bay_gio().timestamp())
             since = kiem_phien_nhan_su(previous, staff) if previous else now
             assert staff

@@ -161,6 +161,7 @@ def ds_ban_sach(
 def chuyen_ke(id: uuid.UUID, d: s.ChuyenKe, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> dict[str, Any]:
     return danh_muc.chuyen_ke(u, str(id), d.shelf_code, ip)
 
+
 @quan_tri.post("/admin/copies/{id}/loss", status_code=201, dependencies=[KhongTichHop], summary="Báo mất / hỏng sách")
 def bao_mat(id: uuid.UUID, d: s.BaoMat, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> Any:
     return phat.bao_mat(u, str(id), d.type, d.amount, d.note, ip)
@@ -174,6 +175,7 @@ def bao_mat(id: uuid.UUID, d: s.BaoMat, ip: IpClient, u: ThuThu = can_vai_tro("L
 )
 def nhap(d: s.NhapHangLoat, ip: IpClient, u: ThuThu = can_vai_tro("LIBRARIAN")) -> dict[str, Any]:
     return danh_muc.nhap_hang_loat(u, [i.model_dump() for i in d.items], d.dry_run, ip)
+
 
 @quan_tri.get("/admin/fines", summary="Khoản phạt của một bạn đọc (thủ thư xem tại quầy)")
 def ds_phat(

@@ -90,7 +90,7 @@ class Fine(SQLModel, table=True):
     __tablename__ = "fine"
     id: uuid.UUID = cot_uuid()
     loan_id: uuid.UUID | None = Field(default=None, foreign_key="loan.id")
-    user_id: uuid.UUID = Field(foreign_key="app_user.id")
+    user_id: uuid.UUID | None = Field(default=None, foreign_key="app_user.id")
     # OVERDUE, LOST, DAMAGED, ILS_BALANCE (số dư phí từ phần mềm thư viện)
     fine_type: str = Field(max_length=20)
     amount: Decimal = cot_tien(default=None)

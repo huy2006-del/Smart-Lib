@@ -20,10 +20,13 @@ def tim(q: str, campus_id: str | None, page: int, size: int) -> dict[str, Any]:
     """Tìm theo tên, tác giả, ISBN, chủ đề; kèm số bản còn sẵn theo cơ sở."""
     where = "TRUE"
     if q:
-        # Kết hợp full-text (tsvector) và ILIKE cho tiếng Việt có dấu, tìm theo cụm từ
+        # Kết hợp full-text (tsvector), ILIKE và tìm không dấu (unaccent + đ→d) cho tiếng Việt
         where = (
             "(t.search_vector @@ plainto_tsquery('simple', :q) OR t.name ILIKE '%' || :q || '%' "
-            "OR t.authors ILIKE '%' || :q || '%' OR t.isbn = :q)"
+            "OR t.authors ILIKE '%' || :q || '%' OR t.isbn = :q "
+            "OR replace(unaccent(lower(coalesce(t.name, ''))), 'đ', 'd') LIKE '%' || replace(unaccent(lower(:q)), 'đ', 'd') || '%' "
+            "OR replace(unaccent(lower(coalesce(t.authors, ''))), 'đ', 'd') LIKE '%' || replace(unaccent(lower(:q)), 'đ', 'd') || '%' "
+            "OR replace(unaccent(lower(coalesce(t.subject, ''))), 'đ', 'd') LIKE '%' || replace(unaccent(lower(:q)), 'đ', 'd') || '%')"
         )
     rows = db.many(
         f"""SELECT t.id, t.isbn, t.name, t.authors, t.publisher, t.pub_year, t.subject, t.material_type,
@@ -195,8 +198,6 @@ def nhap_hang_loat(staff: AuthUser, items: list[dict[str, Any]], dry_run: bool, 
     report = {"titles": len(items), "copies": len(all_barcodes), "errors": errors, "imported": False}
     if not dry_run and any(e.get("error") == "CAMPUS_NOT_IN_SCOPE" for e in errors):
         raise khong_co_quyen("Bạn không phụ trách cơ sở này")
-    if dry_run or errors:
-        return report
     if dry_run or errors:
         return report
     with Session(engine) as s:

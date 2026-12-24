@@ -740,11 +740,13 @@ def test_yeu_cau_xoa(mt: MoiTruong) -> None:
     x = kiem(qt.post(f"/admin/data-requests/{r['id']}/process", {"approve": True}), 409)
     assert x.json()["code"] == "HAS_OBLIGATIONS"
     moi = mt.api(mt.dang_nhap("moi.sv@truong.edu.vn"))
+    moi_id = moi.get("/me").json()["user"]["id"]
     r2 = kiem(moi.post("/me/data-requests", {"kind": "DELETE"}), 201).json()
     kiem(qt.post(f"/admin/data-requests/{r2['id']}/process", {"approve": True, "note": "Đã kiểm tra"}), 200)
-    u = mot("SELECT * FROM app_user WHERE id = (SELECT user_id FROM data_request WHERE id = :id)", {"id": r2["id"]})
+    u = mot("SELECT * FROM app_user WHERE id = :id", {"id": moi_id})
     assert u["status"] == "ANONYMIZED"
     assert u["email"].endswith("@an-danh.invalid")
+    assert mot("SELECT user_id FROM data_request WHERE id = :id", {"id": r2["id"]})["user_id"] is None
     kiem(mt.client.post("/auth/dev-login", json={"email": "moi.sv@truong.edu.vn"}), 200)
 
 

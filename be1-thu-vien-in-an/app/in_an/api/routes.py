@@ -19,14 +19,32 @@ noi_bo = APIRouter(prefix="/internal", tags=["Nội bộ BE 2"], dependencies=[D
 
 
 @router.post("/print-files", status_code=201, summary="UC-11 Xin URL tải file lên (PUT thẳng lên kho S3)")
-def khoi_tao_tep(d: s.KhoiTaoTep, u: NguoiDung) -> dict[str, Any]:
+def khoi_tao_tep(d: s.KhoiTaoTep, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     return tep_in.khoi_tao(u, d.original_name, d.content_type, d.size_bytes, d.source)
+
+
+@router.post(
+    "/print-files/merge-images",
+    status_code=201,
+    summary="UC-11 Gộp nhiều ảnh (tự xoay theo EXIF) thành một file PDF sẵn sàng in",
+)
+def gop_anh(d: s.GopAnh, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
+    return tep_in.gop_anh(u, [str(x) for x in d.file_ids], d.original_name)
+
+
+@router.post(
+    "/print-files/google-drive",
+    status_code=201,
+    summary="UC-11 Nhập file từ Google Drive (xuất Docs/Slides/Sheets sang PDF hoặc tải file hỗ trợ)",
+)
+def nhap_google_drive(d: s.NhapGoogleDrive, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
+    return tep_in.nhap_google_drive(u, d.drive_file_id, d.access_token, d.original_name)
 
 
 @router.post(
     "/print-files/{id}/complete", summary="UC-11 Báo đã tải xong; BE kiểm tra, quét virus, chuyển PDF, đếm trang"
 )
-def hoan_tat_tep(id: uuid.UUID, u: NguoiDung) -> dict[str, Any]:
+def hoan_tat_tep(id: uuid.UUID, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     return tep_in.hoan_tat(u, str(id))
 
 
@@ -41,7 +59,7 @@ def xem_truoc(id: uuid.UUID, u: NguoiDung) -> dict[str, Any]:
 
 
 @router.post("/print-jobs/quote", summary="UC-12 Xem giá: tách phần miễn phí và phần trả tiền, giá chốt trong 15 phút")
-def bao_gia(d: s.TuyChonIn, u: NguoiDung) -> dict[str, Any]:
+def bao_gia(d: s.TuyChonIn, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     return lenh_in.bao_gia(u, d.model_dump(mode="json"))
 
 

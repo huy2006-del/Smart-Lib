@@ -249,3 +249,27 @@ def tao_co_so(code: str, name: str, is_pilot: bool) -> dict[str, Any] | None:
         "INSERT INTO campus (code, name, is_pilot) VALUES (:c, :n, :p) RETURNING *",
         {"c": code, "n": name, "p": is_pilot},
     )
+
+
+# ===== Thiết bị nhận thông báo đẩy (FCM / APNs) =====
+
+
+def dang_ky_thiet_bi(user_id: str, platform: str, token: str) -> dict[str, Any]:
+    r = db.one(
+        """INSERT INTO device_token (user_id, platform, token, active, updated_at)
+           VALUES (:u, :p, :t, true, now())
+           ON CONFLICT (token) DO UPDATE
+             SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, active = true, updated_at = now()
+           RETURNING id, platform, token, active, updated_at""",
+        {"u": user_id, "p": platform, "t": token},
+    )
+    assert r
+    return r
+
+
+def huy_thiet_bi(user_id: str, token: str) -> dict[str, bool]:
+    db.exec(
+        "UPDATE device_token SET active = false, updated_at = now() WHERE user_id = :u AND token = :t",
+        {"u": user_id, "t": token},
+    )
+    return {"ok": True}

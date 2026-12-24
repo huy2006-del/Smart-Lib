@@ -72,10 +72,11 @@ def tao_loan(
     client_txn_id: str | None = None,
     handled_by: str | None = None,
     borrowed_at: datetime | None = None,
+    external_ref: str | None = None,
 ) -> dict[str, Any]:
     r = db.one(
-        """INSERT INTO loan (copy_id, user_id, policy_id, borrow_campus_id, due_date, channel, client_txn_id, handled_by, borrowed_at)
-           VALUES (:cp, :u, :p, :c, CAST(:d AS date), :ch, :t, :h, COALESCE(:at, now())) RETURNING *""",
+        """INSERT INTO loan (copy_id, user_id, policy_id, borrow_campus_id, due_date, channel, client_txn_id, handled_by, borrowed_at, external_ref)
+           VALUES (:cp, :u, :p, :c, CAST(:d AS date), :ch, :t, :h, COALESCE(:at, now()), :ext) RETURNING *""",
         {
             "cp": copy_id,
             "u": user_id,
@@ -86,6 +87,7 @@ def tao_loan(
             "t": client_txn_id,
             "h": handled_by,
             "at": borrowed_at,
+            "ext": external_ref,
         },
         c,
     )

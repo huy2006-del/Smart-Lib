@@ -121,6 +121,16 @@ class Settings(BaseSettings):
     RETENTION_INACTIVE_ACCOUNT_MONTHS: int = 12
     RETENTION_NOTIFICATION_DAYS: int = 90
 
+    # ===== Thông báo đẩy (FCM / APNs) =====
+    PUSH_MODE: Literal["fake", "real"] = "fake"
+    FCM_PROJECT_ID: str = ""
+    FCM_SA_JSON: str = ""
+    APNS_KEY_ID: str = ""
+    APNS_TEAM_ID: str = ""
+    APNS_BUNDLE_ID: str = ""
+    APNS_PRIVATE_KEY: str = ""
+    APNS_USE_SANDBOX: bool = True
+
     IDEMPOTENCY_STALE_MINUTES: int = Field(default=15, ge=1)
     SCHEDULER_ENABLED: bool = True
 

@@ -194,10 +194,13 @@ def tao_lenh(u: AuthUser, quote_id: str) -> dict[str, Any]:
             if su_co_repo.da_dung(su_co["id"], u.id, c) + q["sheets_planned"] > su_co["per_user_sheet_limit"]:
                 raise AppError(422, "INCIDENT_LIMIT_EXCEEDED", "Vượt hạn mức in khi sự cố")
             su_co_repo.cong_dung(c, su_co["id"], u.id, q["sheets_planned"], 0)
-        elif q["free_sheets"] > 0:
-            mien_phi.bo_dem(u.id, user["user_group"], month, c, True)
-            if not mien_phi.giu(c, u.id, month, q["free_sheets"]):
-                raise AppError(409, "QUOTE_STALE", "Số tờ miễn phí đã thay đổi, vui lòng xem giá lại")
+        else:
+            if su_co_repo.dang_bat(q["campus_id"], c):
+                raise AppError(409, "QUOTE_STALE", "Chế độ sự cố vừa được bật, vui lòng xem giá lại")
+            if q["free_sheets"] > 0:
+                mien_phi.bo_dem(u.id, user["user_group"], month, c, True)
+                if not mien_phi.giu(c, u.id, month, q["free_sheets"]):
+                    raise AppError(409, "QUOTE_STALE", "Số tờ miễn phí đã thay đổi, vui lòng xem giá lại")
         db.exec("UPDATE print_quote SET used_at = now() WHERE id = :id", {"id": q["id"]}, c)
         co_tien = q["total"] > 0
         mode = settings.PAYMENT_MODE
@@ -327,15 +330,18 @@ def da_thanh_toan(job_id: str, payment_ref: str, amount: int) -> dict[str, Any]:
     if muon:
         quyet_toan(job_id)
     elif not trung:
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                user_id=str(j["user_id"]),
-                kind="PRINT_PAID",
-                title=f"Lệnh {j['code']} đã thanh toán",
-                body="Đến máy in, mở app và quét mã QR trên máy để in",
-                data={"job_id": str(job_id)},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    user_id=str(j["user_id"]),
+                    kind="PRINT_PAID",
+                    title=f"Lệnh {j['code']} đã thanh toán",
+                    body="Đến máy in, mở app và quét mã QR trên máy để in",
+                    data={"job_id": str(job_id)},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo PRINT_PAID cho lệnh %s lỗi: %s", job_id, e)
     return hien_thi(_job(job_id))
 
 
@@ -594,15 +600,18 @@ def _chot_lenh(c: Connection, j: dict[str, Any], printed: int, status: str, reas
             if j["payment_mode"] == "PER_JOB"
             else "Bạn chỉ bị trừ phần đã in. Gửi lệnh mới cho phần còn lại khi máy sẵn sàng."
         )
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                user_id=str(j["user_id"]),
-                kind="PRINT_PARTIAL",
-                title=f"Lệnh {j['code']} in được {printed}/{j['sheets_planned']} tờ",
-                body=body,
-                data={"job_id": str(j["id"])},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    user_id=str(j["user_id"]),
+                    kind="PRINT_PARTIAL",
+                    title=f"Lệnh {j['code']} in được {printed}/{j['sheets_planned']} tờ",
+                    body=body,
+                    data={"job_id": str(j["id"])},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo PRINT_PARTIAL cho lệnh %s lỗi: %s", j["id"], e)
 
 
 def ket_thuc_chua_in(
@@ -695,15 +704,18 @@ def xu_ly_het_han() -> int:
             if j["payment_mode"] == "PER_JOB"
             else "Tiền giữ tạm đã được nhả lại vào ví"
         )
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                user_id=str(r["user_id"]),
-                kind="PRINT_EXPIRED",
-                title=f"Lệnh in {r['code']} đã hết hạn",
-                body=body,
-                data={"job_id": str(r["id"])},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    user_id=str(r["user_id"]),
+                    kind="PRINT_EXPIRED",
+                    title=f"Lệnh in {r['code']} đã hết hạn",
+                    body=body,
+                    data={"job_id": str(r["id"])},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo PRINT_EXPIRED cho lệnh %s lỗi: %s", r["id"], e)
     return n
 
 

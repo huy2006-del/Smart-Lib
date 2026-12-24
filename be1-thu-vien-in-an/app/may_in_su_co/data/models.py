@@ -32,8 +32,9 @@ class IncidentMode(SQLModel, table=True):
 
 class IncidentUsage(SQLModel, table=True):
     __tablename__ = "incident_usage"
-    incident_id: uuid.UUID = Field(primary_key=True, foreign_key="incident_mode.id")
-    user_id: uuid.UUID = Field(primary_key=True, foreign_key="app_user.id")
+    id: uuid.UUID = cot_uuid()
+    incident_id: uuid.UUID = Field(foreign_key="incident_mode.id")
+    user_id: uuid.UUID | None = Field(default=None, foreign_key="app_user.id")
     sheets_used: int = 0
     original_value: Decimal = cot_tien()  # giá gốc để báo cáo thất thu
 

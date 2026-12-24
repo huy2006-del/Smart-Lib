@@ -6,15 +6,18 @@ BE 1 gọi nó trước rồi ghi bản sao. Mượn / trả tại quầy làm t
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Connection
 
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
+from app.core.dong_y import kiem_tra_dong_y
 from app.core.loi import AppError, khong_co_quyen, khong_tim_thay
 from app.core.mang import xac_dinh_co_so
 from app.core.thoi_gian import bay_gio, ngay_vn, to_ymd
@@ -31,6 +34,8 @@ from app.thu_vien.domain.quy_tac_muon import (
     kiem_tra_muon,
     tinh_phat_tre,
 )
+
+log = logging.getLogger("muon_tra")
 
 THONG_DIEP_GIA_HAN = {
     "OVERDUE": "Sách đã quá hạn, không gia hạn được",
@@ -56,6 +61,7 @@ class YeuCauMuon:
     bo_qua_dieu_kien: bool = False  # offline: quầy đã cho mượn; tích hợp: phần mềm đã duyệt
     due_date: str | None = None  # hạn do phần mềm thư viện quyết định
     dong_bo_ngoai: bool = False  # bản sao từ phần mềm thư viện: đóng lượt mượn cũ còn treo
+    external_ref: str | None = None  # mã giao dịch bên phần mềm thư viện
 
 
 def tich_hop() -> bool:
@@ -102,9 +108,9 @@ def _dam_bao_ban_sach(barcode: str, campus_id: Any) -> None:
         )
 
 
-def _can_dong_y(user_id: str) -> None:
-    if not users.da_dong_y(user_id, settings.CONSENT_VERSION):
-        raise AppError(403, "CONSENT_REQUIRED", "Bạn cần đồng ý điều khoản xử lý dữ liệu trước khi mượn sách")
+def _can_dong_y(user_id: Any) -> None:
+    with db.session() as s:
+        kiem_tra_dong_y(s, user_id)
 
 
 def muon(y: YeuCauMuon) -> dict[str, Any]:
@@ -166,6 +172,7 @@ def muon_trong_tx(c: Connection, y: YeuCauMuon) -> dict[str, Any]:
         client_txn_id=y.client_txn_id,
         handled_by=y.handled_by,
         borrowed_at=at,
+        external_ref=y.external_ref,
     )
     repo.dat_trang_thai_ban_sach(c, copy["id"], "ON_LOAN")
     if giu and str(giu["user_id"]) == str(y.user_id):
@@ -204,6 +211,7 @@ def tu_muon(u: AuthUser, barcode: str, campus_id_app: str | None, ip: str) -> di
                 bo_qua_dieu_kien=True,
                 due_date=kq.due_date,
                 dong_bo_ngoai=True,
+                external_ref=kq.external_ref,
             )
         )
     except Exception:
@@ -222,6 +230,7 @@ def muon_tai_quay(staff: AuthUser, ma_ban_doc: str, barcode: str, campus_id: str
     reader = users.theo_ma_so_hoac_the(ma_ban_doc)
     if not reader:
         raise AppError(404, "READER_NOT_FOUND", "Không tìm thấy bạn đọc")
+    _can_dong_y(reader.id)
     return muon(
         YeuCauMuon(user_id=str(reader.id), barcode=barcode, campus_id=campus_id, channel="COUNTER", handled_by=staff.id)
     )
@@ -285,13 +294,16 @@ def tu_tra(u: AuthUser, barcode: str, campus_id_app: str | None, ip: str) -> dic
         with db.tx() as c:
             return tra_trong_tx(c, barcode=barcode, campus_id=campus_id, chi_cho_nguoi_muon=u.id)
     loan = db.one(
-        "SELECT l.user_id FROM loan l JOIN copy c ON c.id = l.copy_id WHERE c.barcode = :b AND l.returned_at IS NULL",
+        "SELECT l.user_id, c.campus_id FROM loan l JOIN copy c ON c.id = l.copy_id "
+        "WHERE c.barcode = :b AND l.returned_at IS NULL",
         {"b": barcode},
     )
     if not loan:
         raise AppError(409, "NO_OPEN_LOAN", "Cuốn sách này không có lượt mượn đang mở")
     if str(loan["user_id"]) != u.id:
         raise AppError(403, "NOT_YOUR_LOAN", "Sách này không do bạn mượn")
+    if str(loan["campus_id"]) != str(campus_id):
+        raise AppError(409, "WRONG_CAMPUS", "Vui lòng trả sách tại cơ sở đã mượn")
     try:
         kq = thu_vien_ngoai().tra(barcode)
     except Exception:
@@ -355,10 +367,29 @@ def _gia_han_qua_ngoai(u: AuthUser, loan_id: str) -> dict[str, Any] | None:
         raise ils_khong_phan_hoi()
     if not kq.ok:
         raise AppError(422, "ILS_REJECTED", kq.message or "Phần mềm thư viện không cho gia hạn")
-    return db.one(
-        "UPDATE loan SET due_date = COALESCE(CAST(:d AS date), due_date), renew_count = renew_count + 1 WHERE id = :id RETURNING *",
-        {"id": loan_id, "d": kq.due_date},
+    sql = (
+        "UPDATE loan SET due_date = COALESCE(CAST(:d AS date), due_date), renew_count = renew_count + 1 "
+        "WHERE id = :id RETURNING *"
     )
+    params = {"id": loan_id, "d": kq.due_date}
+    for attempt in range(2):
+        try:
+            return db.one(sql, params)
+        except Exception as e:
+            if attempt == 0:
+                log.warning("Cập nhật DB sau gia hạn ILS thất bại (thử lại): %s", e)
+                continue
+            log.error("Không đồng bộ được hạn trả mới %s sau gia hạn ILS cho loan %s: %s", kq.due_date, loan_id, e)
+            try:
+                ghi_audit(actorId=u.id, action="ILS_RENEW_SYNC_FAILED", targetType="LOAN", targetId=str(loan_id))
+            except Exception:
+                pass
+            raise AppError(
+                503,
+                "ILS_SYNC_FAILED",
+                "Phần mềm thư viện đã gia hạn nhưng chưa cập nhật được bản sao, vui lòng thử tải lại sau",
+            ) from e
+    return None
 
 
 def cua_toi(u: AuthUser, chi_dang_muon: bool, due_within: int | None) -> list[dict[str, Any]]:

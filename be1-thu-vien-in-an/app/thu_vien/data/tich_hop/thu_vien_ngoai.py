@@ -17,6 +17,7 @@ class KetQuaLuuThong:
     due_date: str | None = None  # YYYY-MM-DD theo phần mềm thư viện
     title_name: str | None = None
     message: str | None = None  # thông báo của phần mềm, hiện cho người dùng khi bị từ chối
+    external_ref: str | None = None  # mã giao dịch bên phần mềm thư viện
 
 
 @dataclass

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from app.core.bao_mat import AuthUser, NguoiDung, can_vai_tro, co_quyen_co_so, dich_vu
 from app.core.chong_trung import IdemKey, chay_mot_lan
 from app.core.db import db
+from app.core.dong_y import yeu_cau_dong_y
 from app.core.loi import khong_tim_thay
 from app.in_an.api import schemas as s
 from app.in_an.domain import hoan_tien, lenh_in, mien_phi, tep_in
@@ -49,14 +50,14 @@ def bao_gia(d: s.TuyChonIn, u: NguoiDung) -> dict[str, Any]:
     status_code=201,
     summary="UC-13 Gửi lệnh (SQ-03). PER_JOB: trả về payment (link MoMo, VietQR). WALLET: giữ tiền ví, 402 nếu thiếu",
 )
-def tao_lenh(d: s.TaoLenh, u: NguoiDung, req: Request, key: IdemKey = None) -> Any:
+def tao_lenh(d: s.TaoLenh, req: Request, u: AuthUser = Depends(yeu_cau_dong_y), key: IdemKey = None) -> Any:
     return chay_mot_lan(req, u.id, key, lambda: lenh_in.tao_lenh(u, str(d.quote_id)), status=201)
 
 
 @router.post(
     "/print-jobs/{id}/retry-hold", summary="Chỉ chế độ WALLET: giữ lại tiền sau khi nạp thêm ví (lệnh HOLD_FAILED)"
 )
-def giu_lai(id: uuid.UUID, u: NguoiDung) -> dict[str, Any]:
+def giu_lai(id: uuid.UUID, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     def kiem_tra(j: dict[str, Any]) -> None:
         if str(j["user_id"]) != u.id:
             raise khong_tim_thay("lệnh in")

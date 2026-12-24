@@ -5,17 +5,24 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import Connection
+from sqlmodel import Session
 
 from app.chung.phu_thuoc import ctx
 from app.chung.thong_bao import ThongBaoDay
 from app.core.bao_mat import AuthUser
 from app.core.config import settings
-from app.core.db import db
+from app.core.db import db, engine
+from app.core.dong_y import kiem_tra_dong_y
 from app.core.loi import AppError, khong_tim_thay
 
 
 def dat(u: AuthUser, title_id: str, campus_id: str) -> dict[str, Any]:
+    with Session(engine) as s:
+        kiem_tra_dong_y(s, u.id)
     p = {"t": title_id, "c": campus_id, "u": u.id}
+    user = db.one("SELECT status FROM app_user WHERE id = :u", p)
+    if user and user["status"] != "ACTIVE":
+        raise AppError(422, "ACCOUNT_INACTIVE", "Tài khoản đang bị khóa, không thể đặt trước")
     if not db.one("SELECT id, material_type FROM title WHERE id = :t", p):
         raise khong_tim_thay("đầu sách")
     co_san = db.one("SELECT count(*) AS n FROM copy WHERE title_id = :t AND campus_id = :c AND status = 'AVAILABLE'", p)

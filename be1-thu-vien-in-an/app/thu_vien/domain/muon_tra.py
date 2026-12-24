@@ -11,10 +11,12 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Connection
+from sqlmodel import Session
 
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
-from app.core.db import db
+from app.core.db import db, engine
+from app.core.dong_y import kiem_tra_dong_y
 from app.core.loi import AppError, khong_co_quyen, khong_tim_thay
 from app.core.mang import xac_dinh_co_so
 from app.core.thoi_gian import bay_gio, ngay_vn, to_ymd
@@ -103,8 +105,8 @@ def _dam_bao_ban_sach(barcode: str, campus_id: Any) -> None:
 
 
 def _can_dong_y(user_id: str) -> None:
-    if not users.da_dong_y(user_id, settings.CONSENT_VERSION):
-        raise AppError(403, "CONSENT_REQUIRED", "Bạn cần đồng ý điều khoản xử lý dữ liệu trước khi mượn sách")
+    with Session(engine) as s:
+        kiem_tra_dong_y(s, user_id)
 
 
 def muon(y: YeuCauMuon) -> dict[str, Any]:
@@ -222,8 +224,11 @@ def muon_tai_quay(staff: AuthUser, ma_ban_doc: str, barcode: str, campus_id: str
     reader = users.theo_ma_so_hoac_the(ma_ban_doc)
     if not reader:
         raise AppError(404, "READER_NOT_FOUND", "Không tìm thấy bạn đọc")
+    _can_dong_y(str(reader.id))
     return muon(
-        YeuCauMuon(user_id=str(reader.id), barcode=barcode, campus_id=campus_id, channel="COUNTER", handled_by=staff.id)
+        YeuCauMuon(
+            user_id=str(reader.id), barcode=barcode, campus_id=campus_id, channel="COUNTER", handled_by=staff.id
+        )
     )
 
 
@@ -284,14 +289,16 @@ def tu_tra(u: AuthUser, barcode: str, campus_id_app: str | None, ip: str) -> dic
     if not tich_hop():
         with db.tx() as c:
             return tra_trong_tx(c, barcode=barcode, campus_id=campus_id, chi_cho_nguoi_muon=u.id)
-    loan = db.one(
-        "SELECT l.user_id FROM loan l JOIN copy c ON c.id = l.copy_id WHERE c.barcode = :b AND l.returned_at IS NULL",
+   loan = db.one(
+        "SELECT l.user_id, c.campus_id FROM loan l JOIN copy c ON c.id = l.copy_id WHERE c.barcode = :b AND l.returned_at IS NULL",
         {"b": barcode},
     )
     if not loan:
         raise AppError(409, "NO_OPEN_LOAN", "Cuốn sách này không có lượt mượn đang mở")
     if str(loan["user_id"]) != u.id:
         raise AppError(403, "NOT_YOUR_LOAN", "Sách này không do bạn mượn")
+    if str(loan["campus_id"]) != str(campus_id):
+        raise AppError(409, "WRONG_CAMPUS", "Vui lòng trả sách tại cơ sở đã mượn")
     try:
         kq = thu_vien_ngoai().tra(barcode)
     except Exception:

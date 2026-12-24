@@ -1,6 +1,6 @@
 import { Bang } from '../../chung/Bang'
 import { useState } from 'react'
-import { goi } from '../../chung/api'
+import { goi, phienHienTai } from '../../chung/api'
 import { Nhan, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
 
 interface DauSach {
@@ -46,6 +46,20 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
   const [ban, setBan] = useState<BanSach[]>([])
   const [moi, setMoi] = useState<typeof TRONG | null>(null)
   const [banMoi, setBanMoi] = useState({ barcode: '', shelf_code: '' })
+    const [dangSua, setDangSua] = useState<DauSach | null>(null)
+
+  function batDauSua(d: DauSach) {
+    setDangSua(d)
+    setMoi({
+      name: d.name,
+      authors: d.authors ?? '',
+      isbn: d.isbn ?? '',
+      publisher: d.publisher ?? '',
+      pub_year: d.pub_year?.toString() ?? '',
+      subject: d.subject ?? '',
+      material_type: d.material_type ?? 'BOOK',
+    })
+  }
 
   async function tim() {
     const r = await t.lam(() => goi<{ items: DauSach[] }>(`/titles?q=${encodeURIComponent(q)}&size=50`))
@@ -69,17 +83,56 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
     <section>
       <div className="tieu-de">
         <h2>Danh mục sách</h2>
-        <button className="phu" onClick={() => setMoi(moi ? null : { ...TRONG })}>
-          Thêm đầu sách
-        </button>
-      </div>
+<div className="hang">
+  <button
+    className="phu"
+    disabled={t.dangChay}
+    onClick={() => {
+      setDangSua(null)
+      setMoi(moi ? null : { ...TRONG })
+    }}
+  >
+    {moi ? 'Hủy' : 'Thêm đầu sách'}
+  </button>
+
+  {mo && !moi && (laQuanTri || phienHienTai()?.role === 'LIBRARIAN') && (
+    <button onClick={() => batDauSua(mo)}>
+      Sửa đầu sách
+    </button>
+  )}
+</div>      </div>
 
       {moi && (
         <form
           className="o luoi-form"
-          aria-label="Đầu sách mới"
+          aria-label={dangSua ? 'Sửa đầu sách' : 'Đầu sách mới'}
           onSubmit={async (e) => {
             e.preventDefault()
+            if (dangSua) {
+  const r = await t.lam(
+    () => goi<DauSach>(`/admin/titles/${dangSua.id}`, {
+      method: 'PATCH',
+      body: {
+        name: moi.name.trim(),
+        authors: moi.authors.trim() || null,
+        isbn: moi.isbn.trim() || null,
+        publisher: moi.publisher.trim() || null,
+        pub_year: moi.pub_year ? Number(moi.pub_year) : null,
+        subject: moi.subject.trim() || null,
+        material_type: moi.material_type,
+      },
+    }),
+    (x) => `Đã cập nhật đầu sách “${x.name}”.`,
+  )
+
+  if (r) {
+    setDs(ds => ds?.map(d => d.id === r.id ? { ...d, ...r } : d) ?? null)
+    setMo(mo => mo?.id === r.id ? { ...mo, ...r } : mo)
+    setDangSua(null)
+    setMoi(null)
+  }
+  return
+}
             const body = {
               ...Object.fromEntries(Object.entries(moi).filter(([, v]) => v !== '')),
               pub_year: moi.pub_year ? Number(moi.pub_year) : undefined,
@@ -129,7 +182,9 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
             </select>
           </label>
           <div>
-            <button type="submit">Lưu đầu sách</button>
+            <button type="submit" disabled={t.dangChay || !moi.name.trim()}>
+  {dangSua ? 'Lưu thay đổi' : 'Lưu đầu sách'}
+</button>
           </div>
         </form>
       )}

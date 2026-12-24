@@ -67,6 +67,7 @@ export function TaiKhoan() {
     <main className="wrap acc">
       <aside>
         <div className="vcard">
+          <span>Thẻ bạn đọc</span>
           <p className="ten">{h.user.full_name}</p>
           <p className="num">{h.user.student_code ?? h.user.email}</p>
         </div>

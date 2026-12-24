@@ -1,3 +1,5 @@
+import { NutDangNhap } from './NutLucian'
+import { Mail, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { goi, LoiApi, luuPhien, type Phien } from './api'
 import './DangNhap.css'
@@ -15,7 +17,6 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
   const [tam, setTam] = useState<Phien | null>(null)
   const [biMat, setBiMat] = useState<string | null>(null)
   const [maArr, setMaArr] = useState<string[]>(['', '', '', '', '', ''])
-  const [activeOtp, setActiveOtp] = useState<number>(-1)
   const [loi, setLoi] = useState<string | null>(null)
   const [dangGui, setDangGui] = useState(false)
   const [thanhCong, setThanhCong] = useState(false)
@@ -98,7 +99,6 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
 
     const firstEmpty = next.indexOf('')
     if (firstEmpty === -1) {
-      setActiveOtp(-1)
       otpRefs.current[5]?.blur()
       xacMinh(next.join(''))
     } else {
@@ -139,66 +139,14 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
 
   return (
     <main className="sl-layout">
-      {/* CỘT TRÁI: THƯƠNG HIỆU & THỐNG KÊ */}
       <aside className="sl-hero">
-        <div className="sl-hero-glow" aria-hidden="true" />
-
-        <div className="sl-brand">
-          <span className="sl-brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M5 19V5" />
-              <path d="M9 19V5" />
-              <path d="M13 19V5" />
-              <path d="M17 19l2-13" />
-            </svg>
-          </span>
-          <span className="sl-brand-name">Smart-Lib</span>
-        </div>
-
-        <div className="sl-hero-copy">
-          <h2>
-            Quản lý thông minh,
-            <br />
-            Vận hành hiệu quả.
-          </h2>
-          <p>
-            Nền tảng quản lý thư viện tập trung – Theo dõi tài liệu, quản lý bạn đọc, kiểm soát hoạt động mượn trả và thống kê dữ liệu dễ dàng.
-          </p>
-        </div>
-
-        {/* Minh họa kệ sách */}
-        <div className="sl-bookshelf" aria-hidden="true">
-          <span className="bk" style={{ '--h': '92px', '--c': '#294977' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '126px', '--c': '#a85a16' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '72px', '--c': '#3d6ea3' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '106px', '--c': '#692a14' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '128px', '--c': '#466a98' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '86px', '--c': '#2d6a42' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '114px', '--c': '#b3571a' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '64px', '--c': '#d8dce3' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '118px', '--c': '#325a8c' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '96px', '--c': '#7a4d22' } as React.CSSProperties} />
-          <span className="bk" style={{ '--h': '78px', '--c': '#356091' } as React.CSSProperties} />
-        </div>
-
-        <div className="sl-stats">
-          <div>
-            <strong>120.000</strong>
-            <span>đầu sách và tài liệu</span>
-          </div>
-          <div>
-            <strong>5</strong>
-            <span>cơ sở</span>
-          </div>
-          <div>
-            <strong>24/7</strong>
-            <span>hỗ trợ người dùng</span>
-          </div>
+        <div className="sl-copy">
+          <h2>Một không gian<br /><span>quản lý thư viện.</span></h2>
+          <p>Quản lý kho sách, hỗ trợ bạn đọc và theo dõi giao dịch mượn trả tại từng cơ sở.</p>
         </div>
       </aside>
-
-      {/* CỘT PHẢI: FORM ĐĂNG NHẬP / 2FA */}
       <section className="sl-form-side">
+        <img className="uth-logo" src="/uth.png" alt="UTH" />
         <div
           className={`sl-form-box ${rung ? 'is-shake' : ''}`}
           onAnimationEnd={(e) => {
@@ -213,7 +161,9 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
               }}
               noValidate
             >
-              <h1>Đăng nhập web quản trị</h1>
+              <div className="sl-role"><ShieldCheck size={21} aria-hidden="true" /> Cổng quản trị</div>
+              <h1>Đăng nhập</h1>
+              <p className="sl-mfa-sub">Sử dụng tài khoản nhân sự để tiếp tục.</p>
 
               {GOOGLE_CLIENT_ID && <NutGoogle clientId={GOOGLE_CLIENT_ID} onToken={dangNhapGoogle} />}
               {!CHO_EMAIL_THU && loi && <p role="alert" className="sl-err-text">{loi}</p>}
@@ -225,8 +175,9 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
               <div className={`sl-field ${loi ? 'is-bad' : ''}`}>
                 <label htmlFor="email">Email nhân sự</label>
                 <div className="sl-input-wrap">
+                  <Mail size={20} aria-hidden="true" />
                   <input
-                    id="email"
+                    id="email" aria-invalid={!!loi} aria-describedby="email-error"
                     type="email"
                     value={email}
                     onChange={(e) => {
@@ -239,18 +190,13 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
                   />
                 </div>
                 <div className="sl-err-wrap">
-                  <span role="alert" className="sl-err-text">
+                  <span id="email-error" role="alert" className="sl-err-text">
                     {loi}
                   </span>
                 </div>
               </div>
 
-              <button type="submit" disabled={dangGui || thanhCong} className="sl-flip">
-      <span className="front">
-        {dangGui ? (<><i className="sl-spin" aria-hidden="true" />Đang xử lý…</>) : thanhCong ? 'Xin chào!' : 'Đăng nhập'}
-      </span>
-      <span className="back" aria-hidden="true">Vào trang quản trị →</span>
-    </button>
+              <NutDangNhap nhan="Đăng nhập" dangGui={dangGui} thanhCong={thanhCong} />
                 </>
               )}
             </form>
@@ -282,17 +228,7 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
                   aria-label="Các ô nhập mã"
                 >
                   {maArr.map((digit, i) => (
-                    <div
-                      key={i}
-                      className={`sl-otp-box ${digit ? 'is-fill' : ''} ${activeOtp === i ? 'is-cur' : ''}`}
-                      style={
-                        {
-                          '--i': i,
-                          '--mx': `${(2.5 - i) * 52}px`,
-                          '--d': Math.abs(2.5 - i) * 2,
-                        } as React.CSSProperties
-                      }
-                    >
+                    <div key={i}>
                       <input
                         id={i === 0 ? 'ma-0' : undefined}
                         ref={(el) => {
@@ -304,8 +240,6 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
                         autoComplete={i === 0 ? 'one-time-code' : 'off'}
                         aria-label={`Số thứ ${i + 1}`}
                         value={digit}
-                        onFocus={() => setActiveOtp(i)}
-                        onBlur={() => setActiveOtp(-1)}
                         onChange={(e) => {
                           if (dangGui || thanhCong) return
                           const v = e.target.value.replace(/\D/g, '')
@@ -326,16 +260,11 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
                         }}
                         onKeyDown={(e) => handleOtpKeyDown(i, e)}
                       />
-                      <span className={`sl-otp-g ${digit ? 'is-pop' : ''}`} aria-hidden="true">
-                        {digit}
-                      </span>
+
                     </div>
                   ))}
                 </div>
-                <svg className="sl-otp-ck" viewBox="0 0 60 60" aria-hidden="true">
-                  <circle cx="30" cy="30" r="30" />
-                  <path d="M18 30.5l8 8L42.5 22" />
-                </svg>
+
               </div>
 
               <div className={`sl-err-wrap sl-err-center ${loi ? 'is-show' : ''}`}>
@@ -345,12 +274,7 @@ export function DangNhap({ onXong }: { onXong: (p: Phien) => void }) {
               </div>
 
               <div className="sl-mfa-actions">
-                <button type="submit" disabled={dangGui || thanhCong} className="sl-flip">
-      <span className="front">
-        {dangGui ? (<><i className="sl-spin" aria-hidden="true" />Đang xử lý…</>) : thanhCong ? 'Xin chào!' : 'Xác nhận'}
-      </span>
-      <span className="back" aria-hidden="true">Vào trang quản trị →</span>
-    </button>
+                <NutDangNhap nhan="Xác nhận" dangGui={dangGui} thanhCong={thanhCong} />
 
                 <button type="button" className="sl-back-btn" onClick={quayLaiDangNhap} disabled={dangGui || thanhCong}>
                   Dùng email khác

@@ -1,3 +1,5 @@
+import { Bang } from '../../chung/Bang'
+import { BookDown, BookUp } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { goi, LoiApi, phienHienTai } from '../../chung/api'
 import { ChonCoSo, ngay, ngayGio, Nhan, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
@@ -690,7 +692,7 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
 
       <div className="hai-cot">
         <div className="o">
-          <h3>Mượn sách</h3>
+          <h3><BookUp aria-hidden="true" /> Mượn sách</h3>
           <form
             className="hang"
             onSubmit={async (e) => {
@@ -839,7 +841,7 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
         </div>
 
         <div className="o">
-          <h3>Trả sách</h3>
+          <h3><BookDown aria-hidden="true" /> Trả sách</h3>
           <form
             className="hang"
             onSubmit={async (e) => {
@@ -902,7 +904,7 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
             Các giao dịch dưới đây đã được lưu an toàn trên máy kèm mã UUID duy nhất và sẽ tự động gửi lên theo đúng thứ
             tự khi có mạng.
           </p>
-          <table aria-label="Hàng đợi giao dịch offline">
+          <Bang aria-label="Hàng đợi giao dịch offline">
             <thead>
               <tr>
                 <th className="so">#</th>
@@ -936,14 +938,14 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Bang>
         </div>
       )}
 
       {banDoc && (
         <>
           <h3>Sách {banDoc.full_name} đang mượn tại cơ sở này</h3>
-          <table aria-label="Sách đang mượn">
+          <Bang aria-label="Sách đang mượn">
             <thead>
               <tr>
                 <th>Mã vạch</th>
@@ -971,7 +973,7 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
                 </tr>
               )}
             </tbody>
-          </table>
+          </Bang>
 
           <h3>Khoản phạt chưa trả</h3>
           <p className="phu">
@@ -986,7 +988,7 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
               className="rong"
             />
           )}
-          <table aria-label="Khoản phạt">
+          <Bang aria-label="Khoản phạt">
             <thead>
               <tr>
                 <th>Loại</th>
@@ -1030,7 +1032,7 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
                 </tr>
               )}
             </tbody>
-          </table>
+          </Bang>
         </>
       )}
     </section>

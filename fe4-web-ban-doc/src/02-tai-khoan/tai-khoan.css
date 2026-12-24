@@ -4,17 +4,42 @@
 .acc h1 { font-size: 28px; }
 .acc-than, .acc section, .acc-mot section, .acc form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; }
 .acc-than > *, .acc section > *:not(.btn, dialog), .acc-mot section > *:not(.btn, dialog), .acc form > *:not(.btn, dialog) { width: 100%; }
-.vcard { background: var(--c-primary); color: #fff; border-radius: var(--r-lg); padding: 20px; }
-.vcard .ten { font-weight: 700; font-size: 18px; }
-.vcard .num { color: #C9D6E6; font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
-.acc-nav { margin-top: 16px; display: flex; flex-direction: column; gap: 2px; }
-.acc-nav a { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--c-fg-2); text-decoration: none; white-space: nowrap; }
-.acc-nav a:hover { background: var(--c-primary-50); }
-.acc-nav a[aria-current=page] { background: var(--c-surface); color: var(--c-primary); font-weight: 700; box-shadow: var(--shadow-1); }
-
+.vcard {
+  background: linear-gradient(90deg, #103e39 12%, #103e3980), #104f50 url('../chung/thu-vien.svg') right bottom / auto 100% no-repeat;
+  border-radius: var(--r-lg); padding: 22px; color: white; overflow-wrap: anywhere;
+}
+.vcard span { color: #ffdb9f; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+.vcard .ten { font-weight: 700; font-size: 18px; margin-top: 30px; }
+.vcard .num { font-size: 14px; margin-top: 4px; }
+.acc-nav {
+  margin-top: 16px; display: grid; gap: 4px; background: white; padding: 10px;
+  border-radius: var(--r-lg); border: 1px solid var(--c-border); box-shadow: var(--shadow-1);
+}
+.acc-nav a {
+  display: flex; gap: 10px; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 10px;
+  font-size: 15px; font-weight: 500; color: var(--c-fg-2); text-decoration: none; transition: background .18s;
+}
+.acc-nav a:hover { background: var(--c-bg); }
+.acc-nav a[aria-current=page] { background: var(--action); color: var(--on-action); font-weight: 600; }
+.acc-than { align-content: start; overflow-wrap: anywhere; }
+.acc h1, .acc-mot h1 { font-size: clamp(25px, 2.4vw, 34px); letter-spacing: -.04em; margin: 4px 0 10px; }
+.trong svg { color: var(--c-primary); }
+.trong h2 { font-size: 20px; margin: 14px 0 8px; }
+.trong a { margin-top: 22px; }
+.dong-chinh:has(.book-title) { position: relative; padding-left: 68px; min-height: 68px; }
+.dong-chinh:has(.book-title)::before {
+  content: ''; position: absolute; left: 0; top: 0; width: 48px; height: 65px;
+  border-radius: 3px 7px 7px 3px; border-bottom: 3px double #ebd7ab;
+  background: linear-gradient(90deg,#0002 10%,#fff4 11%,transparent 14%),
+    linear-gradient(transparent 20%, #ffe5b0 20% 23%, transparent 23% 29%, #ffe5b0 29% 31%, transparent 31%),
+    var(--bia,var(--c-primary));
+}
+.dong:nth-child(3n+2) { --bia: #9d512c; }
+.dong:nth-child(3n) { --bia: #334f79; }
+.dong-chinh p { margin-top: 6px; }
 .ds, .ds-gon, .ds-tim { list-style: none; margin: 0; padding: 0; }
 .ds { display: grid; gap: 12px; }
-.dong { display: grid; grid-template-columns: minmax(0, 1fr) 190px 150px; gap: 8px 20px; align-items: center; padding: 16px 20px; }
+.dong { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 180px) 145px; gap: 8px 20px; align-items: center; padding: 16px 20px; }
 .dong h2 { font-size: 18px; }
 .dong .banner { grid-column: 1 / -1; }
 .dong-han { display: grid; gap: 4px; justify-items: start; }
@@ -52,12 +77,20 @@
 .thu { display: grid; gap: 8px; justify-items: start; padding: 12px 16px; border: 1px dashed var(--c-border-strong); border-radius: var(--r-md); }
 
 @media (max-width: 860px) {
+  .vcard { padding: 12px 18px; }
+  .vcard .ten { margin-top: 4px; }
+  .acc-nav a { padding: 4px 8px; font-size: 14px; gap: 6px; }
   .wrap.acc { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 16px; }
-  .acc-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 12px; }
+  .acc-nav { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); margin-top: 12px; }
 }
-@media (max-width: 720px) {
+@media (max-width: 1040px) {
   .dong { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 12px; }
   .dong-han { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .dong-nut { display: flex; align-items: center; gap: 10px; justify-content: flex-start; text-align: left; }
   .so-tien { text-align: left; }
+}
+@media (max-width: 600px) {
+  .dong-nut, .banner { flex-wrap: wrap; }
+  .btn { white-space: normal; }
+  .dong-y { padding: 16px; }
 }

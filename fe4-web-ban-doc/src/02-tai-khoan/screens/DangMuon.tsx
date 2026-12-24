@@ -1,3 +1,4 @@
+import { BookOpen } from 'lucide-react'
 import { useState } from 'react'
 import { BaoKetQua, conMayNgay, type KetQua, loiThanhChu, ngay, ngayCua, Nhan, TrangThaiTai, useTai } from '../../chung/dung-chung'
 import { giaHan, layCoSo, layDangMuon, type LuotMuon } from '../services/tai-khoan'
@@ -44,7 +45,12 @@ export function DangMuon() {
       {!ds.data || ds.loi ? (
         <TrangThaiTai loi={ds.loi} taiLai={ds.taiLai} />
       ) : ds.data.length === 0 ? (
-        <p className="muted trong">Bạn không mượn cuốn nào. Đến thư viện và quét mã vạch bằng app để mượn sách.</p>
+        <div className="trong">
+          <BookOpen aria-hidden="true" size={38} />
+          <h2>Bạn chưa mượn sách</h2>
+          <p className="muted">Đến thư viện và quét mã vạch bằng ứng dụng để mượn sách.</p>
+          <a className="btn btn-primary btn-sm" href="#/tai-khoan/dat-truoc">Tìm sách để đặt trước</a>
+        </div>
       ) : (
         <ul className="ds">
           {ds.data.map((m) => {

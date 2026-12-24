@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { goi, LoiApi } from '../../chung/api'
 import { ChonCoSo, ngayGio, Nhan, ThongBao, useCoSo, useThaoTac } from '../../chung/dung-chung'
@@ -156,7 +157,7 @@ function XungDotOfflineNoiDung({
       )}
       <ThongBao t={t} />
 
-      <table aria-label="Giao dịch xung đột">
+      <Bang aria-label="Giao dịch xung đột">
         <thead>
           <tr>
             <th>Thời điểm</th>
@@ -226,7 +227,7 @@ function XungDotOfflineNoiDung({
             </tr>
           )}
         </tbody>
-      </table>
+      </Bang>
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useState } from 'react'
 import { goi } from '../../chung/api'
 import { Nhan, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
@@ -151,7 +152,7 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
       <ThongBao t={t} />
 
       {ds && (
-        <table aria-label="Đầu sách">
+        <Bang aria-label="Đầu sách">
           <thead>
             <tr>
               <th>Tên sách</th>
@@ -185,7 +186,7 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
               </tr>
             )}
           </tbody>
-        </table>
+        </Bang>
       )}
 
       {mo && (
@@ -238,7 +239,7 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
             />
             <button type="submit">Thêm bản sách</button>
           </form>
-          <table aria-label="Bản sách">
+          <Bang aria-label="Bản sách">
             <thead>
               <tr>
                 <th>Mã vạch</th>
@@ -253,7 +254,7 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
                 <DongBanSach key={b.id} b={b} t={t} onDoi={taiBan} />
               ))}
             </tbody>
-          </table>
+          </Bang>
         </div>
       )}
 

@@ -3,8 +3,9 @@ import { chuanBi, EMAIL, sql } from './chuan-bi'
 
 async function dangNhap(page: Page, duong = '') {
   await page.goto(`/${duong}`)
-  await page.getByLabel('Email sinh viên').fill(EMAIL)
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await page.getByLabel('Email sinh viên').fill(EMAIL)
+  await page.getByRole('dialog').getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.getByTestId('nguoi-dung')).toBeVisible()
 }
 const dong = (page: Page, loai: string, ten: string) => page.getByTestId(loai).filter({ hasText: ten })

@@ -4,8 +4,9 @@ import { maTotp } from './totp'
 /** Đăng nhập nhân sự lần đầu: hiện bí mật TOTP, nhập mã 6 số như ứng dụng Authenticator. */
 async function dangNhapNhanSu(page: Page, email: string) {
   await page.goto('/')
-  await page.getByLabel('Email nhân sự').fill(email)
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await page.getByLabel('Email nhân sự').fill(email)
+  await page.getByRole('dialog').getByRole('button', { name: 'Đăng nhập' }).click()
   const biMat = await page.getByTestId('bi-mat-totp').textContent()
   expect(biMat).toMatch(/^[A-Z2-7]{16,}$/)
   await page.getByLabel('Số thứ 1').fill(maTotp(biMat!))
@@ -20,8 +21,9 @@ test('API BE 1 chạy sau Traefik ở /api', async ({ request }) => {
 
 test('sinh viên không vào được web quản trị', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Email nhân sự').fill('anh.nm22@truong.edu.vn')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await page.getByLabel('Email nhân sự').fill('anh.nm22@truong.edu.vn')
+  await page.getByRole('dialog').getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.getByRole('alert')).toContainText('không phải nhân sự')
 })
 

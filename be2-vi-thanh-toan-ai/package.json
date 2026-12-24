@@ -1,0 +1,33 @@
+{
+  "name": "smart-lib-be2",
+  "version": "1.0.0",
+  "description": "Smart-Lib BE 2 - Thanh toán, Bảng giá, Máy in/Agent, Trợ lý AI, Phê duyệt & Audit Log (Node.js 22)",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "seed": "node scripts/seed.js",
+    "db:setup": "node scripts/migrate.js && node scripts/seed.js",
+    "test": "node --test",
+    "test:unit": "node --test \"src/**/*.test.js\"",
+    "test:integration": "node --test \"tests/*.test.js\"",
+    "check": "node --check src/server.js && node --check src/app.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "node-cron": "^3.0.3",
+    "pg": "^8.13.1",
+    "pino": "^9.5.0",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^3.23.8"
+  }
+}

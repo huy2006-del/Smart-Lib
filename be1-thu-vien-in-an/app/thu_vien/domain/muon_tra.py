@@ -226,9 +226,7 @@ def muon_tai_quay(staff: AuthUser, ma_ban_doc: str, barcode: str, campus_id: str
         raise AppError(404, "READER_NOT_FOUND", "Không tìm thấy bạn đọc")
     _can_dong_y(str(reader.id))
     return muon(
-        YeuCauMuon(
-            user_id=str(reader.id), barcode=barcode, campus_id=campus_id, channel="COUNTER", handled_by=staff.id
-        )
+        YeuCauMuon(user_id=str(reader.id), barcode=barcode, campus_id=campus_id, channel="COUNTER", handled_by=staff.id)
     )
 
 
@@ -289,8 +287,9 @@ def tu_tra(u: AuthUser, barcode: str, campus_id_app: str | None, ip: str) -> dic
     if not tich_hop():
         with db.tx() as c:
             return tra_trong_tx(c, barcode=barcode, campus_id=campus_id, chi_cho_nguoi_muon=u.id)
-   loan = db.one(
-        "SELECT l.user_id, c.campus_id FROM loan l JOIN copy c ON c.id = l.copy_id WHERE c.barcode = :b AND l.returned_at IS NULL",
+    loan = db.one(
+        "SELECT l.user_id, c.campus_id FROM loan l JOIN copy c ON c.id = l.copy_id "
+        "WHERE c.barcode = :b AND l.returned_at IS NULL",
         {"b": barcode},
     )
     if not loan:

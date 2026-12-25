@@ -1,0 +1,132 @@
+﻿import { BookTitle, Campus, FineItem, LoanItem, ReservationItem } from "../types/library";
+
+export const MOCK_CAMPUSES: Campus[] = [
+  { id: "all", code: "ALL", name: "Tất cả cơ sở" },
+  { id: "cs1", code: "CS1", name: "Cơ sở 1 - Bình Thạnh" },
+  { id: "cs2", code: "CS2", name: "Cơ sở 2 - Thủ Đức" },
+  { id: "cs3", code: "CS3", name: "Cơ sở 3 - Quận 12" },
+];
+
+export const MOCK_TITLES: BookTitle[] = [
+  {
+    id: "title-001",
+    isbn: "978-0132350884",
+    title: "Clean Code: Mã sạch và tư duy lập trình",
+    author: "Robert C. Martin",
+    category: "Công nghệ thông tin",
+    publisher: "Prentice Hall",
+    publishYear: 2022,
+    description: "Hướng dẫn thực hành viết mã nguồn dễ đọc, dễ bảo trì.",
+    campusId: "cs1",
+    campusName: "Cơ sở 1 - Bình Thạnh",
+    totalCopies: 5,
+    availableCopies: 2,
+  },
+  {
+    id: "title-002",
+    isbn: "978-0201616224",
+    title: "The Pragmatic Programmer",
+    author: "Andrew Hunt, David Thomas",
+    category: "Công nghệ thông tin",
+    publisher: "Addison-Wesley",
+    publishYear: 2021,
+    description: "Hành trang tư duy thực tế dành cho kỹ sư phần mềm.",
+    campusId: "cs2",
+    campusName: "Cơ sở 2 - Thủ Đức",
+    totalCopies: 3,
+    availableCopies: 0,
+  },
+  {
+    id: "title-003",
+    isbn: "978-6040123456",
+    title: "Giáo trình Kinh tế lượng ứng dụng",
+    author: "Nguyễn Quang Dong",
+    category: "Kinh tế",
+    publisher: "NXB ĐHKTQD",
+    publishYear: 2023,
+    description: "Tài liệu chuẩn phục vụ phân tích dữ liệu kinh tế.",
+    campusId: "cs1",
+    campusName: "Cơ sở 1 - Bình Thạnh",
+    totalCopies: 8,
+    availableCopies: 4,
+  },
+  {
+    id: "title-004",
+    isbn: "978-6049876543",
+    title: "Logistics và Quản lý chuỗi cung ứng",
+    author: "Đoàn Thị Hồng Vân",
+    category: "Vận tải & Logistics",
+    publisher: "NXB Tổng hợp",
+    publishYear: 2023,
+    description: "Tổng quan vận tải đa phương thức và kho bãi.",
+    campusId: "cs3",
+    campusName: "Cơ sở 3 - Quận 12",
+    totalCopies: 4,
+    availableCopies: 0,
+  },
+];
+
+export const MOCK_LOANS: LoanItem[] = [
+  {
+    id: "loan-101",
+    titleId: "title-001",
+    barcode: "UTH-LIB-000812",
+    bookTitle: "Clean Code: Mã sạch và tư duy lập trình",
+    author: "Robert C. Martin",
+    campusName: "Cơ sở 1 - Bình Thạnh",
+    borrowedAt: "15/12/2026",
+    dueDate: "29/12/2026",
+    daysLeft: 5,
+    renewCount: 0,
+    maxRenewals: 2,
+    status: "ACTIVE",
+  },
+  {
+    id: "loan-102",
+    titleId: "title-003",
+    barcode: "UTH-LIB-001045",
+    bookTitle: "Giáo trình Kinh tế lượng ứng dụng",
+    author: "Nguyễn Quang Dong",
+    campusName: "Cơ sở 1 - Bình Thạnh",
+    borrowedAt: "08/12/2026",
+    dueDate: "22/12/2026",
+    daysLeft: -2,
+    renewCount: 1,
+    maxRenewals: 2,
+    status: "OVERDUE",
+  },
+];
+
+export const MOCK_RESERVATIONS: ReservationItem[] = [
+  {
+    id: "res-201",
+    titleId: "title-002",
+    bookTitle: "The Pragmatic Programmer",
+    author: "Andrew Hunt, David Thomas",
+    campusName: "Cơ sở 2 - Thủ Đức",
+    createdAt: "20/12/2026",
+    expiresAt: "26/12/2026 17:00",
+    status: "READY",
+  },
+  {
+    id: "res-202",
+    titleId: "title-004",
+    bookTitle: "Logistics và Quản lý chuỗi cung ứng",
+    author: "Đoàn Thị Hồng Vân",
+    campusName: "Cơ sở 3 - Quận 12",
+    createdAt: "23/12/2026",
+    status: "MANAGED_BY_ILS",
+  },
+];
+
+export const MOCK_FINES: FineItem[] = [
+  {
+    id: "fine-301",
+    loanId: "loan-102",
+    bookTitle: "Giáo trình Kinh tế lượng ứng dụng",
+    reason: "Trễ hạn trả sách (2 ngày x 5.000đ)",
+    amount: 10000,
+    status: "UNPAID",
+    createdAt: "23/12/2026",
+  },
+];

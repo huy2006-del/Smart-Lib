@@ -1,18 +1,17 @@
-# File Compose RIÊNG cho BE 2 (Nhóm 7) — không sửa/đè compose.yml của BE 1 để tránh conflict Git.
-# Chạy độc lập khi dev BE 2:
-#   docker compose -f compose.be2.yml up --build
-# Khi nối chung mạng với cụm Smart-Lib của BE 1 (sau khi BE 1 đã up):
-#   docker compose -f compose.yml -f be2-vi-thanh-toan-ai/compose.be2.yml up --build
-name: smart-lib-be2
+# File Compose RIÊNG cho BE 2 (Nhóm 7) — không sửa compose.yml của BE 1 để tránh xung đột Git.
+# 1) Chạy độc lập khi dev/demo BE 2 (Swagger ở http://localhost:3002/docs):
+#      cd be2-vi-thanh-toan-ai && docker compose -f compose.be2.yml up -d --build
+# 2) Chạy nối chung với cụm Smart-Lib (BE 1 + Web quản trị) tại thư mục gốc Smart-Lib:
+#      docker compose -f compose.yml -f be2-vi-thanh-toan-ai/compose.be2.yml up -d --build
 
 services:
   db-be2:
     image: postgres:18
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-smartlib_be2}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-doi-mat-khau-postgres-be2}
-      POSTGRES_DB: ${POSTGRES_DB:-smartlib_be2}
+      POSTGRES_USER: ${BE2_POSTGRES_USER:-smartlib_be2}
+      POSTGRES_PASSWORD: ${BE2_POSTGRES_PASSWORD:-doi-mat-khau-postgres-be2}
+      POSTGRES_DB: ${BE2_POSTGRES_DB:-smartlib_be2}
     ports:
       - "${BE2_DB_PORT:-5433}:5432"
     healthcheck:
@@ -22,30 +21,31 @@ services:
       start_period: 20s
       timeout: 5s
     volumes:
-      # Postgres 18 mount tại /var/lib/postgresql (khớp chuẩn compose.yml của BE 1)
       - be2-db-data:/var/lib/postgresql
 
   prestart-be2:
     build: .
     image: smart-lib/be2:${TAG:-latest}
-    command: ["sh", "-c", "node scripts/migrate.js && node scripts/seed.js"]
+    command: bash scripts/prestart.sh
     env_file:
       - path: .env
         required: false
     environment: &be2-env
-      NODE_ENV: ${NODE_ENV:-development}
-      PORT: ${PORT:-8000}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-smartlib_be2}:${POSTGRES_PASSWORD:-doi-mat-khau-postgres-be2}@db-be2:5432/${POSTGRES_DB:-smartlib_be2}
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      DATABASE_URL: postgresql+psycopg://${BE2_POSTGRES_USER:-smartlib_be2}:${BE2_POSTGRES_PASSWORD:-doi-mat-khau-postgres-be2}@db-be2:5432/${BE2_POSTGRES_DB:-smartlib_be2}
+      ROOT_PATH: ${BE2_ROOT_PATH:-}
       JWT_SECRET: ${JWT_SECRET:-doi-chuoi-bi-mat-jwt-dai-it-nhat-32-ky-tu}
       SERVICE_TOKEN: ${SERVICE_TOKEN:-doi-token-noi-bo-be2-goi-be1}
       BE1_BASE_URL: ${BE1_BASE_URL:-http://be1:8000}
       PAYMENT_MODE: ${PAYMENT_MODE:-PER_JOB}
       SEED_DEMO: ${SEED_DEMO:-true}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
     depends_on:
       db-be2:
         condition: service_healthy
 
   be2:
+    build: .
     image: smart-lib/be2:${TAG:-latest}
     restart: unless-stopped
     env_file:
@@ -53,7 +53,7 @@ services:
         required: false
     environment: *be2-env
     ports:
-      - "${PORT:-8000}:8000"
+      - "${BE2_PORT:-3002}:8000"
     depends_on:
       prestart-be2:
         condition: service_completed_successfully

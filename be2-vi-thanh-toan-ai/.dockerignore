@@ -1,9 +1,9 @@
-node_modules
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
 .env
-.env.local
-npm-debug.log
-.git
-.github
-coverage
+.coverage
+coverage.xml
 tests
-*.md

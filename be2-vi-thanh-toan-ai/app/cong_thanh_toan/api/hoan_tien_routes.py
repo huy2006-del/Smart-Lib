@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.cong_thanh_toan.domain.quy_tac_hoan_tien import kiem_tra_so_tien_hoan_luy_ke
 from app.core.bao_mat import AuthUser, can_vai_tro, dich_vu
 from app.core.chong_trung import IdemKey, chay_mot_lan
 from app.core.db import db
@@ -35,12 +36,36 @@ def hoan_tien_noi_bo(
     idem_key: IdemKey,
 ) -> JSONResponse:
     def _hoan() -> dict[str, str]:
-        pay = db.one("SELECT id, amount, status FROM payment WHERE id = CAST(:id AS uuid)", {"id": str(payment_ref)})
+        pay = db.one(
+            """SELECT id, amount, status
+               FROM payment
+               WHERE id = CAST(:id AS uuid)
+               FOR UPDATE""",
+            {"id": str(payment_ref)},
+        )
         if not pay:
             raise AppError(404, "PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán")
-        if body.amount > int(pay["amount"]):
-            raise AppError(422, "REFUND_EXCEEDS_PAYMENT", "Số tiền hoàn vượt quá số tiền giao dịch")
 
+        tong_row = db.one(
+            """SELECT COALESCE(SUM(amount), 0) AS total
+               FROM refund
+               WHERE payment_id = CAST(:pid AS uuid)
+                 AND status IN ('AUTO_APPROVED', 'PENDING', 'APPROVED', 'COMPLETED')""",
+            {"pid": str(payment_ref)},
+        )
+        da_hoan = int(tong_row["total"]) if tong_row else 0
+        ma_loi = kiem_tra_so_tien_hoan_luy_ke(
+            da_thanh_toan=int(pay["amount"]),
+            da_hoan_truoc_do=da_hoan,
+            so_tien_moi=body.amount,
+        )
+        if ma_loi:
+            msg = (
+                "Số tiền hoàn phải lớn hơn 0"
+                if ma_loi == "INVALID_REFUND_AMOUNT"
+                else "Số tiền hoàn vượt quá số tiền còn lại của giao dịch"
+            )
+            raise AppError(422, ma_loi, msg)
         ref_id = str(uuid.uuid4())
         db.exec(
             """INSERT INTO refund (id, payment_id, amount, status, reason)

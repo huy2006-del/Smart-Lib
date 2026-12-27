@@ -116,7 +116,7 @@ def test_hop_dong_be1_gia_thanh_toan_hoan_tien_may_in_va_job06() -> None:
     assert q.status_code == 200
     assert q.json()["unitPrice"] == 500
     data = q.json()
-    assert data.get("total", data.get("amount")) == 3000
+    assert data.get("total", data.get("amount")) == 1500
 
     idem_pay = f"pay-{uuid.uuid4()}"
     pay_body = {

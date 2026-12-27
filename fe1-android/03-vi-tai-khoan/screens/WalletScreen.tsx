@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import AppButton from "../../src/shared/components/AppButton";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
+import NotificationList from "../components/NotificationList";
 import { Bill, finishMockPayment, getOverview, Method } from "../services/payment";
 
 const money = (value: number) => `${value.toLocaleString("vi-VN")} ₫`;
@@ -13,6 +14,7 @@ const statusInfo = {
     PENDING: { label: "Đang chờ", color: colors.warning },
     SUCCESS: { label: "Thành công", color: colors.success },
     FAILED: { label: "Thất bại", color: colors.error },
+    EXPIRED: { label: "Hết hạn", color: colors.error },
 };
 
 function Line({ label, value }: { label: string; value: string }) {
@@ -64,11 +66,11 @@ export default function WalletScreen() {
                     <View style={[styles.circle, { backgroundColor: ok ? colors.success : colors.error }]}>
                         <Text style={styles.circleText}>{ok ? "✓" : "✕"}</Text>
                     </View>
-                    <Text style={styles.heading}>{ok ? "Đã thanh toán" : "Thanh toán thất bại"}</Text>
+                    <Text style={styles.heading}>{ok ? "Đã thanh toán" : payment.data === "EXPIRED" ? "Mã đã hết hạn" : "Thanh toán thất bại"}</Text>
                     <Text style={styles.amount}>{money(bill.amount)}</Text>
                     <Text style={styles.muted}>{bill.title}</Text>
                     <View style={styles.full}>
-                        {!ok && <AppButton title="Thử lại" onPress={() => payment.reset()} />}
+                        {!ok && <AppButton title={payment.data === "EXPIRED" ? "Tạo mã mới" : "Thử lại"} onPress={() => payment.reset()} />}
                         <AppButton title="Về trang Ví" onPress={close} />
                     </View>
                 </View>
@@ -77,7 +79,7 @@ export default function WalletScreen() {
 
         // Chờ thanh toán
         if (bill && waiting) {
-            const send = (status: "SUCCESS" | "FAILED") => payment.mutate({ bill, method, status });
+            const send = (status: "SUCCESS" | "FAILED" | "EXPIRED") => payment.mutate({ bill, method, status });
             return (
                 <View style={[styles.card, styles.center]}>
                     <Text style={styles.amount}>{money(bill.amount)}</Text>
@@ -89,6 +91,7 @@ export default function WalletScreen() {
                     <View style={styles.full}>
                         <AppButton title="Giả lập thành công" loading={payment.isPending} onPress={() => send("SUCCESS")} />
                         <AppButton title="Giả lập thất bại" disabled={payment.isPending} onPress={() => send("FAILED")} />
+                        <AppButton title="Giả lập hết hạn" disabled={payment.isPending} onPress={() => send("EXPIRED")} />
                         <AppButton title="Quay lại" disabled={payment.isPending} onPress={close} />
                     </View>
                 </View>
@@ -125,6 +128,8 @@ export default function WalletScreen() {
         const { bills, history, quota } = overview.data;
         return (
             <>
+                <NotificationList />
+
                 <View style={styles.card}>
                     <Text style={styles.heading}>Hạn mức in tháng này</Text>
                     <Line label="Được cấp" value={`${quota.granted} trang`} />

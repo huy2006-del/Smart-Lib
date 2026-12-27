@@ -38,14 +38,20 @@ def bao_gia(body: BaoGiaReq) -> dict[str, Any]:
         color=body.color,
         duplex=body.duplex,
         paid_sheets=body.paidSheets,
+        free_sheets=body.freeSheets,
     )
 
 
 @router.get("/tables", summary="Xem các phiên bản bảng giá và quy tắc giá đang áp dụng")
-def danh_sach_bang_gia() -> list[dict[str, Any]]:
+def danh_sach_bang_gia(active_only: bool = False) -> list[dict[str, Any]]:
+    where_clause = (
+        "WHERE valid_from <= NOW() AND (valid_to IS NULL OR valid_to >= NOW())"
+        if active_only
+        else ""
+    )
     tables = db.many(
-        """SELECT id::text AS id, version, valid_from AS validFrom, valid_to AS validTo
-           FROM price_table ORDER BY valid_from DESC"""
+        f"""SELECT id::text AS id, version, valid_from AS validFrom, valid_to AS validTo
+           FROM price_table {where_clause} ORDER BY valid_from DESC"""
     )
     for t in tables:
         t["rules"] = db.many(

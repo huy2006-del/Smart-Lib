@@ -1,0 +1,33 @@
+# Override kết nối đầy đủ BE 1 <-> BE 2 ở chế độ BE2_MODE=http (TV1 Tuần 2).
+# Chạy từ thư mục gốc Smart-Lib:
+#   docker compose -f compose.yml -f be2-vi-thanh-toan-ai/compose.be2.yml -f be2-vi-thanh-toan-ai/compose.http.yml up --build
+name: smart-lib
+
+services:
+  be1:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-doi-chuoi-bi-mat-jwt-dai-it-nhat-32-ky-tu}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-doi-token-noi-bo-be2-goi-be1}
+      PAYMENT_MODE: ${PAYMENT_MODE:-PER_JOB}
+      STAFF_MFA_REQUIRED: ${STAFF_MFA_REQUIRED:-true}
+      BE2_MODE: http
+      BE2_BASE_URL: http://be2:8000
+
+  prestart-be2:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-doi-chuoi-bi-mat-jwt-dai-it-nhat-32-ky-tu}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-doi-token-noi-bo-be2-goi-be1}
+      PAYMENT_MODE: ${PAYMENT_MODE:-PER_JOB}
+      STAFF_MFA_REQUIRED: ${STAFF_MFA_REQUIRED:-true}
+      BE1_BASE_URL: http://be1:8000
+
+  be2:
+    command: ["node", "src/server.w2.js"]
+    ports: !override
+      - "${BE2_HOST_PORT:-3002}:8000"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-doi-chuoi-bi-mat-jwt-dai-it-nhat-32-ky-tu}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-doi-token-noi-bo-be2-goi-be1}
+      PAYMENT_MODE: ${PAYMENT_MODE:-PER_JOB}
+      STAFF_MFA_REQUIRED: ${STAFF_MFA_REQUIRED:-true}
+      BE1_BASE_URL: http://be1:8000

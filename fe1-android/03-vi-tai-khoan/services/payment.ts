@@ -1,3 +1,4 @@
+import api from "../../src/shared/api/client";
 import { env } from "../../src/shared/config/env";
 
 export type Method = "MOMO" | "VIETQR";
@@ -37,8 +38,65 @@ function requireMock() {
     }
 }
 
+type Fine = { id: string; amount: number; status: string; title_name?: string | null; due_date?: string | null };
+
+export type FinePayment = {
+    payment_ref: string;
+    pay_url: string | null;
+    qr_content: string | null;
+    expires_at: string;
+};
+
+// Giữ nguyên key khi thử lại cùng một khoản phạt
+const keys = new Map<string, string>();
+
+function idempotencyKey(id: string) {
+    const key = keys.get(id) ?? `${id}-${Date.now().toString(36)}`;
+    keys.set(id, key);
+    return key;
+}
+
+export async function payFine(id: string): Promise<FinePayment> {
+    const res = await api.post<{ payment: FinePayment | null }>(`/fines/${id}/pay`, undefined, {
+        headers: { "Idempotency-Key": idempotencyKey(id) },
+    });
+    if (!res.data.payment) {
+        throw new Error("Server không trả thông tin thanh toán");
+    }
+    return res.data.payment;
+}
+
+export function forgetPaymentKey(id: string) {
+    keys.delete(id);
+}
+
+export async function isFinePaid(id: string) {
+    const res = await api.get<Fine[]>("/me/fines");
+    return res.data.some((fine) => fine.id === id && fine.status === "PAID");
+}
+
+async function getApiOverview(): Promise<Overview> {
+    const [fines, quota] = await Promise.all([
+        api.get<Fine[]>("/me/fines", { params: { status: "UNPAID" } }),
+        api.get<Overview["quota"]>("/me/free-quota"),
+    ]);
+
+    return {
+        bills: fines.data.map((fine) => ({
+            id: fine.id,
+            title: fine.title_name ? `Phạt: ${fine.title_name}` : "Khoản phạt",
+            note: fine.due_date ? `Hạn trả ${new Date(fine.due_date).toLocaleDateString("vi-VN")}` : "",
+            amount: fine.amount,
+        })),
+        history: [],
+        quota: quota.data,
+    };
+}
+
 export async function getOverview(): Promise<Overview> {
-    requireMock();
+    if (env.dataMode === "api") {
+        return getApiOverview();
+    }
     await wait();
     return data;
 }

@@ -1,7 +1,7 @@
 import { env } from "../../src/shared/config/env";
 
 export type Method = "MOMO" | "VIETQR";
-export type Status = "PENDING" | "SUCCESS" | "FAILED";
+export type Status = "PENDING" | "SUCCESS" | "FAILED" | "EXPIRED";
 
 export type Bill = { id: string; title: string; note: string; amount: number };
 export type Transaction = {
@@ -46,7 +46,7 @@ export async function getOverview(): Promise<Overview> {
 export async function finishMockPayment(input: {
     bill: Bill;
     method: Method;
-    status: "SUCCESS" | "FAILED";
+    status: "SUCCESS" | "FAILED" | "EXPIRED";
 }) {
     requireMock();
     await wait();

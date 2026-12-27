@@ -8,14 +8,9 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { env } from "../../../src/shared/config/env";
-import {
-    colors,
-    fontSize,
-    radius,
-    spacing,
-} from "../../../src/shared/theme";
 import { useQrTokenMutation } from "../hooks/useAuthQueries";
 import { getAuthErrorMessage } from "../services/auth.service";
+import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
 import type { QrTokenResponse } from "../types/auth";
 import QrCodeMatrix from "./QrCodeMatrix";
 import StatusBadge from "./StatusBadge";
@@ -24,13 +19,15 @@ type Props = {
     accountActive: boolean;
 };
 
+const QR_SIZE = 196;
+
 export default function QrPassCard({ accountActive }: Props) {
     const { mutateAsync, isPending } = useQrTokenMutation();
     const [qrData, setQrData] = useState<QrTokenResponse | null>(null);
     const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
     const [secondsLeft, setSecondsLeft] = useState(0);
     const [errorText, setErrorText] = useState<string | null>(null);
-    const [usedMessage, setUsedMessage] = useState<string | null>(null);
+    const [expiredNotice, setExpiredNotice] = useState<string | null>(null);
     const fetchingRef = useRef(false);
     const mountedRef = useRef(true);
 
@@ -48,29 +45,33 @@ export default function QrPassCard({ accountActive }: Props) {
 
         fetchingRef.current = true;
         setErrorText(null);
-        setUsedMessage(null);
+        // Xóa mã cũ ngay khi làm mới để không hiển thị mã hết hạn như mã hợp lệ.
+        setQrData(null);
+        setDeadlineMs(null);
+        setSecondsLeft(0);
 
         try {
             const nextQr = await mutateAsync();
             if (!mountedRef.current) return;
 
-            setQrData(nextQr);
+            const validTtl = nextQr.ttl_seconds > 0 ? nextQr.ttl_seconds : 30;
             const serverRemaining = Math.ceil(
                 (new Date(nextQr.expires_at).getTime() - Date.now()) / 1000
             );
-            // Tránh vòng lặp refresh liên tục khi đồng hồ thiết bị lệch so với server.
-            const validTtl =
-                nextQr.ttl_seconds > 0 ? nextQr.ttl_seconds : 30;
             const initialRemaining =
                 Number.isFinite(serverRemaining) &&
                 serverRemaining > 0 &&
                 serverRemaining <= validTtl
                     ? serverRemaining
                     : validTtl;
+
+            setQrData(nextQr);
+            setExpiredNotice(null);
             setDeadlineMs(Date.now() + initialRemaining * 1000);
             setSecondsLeft(initialRemaining);
         } catch (error) {
             if (!mountedRef.current) return;
+            setQrData(null);
             setDeadlineMs(null);
             setSecondsLeft(0);
             setErrorText(getAuthErrorMessage(error));
@@ -85,7 +86,7 @@ export default function QrPassCard({ accountActive }: Props) {
         }
     }, [accountActive, fetchNewQr]);
 
-    // Đếm ngược ttl_seconds và tự cấp mã mới khi hết hạn (UC-03); dừng nếu đang có lỗi.
+    // Tự động ẩn mã hết hạn và cấp mã mới (UC-03); dừng nếu đang lỗi để tránh spam request.
     useEffect(() => {
         if (!qrData || !deadlineMs || !accountActive || errorText) {
             return;
@@ -99,6 +100,9 @@ export default function QrPassCard({ accountActive }: Props) {
             setSecondsLeft(remaining);
 
             if (remaining === 0 && !fetchingRef.current) {
+                setExpiredNotice("Mã cũ đã hết hạn — đang cấp mã mới...");
+                setQrData(null);
+                setDeadlineMs(null);
                 void fetchNewQr();
             }
         }, 1000);
@@ -106,14 +110,18 @@ export default function QrPassCard({ accountActive }: Props) {
         return () => clearInterval(intervalId);
     }, [accountActive, deadlineMs, errorText, fetchNewQr, qrData]);
 
+    const isQrValid = Boolean(
+        accountActive && qrData && deadlineMs && secondsLeft > 0 && !errorText
+    );
     const ttl = qrData?.ttl_seconds ?? 30;
-    const progress = ttl > 0 ? Math.min(1, Math.max(0, secondsLeft / ttl)) : 0;
-    const isLowTime = secondsLeft > 0 && secondsLeft <= 7;
+    const progress =
+        isQrValid && ttl > 0 ? Math.min(1, Math.max(0, secondsLeft / ttl)) : 0;
+    const isLowTime = isQrValid && secondsLeft <= 7;
 
     function handleSimulateExpired() {
-        setDeadlineMs(null);
-        setSecondsLeft(0);
-        setUsedMessage("Mã cũ đã hết hạn / đã sử dụng — đang cấp mã mới...");
+        setExpiredNotice(
+            "Mã cũ đã hết hạn / đã sử dụng — không còn hợp lệ, đang cấp mã mới..."
+        );
         void fetchNewQr();
     }
 
@@ -124,7 +132,7 @@ export default function QrPassCard({ accountActive }: Props) {
                     <Ionicons
                         name="qr-code-outline"
                         size={20}
-                        color={colors.primary}
+                        color={authColors.primary}
                     />
                     <Text style={styles.title}>Mã QR động thay thẻ</Text>
                 </View>
@@ -133,14 +141,16 @@ export default function QrPassCard({ accountActive }: Props) {
                     label={
                         !accountActive
                             ? "Không khả dụng"
-                            : secondsLeft > 0
-                              ? `Còn ${secondsLeft}s`
-                              : "Đang làm mới"
+                            : errorText
+                              ? "Lỗi tải mã"
+                              : isQrValid
+                                ? `Còn ${secondsLeft}s`
+                                : "Hết hạn / làm mới"
                     }
                     tone={
-                        !accountActive
+                        !accountActive || errorText
                             ? "error"
-                            : isLowTime
+                            : isLowTime || !isQrValid
                               ? "warning"
                               : "success"
                     }
@@ -148,16 +158,16 @@ export default function QrPassCard({ accountActive }: Props) {
             </View>
 
             <Text style={styles.hint}>
-                Mã do máy chủ cấp, chỉ dùng một lần tại quầy hoặc kiosk tự phục vụ
-                và tự động làm mới khi hết hạn.
+                Đưa mã này trước đầu đọc tại quầy hoặc máy tự phục vụ. Mã chỉ
+                dùng một lần và tự động đổi mới khi hết hạn.
             </Text>
 
             {!accountActive ? (
-                <View style={styles.noticeBox}>
+                <View style={styles.placeholderFrame}>
                     <Ionicons
                         name="lock-closed-outline"
-                        size={20}
-                        color={colors.error}
+                        size={36}
+                        color={authColors.error}
                     />
                     <Text style={styles.errorText}>
                         Tài khoản không ở trạng thái hoạt động nên không thể tạo
@@ -165,11 +175,11 @@ export default function QrPassCard({ accountActive }: Props) {
                     </Text>
                 </View>
             ) : errorText ? (
-                <View style={styles.noticeBox}>
+                <View style={styles.placeholderFrame}>
                     <Ionicons
                         name="alert-circle-outline"
-                        size={20}
-                        color={colors.error}
+                        size={36}
+                        color={authColors.error}
                     />
                     <Text style={styles.errorText}>{errorText}</Text>
                     <Pressable
@@ -180,54 +190,40 @@ export default function QrPassCard({ accountActive }: Props) {
                         <Text style={styles.retryText}>Thử lại</Text>
                     </Pressable>
                 </View>
+            ) : !isQrValid ? (
+                <View style={styles.placeholderFrame}>
+                    <ActivityIndicator
+                        size="large"
+                        color={authColors.primary}
+                    />
+                    <Text style={styles.placeholderText}>
+                        {expiredNotice ?? "Đang tạo mã QR hợp lệ mới..."}
+                    </Text>
+                </View>
             ) : (
                 <View style={styles.qrArea}>
-                    {isPending && !qrData ? (
-                        <View style={styles.loadingBox}>
-                            <ActivityIndicator
-                                size="large"
-                                color={colors.primary}
-                            />
-                            <Text style={styles.loadingText}>
-                                Đang lấy mã QR từ máy chủ...
-                            </Text>
-                        </View>
-                    ) : (
-                        <>
-                            <QrCodeMatrix
-                                value={qrData?.qr_payload ?? ""}
-                                dimmed={isPending || secondsLeft === 0}
-                            />
+                    <QrCodeMatrix
+                        value={qrData?.qr_payload ?? ""}
+                        size={QR_SIZE}
+                    />
 
-                            <View style={styles.progressTrack}>
-                                <View
-                                    style={[
-                                        styles.progressBar,
-                                        {
-                                            width: `${progress * 100}%`,
-                                            backgroundColor: isLowTime
-                                                ? colors.accent
-                                                : colors.primary,
-                                        },
-                                    ]}
-                                />
-                            </View>
+                    <View style={styles.progressTrack}>
+                        <View
+                            style={[
+                                styles.progressBar,
+                                {
+                                    width: `${progress * 100}%`,
+                                    backgroundColor: isLowTime
+                                        ? authColors.gold
+                                        : authColors.primary,
+                                },
+                            ]}
+                        />
+                    </View>
 
-                            {qrData ? (
-                                <Text style={styles.payloadText}>
-                                    {qrData.qr_payload}
-                                </Text>
-                            ) : null}
-
-                            {usedMessage ? (
-                                <Text style={styles.usedText}>{usedMessage}</Text>
-                            ) : null}
-
-                            <Text style={styles.previewNote}>
-                                Bản xem trước UI (chưa gắn thư viện QR SVG native).
-                            </Text>
-                        </>
-                    )}
+                    <Text selectable style={styles.payloadText}>
+                        {qrData?.qr_payload}
+                    </Text>
                 </View>
             )}
 
@@ -245,7 +241,7 @@ export default function QrPassCard({ accountActive }: Props) {
                         <Ionicons
                             name="refresh-outline"
                             size={16}
-                            color={colors.surface}
+                            color={authColors.surface}
                         />
                         <Text style={styles.primaryActionText}>
                             {isPending ? "Đang cấp mã..." : "Làm mới mã QR"}
@@ -263,7 +259,7 @@ export default function QrPassCard({ accountActive }: Props) {
                             ]}
                         >
                             <Text style={styles.secondaryActionText}>
-                                Mô phỏng hết hạn / đã dùng
+                                Mô phỏng mã hết hạn / đã quét
                             </Text>
                         </Pressable>
                     ) : null}
@@ -275,130 +271,122 @@ export default function QrPassCard({ accountActive }: Props) {
 
 const styles = StyleSheet.create({
     card: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.lg,
         borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.md,
-        gap: spacing.sm,
+        borderColor: authColors.border,
+        padding: authSpacing.md,
+        gap: authSpacing.sm + 2,
     },
     header: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: spacing.sm,
+        gap: authSpacing.sm,
+        flexWrap: "wrap",
     },
     titleRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.xs,
+        gap: authSpacing.xs,
     },
     title: {
-        fontSize: fontSize.md,
+        fontSize: authFontSize.md,
         fontWeight: "700",
-        color: colors.text,
+        color: authColors.text,
     },
     hint: {
-        fontSize: fontSize.xs,
-        color: colors.textSecondary,
+        fontSize: authFontSize.xs,
+        color: authColors.textSecondary,
         lineHeight: 18,
     },
     qrArea: {
         alignItems: "center",
-        gap: spacing.sm,
-        paddingVertical: spacing.sm,
+        gap: authSpacing.sm,
+        paddingVertical: authSpacing.xs,
     },
-    loadingBox: {
-        height: 200,
+    placeholderFrame: {
+        height: QR_SIZE + 44,
         alignItems: "center",
         justifyContent: "center",
-        gap: spacing.sm,
+        gap: authSpacing.sm,
+        backgroundColor: authColors.surfaceMuted,
+        borderRadius: authRadius.lg,
+        borderWidth: 1,
+        borderStyle: "dashed",
+        borderColor: authColors.border,
+        paddingHorizontal: authSpacing.lg,
     },
-    loadingText: {
-        fontSize: fontSize.sm,
-        color: colors.textSecondary,
+    placeholderText: {
+        fontSize: authFontSize.sm,
+        color: authColors.textSecondary,
+        textAlign: "center",
+        lineHeight: 20,
     },
     progressTrack: {
-        width: "80%",
+        width: "82%",
         height: 6,
-        borderRadius: radius.full,
-        backgroundColor: colors.border,
+        borderRadius: authRadius.full,
+        backgroundColor: authColors.divider,
         overflow: "hidden",
     },
     progressBar: {
         height: "100%",
-        borderRadius: radius.full,
+        borderRadius: authRadius.full,
     },
     payloadText: {
-        fontSize: fontSize.xs,
-        color: colors.textSecondary,
+        fontSize: authFontSize.xs,
+        color: authColors.textSecondary,
         fontVariant: ["tabular-nums"],
     },
-    usedText: {
-        fontSize: fontSize.xs,
-        color: colors.warning,
-        fontWeight: "600",
-        textAlign: "center",
-    },
-    previewNote: {
-        fontSize: 11,
-        color: colors.textSecondary,
-        fontStyle: "italic",
-        textAlign: "center",
-    },
-    noticeBox: {
-        alignItems: "center",
-        gap: spacing.sm,
-        padding: spacing.md,
-        borderRadius: radius.md,
-        backgroundColor: "#FEF2F2",
-    },
     errorText: {
-        fontSize: fontSize.sm,
-        color: colors.error,
+        fontSize: authFontSize.sm,
+        color: authColors.error,
         textAlign: "center",
+        lineHeight: 20,
     },
     retryButton: {
-        paddingVertical: spacing.xs,
-        paddingHorizontal: spacing.md,
-        borderRadius: radius.sm,
+        paddingVertical: authSpacing.xs + 2,
+        paddingHorizontal: authSpacing.md,
+        borderRadius: authRadius.full,
         borderWidth: 1,
-        borderColor: colors.error,
+        borderColor: authColors.error,
+        backgroundColor: authColors.surface,
     },
     retryText: {
-        color: colors.error,
-        fontSize: fontSize.sm,
-        fontWeight: "600",
+        color: authColors.error,
+        fontSize: authFontSize.xs,
+        fontWeight: "700",
     },
     actions: {
-        gap: spacing.xs,
+        gap: authSpacing.xs + 2,
     },
     primaryAction: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        gap: spacing.xs,
-        backgroundColor: colors.primary,
-        paddingVertical: spacing.sm + 2,
-        borderRadius: radius.md,
+        gap: authSpacing.xs,
+        backgroundColor: authColors.primary,
+        paddingVertical: authSpacing.sm + 4,
+        borderRadius: authRadius.full,
     },
     primaryActionText: {
-        color: colors.surface,
-        fontSize: fontSize.sm,
-        fontWeight: "600",
+        color: authColors.surface,
+        fontSize: authFontSize.sm,
+        fontWeight: "700",
     },
     secondaryAction: {
         alignItems: "center",
         justifyContent: "center",
-        paddingVertical: spacing.sm,
-        borderRadius: radius.md,
+        paddingVertical: authSpacing.sm + 2,
+        borderRadius: authRadius.full,
         borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceSecondary,
+        borderColor: authColors.border,
+        backgroundColor: authColors.surfaceMuted,
     },
     secondaryActionText: {
-        color: colors.textSecondary,
-        fontSize: fontSize.xs,
+        color: authColors.textSecondary,
+        fontSize: authFontSize.xs,
         fontWeight: "600",
     },
     disabled: {

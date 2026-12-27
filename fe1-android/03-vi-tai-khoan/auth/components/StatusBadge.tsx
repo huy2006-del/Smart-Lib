@@ -1,14 +1,14 @@
 import { StyleSheet, Text, View } from "react-native";
-import { colors, fontSize, radius, spacing } from "../../../src/shared/theme";
+import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
 
 export type BadgeTone = "neutral" | "success" | "warning" | "error" | "info";
 
 const TONE_STYLES: Record<BadgeTone, { bg: string; fg: string }> = {
-    neutral: { bg: "#ECEAE4", fg: colors.textSecondary },
-    success: { bg: "#DCFCE7", fg: colors.success },
-    warning: { bg: "#FEF3C7", fg: colors.warning },
-    error: { bg: "#FEE2E2", fg: colors.error },
-    info: { bg: colors.primaryLight, fg: colors.info },
+    neutral: { bg: authColors.surfaceMuted, fg: authColors.textSecondary },
+    success: { bg: authColors.successBg, fg: authColors.success },
+    warning: { bg: authColors.warningBg, fg: authColors.warning },
+    error: { bg: authColors.errorBg, fg: authColors.error },
+    info: { bg: authColors.infoBg, fg: authColors.info },
 };
 
 type Props = {
@@ -28,13 +28,13 @@ export default function StatusBadge({ label, tone = "neutral" }: Props) {
 
 const styles = StyleSheet.create({
     badge: {
-        paddingHorizontal: spacing.sm,
-        paddingVertical: spacing.xs,
-        borderRadius: radius.full,
+        paddingHorizontal: authSpacing.sm + 2,
+        paddingVertical: authSpacing.xs,
+        borderRadius: authRadius.full,
         alignSelf: "flex-start",
     },
     text: {
-        fontSize: fontSize.xs,
+        fontSize: authFontSize.xs,
         fontWeight: "600",
     },
 });

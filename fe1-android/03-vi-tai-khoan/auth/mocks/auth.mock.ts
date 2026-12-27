@@ -1,5 +1,6 @@
 import type {
     AuthRole,
+    CampusSummary,
     ConsentAcceptResponse,
     ConsentWithdrawResponse,
     CreateDataRequestPayload,
@@ -11,13 +12,21 @@ import type {
     UserProfile,
 } from "../types/auth";
 
-export const MOCK_CONSENT_VERSION = "v1.0";
 export const MOCK_QR_TTL_SECONDS = 30;
 const MOCK_CAMPUS_ID = "c1000000-0000-4000-8000-000000000001";
 
+export const mockCampuses: CampusSummary[] = [
+    { id: MOCK_CAMPUS_ID, code: "CS1", name: "Cơ sở 1" },
+    { id: "c1000000-0000-4000-8000-000000000002", code: "CS2", name: "Cơ sở 2" },
+    { id: "c1000000-0000-4000-8000-000000000003", code: "CS3", name: "Cơ sở 3" },
+];
+
 type MockDbState = {
     activeRole: AuthRole;
-    consentAccepted: boolean;
+    customEmail: string | null;
+    customName: string | null;
+    currentConsentVersion: string;
+    acceptedConsentVersion: string | null;
     consentAcceptedAt: string | null;
     consentWithdrawnAt: string | null;
     qrNonceCounter: number;
@@ -37,26 +46,27 @@ function createInitialRequests(): DataRequestItem[] {
             created_at: "2026-12-10T09:15:00Z",
             processed_at: "2026-12-11T14:20:00Z",
         },
-        {
-            id: "req-mock-002",
-            kind: "CORRECT",
-            status: "PENDING",
-            reason: "Cập nhật họ tên có dấu theo thẻ sinh viên mới",
-            note: null,
-            created_at: "2026-12-22T03:30:00Z",
-            processed_at: null,
-        },
     ];
 }
 
 const mockState: MockDbState = {
     activeRole: "student",
-    consentAccepted: true,
+    customEmail: null,
+    customName: null,
+    currentConsentVersion: "v1.0",
+    acceptedConsentVersion: "v1.0",
     consentAcceptedAt: "2026-12-01T02:00:00Z",
     consentWithdrawnAt: null,
     qrNonceCounter: 1,
     dataRequests: createInitialRequests(),
 };
+
+function isConsentValid(): boolean {
+    return (
+        mockState.acceptedConsentVersion === mockState.currentConsentVersion &&
+        mockState.consentWithdrawnAt === null
+    );
+}
 
 function makeNonce(counter: number): string {
     const rand = Math.random().toString(36).slice(2, 10);
@@ -68,8 +78,8 @@ function buildMockUser(role: AuthRole) {
         return {
             id: "u2000000-0000-4000-8000-000000000002",
             student_code: "GV-0042",
-            email: "giangvien.demo@smartlib.edu.vn",
-            full_name: "ThS. Trần Hoàng Nam",
+            email: mockState.customEmail ?? "giangvien.demo@ut.edu.vn",
+            full_name: mockState.customName ?? "ThS. Trần Hoàng Nam",
             user_group: "LECTURER",
             status: "ACTIVE",
             home_campus_id: MOCK_CAMPUS_ID,
@@ -84,8 +94,8 @@ function buildMockUser(role: AuthRole) {
     return {
         id: "u1000000-0000-4000-8000-000000000001",
         student_code: "2251010099",
-        email: "dat.nguyen@ut.edu.vn",
-        full_name: "Nguyễn Thành Đạt",
+        email: mockState.customEmail ?? "dat.nguyen@ut.edu.vn",
+        full_name: mockState.customName ?? "Nguyễn Thành Đạt",
         user_group: "STUDENT",
         status: "ACTIVE",
         home_campus_id: MOCK_CAMPUS_ID,
@@ -99,6 +109,26 @@ function buildMockUser(role: AuthRole) {
 
 export function setMockRole(role: AuthRole) {
     mockState.activeRole = role;
+    mockState.customEmail = null;
+    mockState.customName = null;
+}
+
+export function setMockNeedsConsent(needsConsent: boolean) {
+    if (needsConsent) {
+        mockState.acceptedConsentVersion = null;
+        mockState.consentWithdrawnAt = null;
+    } else {
+        mockState.acceptedConsentVersion = mockState.currentConsentVersion;
+        mockState.consentAcceptedAt = new Date().toISOString();
+        mockState.consentWithdrawnAt = null;
+    }
+}
+
+export function bumpMockConsentVersion(): string {
+    const num = parseFloat(mockState.currentConsentVersion.replace(/^v/i, ""));
+    const next = Number.isFinite(num) ? `v${(num + 1).toFixed(1)}` : "v2.0";
+    mockState.currentConsentVersion = next;
+    return next;
 }
 
 export function getMockScenarioError(scenario: MockLoginScenario): string | null {
@@ -106,7 +136,7 @@ export function getMockScenarioError(scenario: MockLoginScenario): string | null
         case "CANCELLED":
             return "Bạn đã hủy đăng nhập Google.";
         case "DOMAIN_NOT_ALLOWED":
-            return "Email không thuộc tên miền trường được phép (@ut.edu.vn / @smartlib.edu.vn).";
+            return "Email không thuộc tên miền trường được phép (@ut.edu.vn).";
         case "ACCOUNT_LOCKED":
             return "Tài khoản của bạn đang bị khóa. Vui lòng liên hệ thủ thư để được hỗ trợ.";
         case "SESSION_EXPIRED":
@@ -116,18 +146,28 @@ export function getMockScenarioError(scenario: MockLoginScenario): string | null
     }
 }
 
-export function buildMockSession(role: AuthRole): SessionResponse {
+export function buildMockSession(
+    role: AuthRole,
+    overrides?: { email?: string; fullName?: string }
+): SessionResponse {
     mockState.activeRole = role;
+    if (overrides?.email) {
+        mockState.customEmail = overrides.email;
+    }
+    if (overrides?.fullName) {
+        mockState.customName = overrides.fullName;
+    }
+
     const user = buildMockUser(role);
-    const consentRequired = !mockState.consentAccepted;
+    const consentOk = isConsentValid();
 
     return {
         user,
         role: role === "lecturer" ? "LECTURER" : null,
-        can_borrow: mockState.consentAccepted,
-        can_print: mockState.consentAccepted,
-        consent_required: consentRequired,
-        consent_version: MOCK_CONSENT_VERSION,
+        can_borrow: consentOk,
+        can_print: consentOk,
+        consent_required: !consentOk,
+        consent_version: mockState.currentConsentVersion,
         access_token: `mock-access-${role}`,
         refresh_token: `mock-refresh-${role}`,
         expires_in: 900,
@@ -139,10 +179,10 @@ export function buildMockSession(role: AuthRole): SessionResponse {
 export function buildMockProfile(role?: AuthRole): UserProfile {
     const resolvedRole = role ?? mockState.activeRole;
     const user = buildMockUser(resolvedRole);
-    const consentRequired = !mockState.consentAccepted;
+    const consentOk = isConsentValid();
     const blockReasons: string[] = [];
 
-    if (consentRequired) {
+    if (!consentOk) {
         blockReasons.push("CONSENT_REQUIRED");
     }
 
@@ -150,22 +190,16 @@ export function buildMockProfile(role?: AuthRole): UserProfile {
         user,
         role: resolvedRole === "lecturer" ? "LECTURER" : null,
         campus_ids: [MOCK_CAMPUS_ID],
-        can_borrow: !consentRequired,
-        can_print: !consentRequired,
-        consent_required: consentRequired,
-        consent_version: MOCK_CONSENT_VERSION,
+        can_borrow: consentOk,
+        can_print: consentOk,
+        consent_required: !consentOk,
+        consent_version: mockState.currentConsentVersion,
         borrow_block_reasons: blockReasons,
         cards: [
             {
                 id: "card-mock-01",
-                card_type: "BARCODE",
-                card_value: resolvedRole === "lecturer" ? "GV004288" : "SV2251010099",
-                active: true,
-            },
-            {
-                id: "card-mock-02",
-                card_type: "NFC",
-                card_value: resolvedRole === "lecturer" ? "04:B2:18:C9" : "04:A1:77:F2",
+                card_type: "MAGNETIC",
+                card_value: resolvedRole === "lecturer" ? "004288" : "2251013381",
                 active: true,
             },
         ],
@@ -173,13 +207,13 @@ export function buildMockProfile(role?: AuthRole): UserProfile {
 }
 
 export function mockAcceptConsent(version: string): ConsentAcceptResponse {
-    if (version !== MOCK_CONSENT_VERSION) {
+    if (version !== mockState.currentConsentVersion) {
         throw new Error(
-            `Phiên bản đồng ý không khớp. Phiên bản hiện hành là ${MOCK_CONSENT_VERSION}.`
+            `Phiên bản đồng ý không khớp. Phiên bản hiện hành là ${mockState.currentConsentVersion}.`
         );
     }
 
-    mockState.consentAccepted = true;
+    mockState.acceptedConsentVersion = version;
     mockState.consentAcceptedAt = new Date().toISOString();
     mockState.consentWithdrawnAt = null;
 
@@ -190,11 +224,10 @@ export function mockAcceptConsent(version: string): ConsentAcceptResponse {
 }
 
 export function mockWithdrawConsent(): ConsentWithdrawResponse {
-    if (!mockState.consentAccepted) {
+    if (!isConsentValid()) {
         throw new Error("Bạn chưa đồng ý hoặc đã rút đồng ý trước đó.");
     }
 
-    mockState.consentAccepted = false;
     mockState.consentWithdrawnAt = new Date().toISOString();
     mockState.dataRequests.unshift({
         id: `req-mock-${Date.now()}`,
@@ -239,7 +272,7 @@ export function mockCreateDataRequest(
 
     if (hasPending) {
         throw new Error(
-            "Bạn đã có một yêu cầu cùng loại đang chờ quản trị viên xử lý."
+            "Bạn đã có một yêu cầu xóa dữ liệu đang chờ quản trị viên xử lý."
         );
     }
 
@@ -287,8 +320,8 @@ export function mockBuildDataExport(role?: AuthRole): DataExportResponse {
         },
         cards: [
             {
-                card_type: "BARCODE",
-                card_value: resolvedRole === "lecturer" ? "GV004288" : "SV2251010099",
+                card_type: "MAGNETIC",
+                card_value: resolvedRole === "lecturer" ? "004288" : "2251013381",
                 active: true,
                 created_at: initialDate,
             },
@@ -296,7 +329,9 @@ export function mockBuildDataExport(role?: AuthRole): DataExportResponse {
         consents: mockState.consentAcceptedAt
             ? [
                   {
-                      consent_version: MOCK_CONSENT_VERSION,
+                      consent_version:
+                          mockState.acceptedConsentVersion ??
+                          mockState.currentConsentVersion,
                       accepted_at: mockState.consentAcceptedAt,
                       withdrawn_at: mockState.consentWithdrawnAt,
                   },
@@ -359,7 +394,10 @@ export function mockBuildDataExport(role?: AuthRole): DataExportResponse {
 }
 
 export function resetMockAuthState() {
-    mockState.consentAccepted = true;
+    mockState.customEmail = null;
+    mockState.customName = null;
+    mockState.currentConsentVersion = "v1.0";
+    mockState.acceptedConsentVersion = "v1.0";
     mockState.consentAcceptedAt = "2026-12-01T02:00:00Z";
     mockState.consentWithdrawnAt = null;
     mockState.qrNonceCounter = 1;

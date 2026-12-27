@@ -7,18 +7,7 @@ export type AccountStatus =
     | "INACTIVE"
     | "ANONYMIZED";
 
-export type AuthErrorCode =
-    | "CANCELLED"
-    | "DOMAIN_NOT_ALLOWED"
-    | "ACCOUNT_LOCKED"
-    | "SESSION_EXPIRED"
-    | "NETWORK_ERROR"
-    | "NOT_CONFIGURED"
-    | "UNKNOWN";
-
 export type MockLoginScenario =
-    | "SUCCESS_STUDENT"
-    | "SUCCESS_LECTURER"
     | "CANCELLED"
     | "DOMAIN_NOT_ALLOWED"
     | "ACCOUNT_LOCKED"
@@ -69,6 +58,12 @@ export type UserProfile = BackendPermissions & {
     borrow_block_reasons: string[];
 };
 
+export type CampusSummary = {
+    id: string;
+    code: string;
+    name: string;
+};
+
 export type ConsentAcceptResponse = {
     accepted: boolean;
     consent_version: string;
@@ -86,12 +81,13 @@ export type QrTokenResponse = {
     ttl_seconds: number;
 };
 
-export type DataRequestKind = "DELETE" | "CORRECT";
+// BE1 POST /me/data-requests hiện chỉ hỗ trợ kind: "DELETE".
+export type DataRequestKind = "DELETE";
 export type DataRequestStatus = "PENDING" | "DONE" | "REJECTED";
 
 export type DataRequestItem = {
     id: string;
-    kind: DataRequestKind | "EXPORT" | "WITHDRAW_CONSENT" | string;
+    kind: DataRequestKind | "EXPORT" | "WITHDRAW_CONSENT" | "CORRECT" | string;
     status: DataRequestStatus | string;
     reason: string | null;
     note: string | null;
@@ -217,6 +213,7 @@ export type AuthUserSummary = {
     backendRole: string | null;
     userGroup: string;
     status: AccountStatus | string;
+    homeCampusId: string | null;
     canBorrow: boolean;
     canPrint: boolean;
     consentRequired: boolean;

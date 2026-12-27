@@ -7,6 +7,7 @@ import {
     buildMockSession,
     mockAcceptConsent,
     mockBuildDataExport,
+    mockCampuses,
     mockCreateDataRequest,
     mockCreateQrToken,
     mockGetDataRequests,
@@ -17,6 +18,7 @@ import type {
     AuthRole,
     AuthUserSummary,
     BackendPermissions,
+    CampusSummary,
     ConsentAcceptResponse,
     ConsentWithdrawResponse,
     CreateDataRequestPayload,
@@ -24,6 +26,7 @@ import type {
     DataRequestItem,
     QrTokenResponse,
     SessionResponse,
+    UserCard,
     UserProfile,
 } from "../types/auth";
 
@@ -40,11 +43,17 @@ const BLOCK_REASON_LABELS: Record<string, string> = {
 };
 
 const ACCOUNT_STATUS_LABELS: Record<string, string> = {
-    ACTIVE: "Hoạt động",
+    ACTIVE: "Đang hoạt động",
     LOCKED: "Đã khóa",
     GRADUATED: "Đã tốt nghiệp",
     INACTIVE: "Không hoạt động",
     ANONYMIZED: "Đã ẩn danh hóa",
+};
+
+const CARD_TYPE_LABELS: Record<string, string> = {
+    MAGNETIC: "Thẻ từ",
+    NFC: "NFC",
+    BARCODE: "Mã vạch",
 };
 
 export function mapAccountStatusLabel(status: string): string {
@@ -53,6 +62,16 @@ export function mapAccountStatusLabel(status: string): string {
 
 export function mapBlockReasonLabel(code: string): string {
     return BLOCK_REASON_LABELS[code] ?? `Điều kiện chặn: ${code}`;
+}
+
+export function formatLinkedCardSummary(cards?: UserCard[]): string {
+    if (!cards || cards.length === 0) {
+        return "Chưa liên kết";
+    }
+    const activeCard = cards.find((c) => c.active) ?? cards[0];
+    const typeLabel = CARD_TYPE_LABELS[activeCard.card_type] ?? activeCard.card_type;
+    const tail = activeCard.card_value.slice(-4);
+    return `${typeLabel} ••${tail}`;
 }
 
 export function mapBackendRoleToAppRole(
@@ -88,6 +107,7 @@ export function toAuthUserSummary(data: BackendPermissions): AuthUserSummary {
         backendRole: data.role,
         userGroup: data.user.user_group,
         status: data.user.status,
+        homeCampusId: data.user.home_campus_id,
         canBorrow: data.can_borrow,
         canPrint: data.can_print,
         consentRequired: data.consent_required,
@@ -131,6 +151,46 @@ export async function loginWithGoogle(
     return response.data;
 }
 
+/**
+ * Đăng nhập thử qua POST /auth/dev-login (BE1 chỉ bật khi AUTH_DEV_LOGIN=true).
+ */
+export async function loginWithDevApi(
+    email: string,
+    fullName?: string
+): Promise<SessionResponse> {
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+        throw new Error("Vui lòng nhập email hợp lệ.");
+    }
+
+    if (env.dataMode === "mock") {
+        await sleep(250);
+        const role: AuthRole = trimmedEmail.includes("gv") ||
+            trimmedEmail.includes("lecturer")
+            ? "lecturer"
+            : "student";
+        return buildMockSession(role, {
+            email: trimmedEmail,
+            fullName: fullName?.trim() || undefined,
+        });
+    }
+
+    try {
+        const response = await api.post<SessionResponse>("/auth/dev-login", {
+            email: trimmedEmail,
+            full_name: fullName?.trim() || null,
+        });
+        return response.data;
+    } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 404) {
+            throw new Error(
+                "BE1 chưa bật endpoint /auth/dev-login trên môi trường này (AUTH_DEV_LOGIN=false)."
+            );
+        }
+        throw error;
+    }
+}
+
 export async function refreshAuthToken(
     refreshToken: string
 ): Promise<SessionResponse> {
@@ -151,7 +211,7 @@ export async function refreshAuthToken(
 
     const baseUrl = env.apiBaseUrl.replace(/\/+$/, "");
 
-    // Gọi axios riêng để không đi qua interceptor Bearer và tránh vòng lặp retry.
+    // Gọi axios riêng để tránh vòng lặp qua interceptor của client dùng chung.
     const response = await axios.post<SessionResponse>(
         `${baseUrl}/auth/refresh`,
         { refresh_token: refreshToken },
@@ -176,6 +236,17 @@ export async function getMyProfile(
     }
 
     const response = await api.get<UserProfile>("/me", { signal });
+    return response.data;
+}
+
+export async function getCampusesList(
+    signal?: AbortSignal
+): Promise<CampusSummary[]> {
+    if (env.dataMode === "mock") {
+        return mockCampuses;
+    }
+
+    const response = await api.get<CampusSummary[]>("/campuses", { signal });
     return response.data;
 }
 
@@ -252,14 +323,8 @@ export async function createDataRequest(
         return mockCreateDataRequest(payload);
     }
 
-    if (payload.kind === "CORRECT") {
-        throw new Error(
-            "BE1 hiện chỉ hỗ trợ yêu cầu DELETE trên POST /me/data-requests. Yêu cầu CORRECT cần chốt lại với BE1 (xem ghi chú PR)."
-        );
-    }
-
     const response = await api.post<DataRequestItem>("/me/data-requests", {
-        kind: payload.kind,
+        kind: "DELETE",
         reason: payload.reason?.trim() || undefined,
     });
     return response.data;

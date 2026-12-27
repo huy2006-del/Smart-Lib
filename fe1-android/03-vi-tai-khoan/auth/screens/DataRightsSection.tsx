@@ -10,13 +10,6 @@ import {
     View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { env } from "../../../src/shared/config/env";
-import {
-    colors,
-    fontSize,
-    radius,
-    spacing,
-} from "../../../src/shared/theme";
 import DataRequestCard from "../components/DataRequestCard";
 import {
     useCreateDataRequest,
@@ -24,25 +17,18 @@ import {
     useMyDataRequests,
 } from "../hooks/useAuthQueries";
 import { getAuthErrorMessage } from "../services/auth.service";
-import type {
-    AuthRole,
-    DataExportResponse,
-    DataRequestKind,
-} from "../types/auth";
+import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
+import type { AuthRole, DataExportResponse } from "../types/auth";
 
 type Props = {
     role: AuthRole;
-    requestKind: DataRequestKind;
-    onChangeKind: (kind: DataRequestKind) => void;
-    requestReason: string;
+    deleteReason: string;
     onChangeReason: (value: string) => void;
 };
 
 export default function DataRightsSection({
     role,
-    requestKind,
-    onChangeKind,
-    requestReason,
+    deleteReason,
     onChangeReason,
 }: Props) {
     const requestsQuery = useMyDataRequests(true);
@@ -97,21 +83,19 @@ export default function DataRightsSection({
         }
     }
 
-    async function handleSubmitRequest() {
+    async function handleSubmitDeleteRequest() {
         if (createRequestMutation.isPending) return;
         setSubmitError(null);
         setSubmitSuccess(null);
 
         try {
             await createRequestMutation.mutateAsync({
-                kind: requestKind,
-                reason: requestReason.trim() || undefined,
+                kind: "DELETE",
+                reason: deleteReason.trim() || undefined,
             });
             onChangeReason("");
             setSubmitSuccess(
-                requestKind === "DELETE"
-                    ? "Đã gửi yêu cầu xóa dữ liệu. Quản trị viên sẽ xem xét và xử lý."
-                    : "Đã gửi yêu cầu chỉnh sửa dữ liệu. Quản trị viên sẽ xem xét và xử lý."
+                "Đã gửi yêu cầu xóa dữ liệu. Quản trị viên sẽ xem xét và phản hồi."
             );
         } catch (error) {
             setSubmitError(getAuthErrorMessage(error));
@@ -124,22 +108,22 @@ export default function DataRightsSection({
 
     return (
         <View style={styles.container}>
-            {/* UC-22: Xem & tải dữ liệu cá nhân dạng JSON */}
+            {/* UC-22: Xem & xuất dữ liệu cá nhân dạng JSON */}
             <View style={styles.card}>
                 <View style={styles.headerRow}>
                     <Ionicons
                         name="download-outline"
                         size={20}
-                        color={colors.primary}
+                        color={authColors.primary}
                     />
                     <Text style={styles.cardTitle}>
-                        Xuất dữ liệu cá nhân (UC-22)
+                        Xem & xuất dữ liệu (UC-22)
                     </Text>
                 </View>
 
                 <Text style={styles.hint}>
-                    Xem và tải bản sao JSON toàn bộ dữ liệu cá nhân hệ thống đang
-                    lưu (không gồm nội dung file in).
+                    Xem trước và tải bản sao JSON toàn bộ dữ liệu cá nhân hệ
+                    thống đang lưu (không bao gồm nội dung file in).
                 </Text>
 
                 {exportError ? (
@@ -158,7 +142,7 @@ export default function DataRightsSection({
                         ]}
                     >
                         {exportMutation.isPending ? (
-                            <ActivityIndicator color={colors.surface} />
+                            <ActivityIndicator color={authColors.surface} />
                         ) : (
                             <Text style={styles.primaryButtonText}>
                                 {exportJson
@@ -180,10 +164,10 @@ export default function DataRightsSection({
                             <Ionicons
                                 name="share-outline"
                                 size={16}
-                                color={colors.primary}
+                                color={authColors.primary}
                             />
                             <Text style={styles.secondaryButtonText}>
-                                Chia sẻ / Tải
+                                Tải / Chia sẻ
                             </Text>
                         </Pressable>
                     ) : null}
@@ -192,84 +176,39 @@ export default function DataRightsSection({
                 {formattedJson ? (
                     <View style={styles.jsonBox}>
                         <Text selectable style={styles.jsonText}>
-                            {formattedJson.length > 2200
-                                ? `${formattedJson.slice(0, 2200)}\n... (nhấn "Chia sẻ / Tải" để xem đầy đủ)`
+                            {formattedJson.length > 2400
+                                ? `${formattedJson.slice(0, 2400)}\n... (nhấn "Tải / Chia sẻ" để xem đầy đủ)`
                                 : formattedJson}
                         </Text>
                     </View>
                 ) : null}
             </View>
 
-            {/* UC-24: Gửi yêu cầu CORRECT / DELETE */}
+            {/* UC-24: Yêu cầu xóa dữ liệu (chỉ DELETE theo BE1 hiện tại) */}
             <View style={styles.card}>
                 <View style={styles.headerRow}>
                     <Ionicons
-                        name="document-text-outline"
+                        name="trash-outline"
                         size={20}
-                        color={colors.primary}
+                        color={authColors.error}
                     />
                     <Text style={styles.cardTitle}>
-                        Yêu cầu chỉnh sửa / xóa dữ liệu (UC-24)
+                        Yêu cầu xóa dữ liệu (UC-24)
                     </Text>
                 </View>
 
                 <Text style={styles.hint}>
-                    Chỉ quản trị viên mới có quyền duyệt yêu cầu. Ứng dụng không
-                    tự xóa tài khoản hoặc dữ liệu giao dịch.
+                    Chỉ quản trị viên mới có quyền duyệt yêu cầu ẩn danh hóa /
+                    xóa khi bạn không còn sách đang mượn, phạt chưa trả hoặc
+                    lệnh in chờ xử lý. Yêu cầu chỉnh sửa dữ liệu chưa được triển
+                    khai do BE1 chưa hỗ trợ.
                 </Text>
 
-                <View style={styles.segmentRow}>
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => onChangeKind("DELETE")}
-                        style={[
-                            styles.segment,
-                            requestKind === "DELETE" && styles.segmentActive,
-                        ]}
-                    >
-                        <Text
-                            style={[
-                                styles.segmentText,
-                                requestKind === "DELETE" &&
-                                    styles.segmentTextActive,
-                            ]}
-                        >
-                            Xóa dữ liệu
-                        </Text>
-                    </Pressable>
-
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => onChangeKind("CORRECT")}
-                        style={[
-                            styles.segment,
-                            requestKind === "CORRECT" && styles.segmentActive,
-                        ]}
-                    >
-                        <Text
-                            style={[
-                                styles.segmentText,
-                                requestKind === "CORRECT" &&
-                                    styles.segmentTextActive,
-                            ]}
-                        >
-                            Chỉnh sửa
-                        </Text>
-                    </Pressable>
-                </View>
-
-                {env.dataMode === "api" && requestKind === "CORRECT" ? (
-                    <Text style={styles.warningNote}>
-                        Lưu ý: BE1 hiện mới mở loại DELETE trên POST
-                        /me/data-requests; loại CORRECT đang chờ chốt với BE1.
-                    </Text>
-                ) : null}
-
                 <TextInput
-                    value={requestReason}
+                    value={deleteReason}
                     onChangeText={onChangeReason}
-                    placeholder="Nhập lý do gửi yêu cầu (tùy chọn)..."
-                    placeholderTextColor={colors.textSecondary}
+                    placeholder="Nhập lý do yêu cầu xóa dữ liệu (tùy chọn)..."
+                    placeholderTextColor={authColors.textSecondary}
                     multiline
                     numberOfLines={3}
                     maxLength={1000}
@@ -287,26 +226,24 @@ export default function DataRightsSection({
                 <Pressable
                     accessibilityRole="button"
                     disabled={createRequestMutation.isPending}
-                    onPress={() => void handleSubmitRequest()}
+                    onPress={() => void handleSubmitDeleteRequest()}
                     style={({ pressed }) => [
-                        styles.primaryButton,
+                        styles.dangerButton,
                         (createRequestMutation.isPending || pressed) &&
                             styles.disabled,
                     ]}
                 >
                     {createRequestMutation.isPending ? (
-                        <ActivityIndicator color={colors.surface} />
+                        <ActivityIndicator color={authColors.surface} />
                     ) : (
                         <Text style={styles.primaryButtonText}>
-                            {requestKind === "DELETE"
-                                ? "Gửi yêu cầu xóa dữ liệu"
-                                : "Gửi yêu cầu chỉnh sửa"}
+                            Gửi yêu cầu xóa dữ liệu
                         </Text>
                     )}
                 </Pressable>
             </View>
 
-            {/* Danh sách yêu cầu đã gửi */}
+            {/* Lịch sử yêu cầu */}
             <View style={styles.card}>
                 <View style={styles.listHeader}>
                     <Text style={styles.cardTitle}>Lịch sử yêu cầu</Text>
@@ -324,7 +261,7 @@ export default function DataRightsSection({
                 </View>
 
                 {requestsQuery.isLoading ? (
-                    <ActivityIndicator color={colors.primary} />
+                    <ActivityIndicator color={authColors.primary} />
                 ) : requestsQuery.isError ? (
                     <View style={styles.stateBox}>
                         <Text style={styles.errorText}>
@@ -356,20 +293,20 @@ export default function DataRightsSection({
 
 const styles = StyleSheet.create({
     container: {
-        gap: spacing.md,
+        gap: authSpacing.md,
     },
     card: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.lg,
         borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.md,
-        gap: spacing.sm,
+        borderColor: authColors.border,
+        padding: authSpacing.md,
+        gap: authSpacing.sm + 2,
     },
     headerRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.xs,
+        gap: authSpacing.xs,
     },
     listHeader: {
         flexDirection: "row",
@@ -377,145 +314,119 @@ const styles = StyleSheet.create({
         justifyContent: "space-between",
     },
     cardTitle: {
-        fontSize: fontSize.md,
+        fontSize: authFontSize.md,
         fontWeight: "700",
-        color: colors.text,
+        color: authColors.text,
     },
     hint: {
-        fontSize: fontSize.xs,
-        color: colors.textSecondary,
+        fontSize: authFontSize.xs,
+        color: authColors.textSecondary,
         lineHeight: 18,
     },
     buttonRow: {
         flexDirection: "row",
-        gap: spacing.sm,
+        gap: authSpacing.sm,
     },
     primaryButton: {
         flex: 1,
-        backgroundColor: colors.primary,
-        paddingVertical: spacing.sm + 2,
-        paddingHorizontal: spacing.md,
-        borderRadius: radius.md,
+        backgroundColor: authColors.primary,
+        paddingVertical: authSpacing.sm + 4,
+        paddingHorizontal: authSpacing.md,
+        borderRadius: authRadius.full,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    dangerButton: {
+        backgroundColor: authColors.error,
+        paddingVertical: authSpacing.sm + 4,
+        paddingHorizontal: authSpacing.md,
+        borderRadius: authRadius.full,
         alignItems: "center",
         justifyContent: "center",
     },
     primaryButtonText: {
-        color: colors.surface,
-        fontSize: fontSize.sm,
+        color: authColors.surface,
+        fontSize: authFontSize.sm,
         fontWeight: "700",
     },
     secondaryButton: {
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.xs,
+        gap: authSpacing.xs,
         borderWidth: 1,
-        borderColor: colors.primary,
-        borderRadius: radius.md,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm + 2,
+        borderColor: authColors.primary,
+        borderRadius: authRadius.full,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: authSpacing.sm + 2,
     },
     secondaryButtonText: {
-        color: colors.primary,
-        fontSize: fontSize.sm,
+        color: authColors.primary,
+        fontSize: authFontSize.sm,
         fontWeight: "700",
     },
     jsonBox: {
-        backgroundColor: "#0F172A",
-        borderRadius: radius.md,
-        padding: spacing.sm,
+        backgroundColor: "#142322",
+        borderRadius: authRadius.md,
+        padding: authSpacing.sm + 2,
     },
     jsonText: {
-        color: "#E2E8F0",
+        color: "#E8F1EF",
         fontSize: 11,
         lineHeight: 16,
         fontFamily: "monospace",
     },
-    segmentRow: {
-        flexDirection: "row",
-        gap: spacing.xs,
-    },
-    segment: {
-        flex: 1,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceSecondary,
-        borderRadius: radius.md,
-        paddingVertical: spacing.sm,
-        alignItems: "center",
-    },
-    segmentActive: {
-        borderColor: colors.primary,
-        backgroundColor: colors.primaryLight,
-    },
-    segmentText: {
-        fontSize: fontSize.sm,
-        fontWeight: "600",
-        color: colors.textSecondary,
-    },
-    segmentTextActive: {
-        color: colors.primary,
-        fontWeight: "700",
-    },
-    warningNote: {
-        fontSize: fontSize.xs,
-        color: colors.warning,
-        backgroundColor: "#FEF3C7",
-        borderRadius: radius.sm,
-        padding: spacing.xs + 2,
-        lineHeight: 17,
-    },
     input: {
         borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        backgroundColor: colors.surfaceSecondary,
-        padding: spacing.sm,
-        minHeight: 78,
+        borderColor: authColors.border,
+        borderRadius: authRadius.md,
+        backgroundColor: authColors.surfaceMuted,
+        padding: authSpacing.sm + 2,
+        minHeight: 80,
         textAlignVertical: "top",
-        fontSize: fontSize.sm,
-        color: colors.text,
+        fontSize: authFontSize.sm,
+        color: authColors.text,
     },
     errorText: {
-        fontSize: fontSize.xs,
-        color: colors.error,
+        fontSize: authFontSize.xs,
+        color: authColors.error,
         lineHeight: 18,
     },
     successText: {
-        fontSize: fontSize.xs,
-        color: colors.success,
+        fontSize: authFontSize.xs,
+        color: authColors.primary,
         lineHeight: 18,
         fontWeight: "600",
     },
     refreshLink: {
-        color: colors.info,
-        fontSize: fontSize.xs,
+        color: authColors.primary,
+        fontSize: authFontSize.xs,
         fontWeight: "700",
     },
     stateBox: {
         alignItems: "center",
-        gap: spacing.xs,
-        paddingVertical: spacing.sm,
+        gap: authSpacing.xs,
+        paddingVertical: authSpacing.sm,
     },
     retryButton: {
         borderWidth: 1,
-        borderColor: colors.error,
-        borderRadius: radius.sm,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.xs,
+        borderColor: authColors.error,
+        borderRadius: authRadius.full,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: authSpacing.xs,
     },
     retryText: {
-        color: colors.error,
-        fontSize: fontSize.xs,
+        color: authColors.error,
+        fontSize: authFontSize.xs,
         fontWeight: "600",
     },
     emptyText: {
-        fontSize: fontSize.sm,
-        color: colors.textSecondary,
+        fontSize: authFontSize.sm,
+        color: authColors.textSecondary,
         textAlign: "center",
-        paddingVertical: spacing.sm,
+        paddingVertical: authSpacing.sm,
     },
     list: {
-        gap: spacing.sm,
+        gap: authSpacing.sm,
     },
     disabled: {
         opacity: 0.6,

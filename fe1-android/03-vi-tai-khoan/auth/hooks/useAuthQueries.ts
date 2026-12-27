@@ -5,6 +5,7 @@ import {
     createDataRequest,
     createQrToken,
     exportPersonalData,
+    getCampusesList,
     getMyDataRequests,
     getMyProfile,
     withdrawConsent,
@@ -13,9 +14,8 @@ import {
 export const authQueryKeys = {
     all: ["auth"] as const,
     profile: (role?: AuthRole) => ["auth", "profile", role ?? "current"] as const,
-    qrToken: () => ["auth", "qr-token"] as const,
+    campuses: () => ["auth", "campuses"] as const,
     dataRequests: () => ["auth", "data-requests"] as const,
-    dataExport: () => ["auth", "data-export"] as const,
 };
 
 export function useMyProfile(role?: AuthRole, enabled = true) {
@@ -26,29 +26,58 @@ export function useMyProfile(role?: AuthRole, enabled = true) {
     });
 }
 
+export function useCampusesList(enabled = true) {
+    return useQuery({
+        queryKey: authQueryKeys.campuses(),
+        queryFn: ({ signal }) => getCampusesList(signal),
+        enabled,
+        staleTime: 5 * 60 * 1000,
+    });
+}
+
 export function useQrTokenMutation() {
     return useMutation({
         mutationFn: () => createQrToken(),
     });
 }
 
-export function useAcceptConsent() {
+/**
+ * Sau khi đồng ý xử lý dữ liệu, luôn gọi lại GET /me để cập nhật quyền mượn/in từ BE.
+ */
+export function useAcceptConsent(role?: AuthRole) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: (consentVersion: string) => acceptConsent(consentVersion),
-        onSuccess: () => {
+        mutationFn: async (consentVersion: string) => {
+            await acceptConsent(consentVersion);
+            return getMyProfile(role);
+        },
+        onSuccess: (updatedProfile) => {
+            queryClient.setQueryData(
+                authQueryKeys.profile(role),
+                updatedProfile
+            );
             queryClient.invalidateQueries({ queryKey: authQueryKeys.all });
         },
     });
 }
 
-export function useWithdrawConsent() {
+/**
+ * Sau khi rút đồng ý, luôn gọi lại GET /me để cập nhật quyền mượn/in từ BE.
+ */
+export function useWithdrawConsent(role?: AuthRole) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: () => withdrawConsent(),
-        onSuccess: () => {
+        mutationFn: async () => {
+            await withdrawConsent();
+            return getMyProfile(role);
+        },
+        onSuccess: (updatedProfile) => {
+            queryClient.setQueryData(
+                authQueryKeys.profile(role),
+                updatedProfile
+            );
             queryClient.invalidateQueries({ queryKey: authQueryKeys.all });
         },
     });

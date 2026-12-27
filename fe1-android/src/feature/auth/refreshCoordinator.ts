@@ -1,4 +1,5 @@
 import axios from "axios";
+import { registerClientAuthHandlers } from "../../shared/api/client";
 import {
     clearTokens,
     getTokens,
@@ -15,11 +16,29 @@ export type RefreshResult = {
 
 let inFlightRefresh: Promise<RefreshResult | null> | null = null;
 let onSessionExpiredHandler: ((message: string) => void) | null = null;
+let onSessionRefreshedHandler: ((session: SessionResponse) => void) | null =
+    null;
 
-export function registerSessionExpiredHandler(
-    handler: ((message: string) => void) | null
-) {
-    onSessionExpiredHandler = handler;
+export function registerSessionCallbacks(callbacks: {
+    onExpired: ((message: string) => void) | null;
+    onRefreshed?: ((session: SessionResponse) => void) | null;
+}) {
+    onSessionExpiredHandler = callbacks.onExpired;
+    onSessionRefreshedHandler = callbacks.onRefreshed ?? null;
+
+    if (callbacks.onExpired) {
+        registerClientAuthHandlers({
+            refreshAccessToken: async () => {
+                const result = await runSingleFlightRefresh();
+                return result?.accessToken ?? null;
+            },
+            onSessionExpired: (message) => {
+                onSessionExpiredHandler?.(message);
+            },
+        });
+    } else {
+        registerClientAuthHandlers(null);
+    }
 }
 
 /**
@@ -45,6 +64,8 @@ export async function runSingleFlightRefresh(): Promise<RefreshResult | null> {
                 refreshToken: session.refresh_token,
             });
 
+            onSessionRefreshedHandler?.(session);
+
             return {
                 accessToken: session.access_token,
                 refreshToken: session.refresh_token,
@@ -65,8 +86,7 @@ export async function runSingleFlightRefresh(): Promise<RefreshResult | null> {
 }
 
 /**
- * Thực thi tác vụ cần xác thực với tối đa 1 lần retry sau khi refresh token.
- * Nhóm trưởng có thể gọi lại coordinator này trong interceptor của shared/api/client.ts.
+ * Helper dùng lại cho các lời gọi cần retry tối đa 1 lần ngoài Axios interceptor.
  */
 export async function executeWithSingleRetry<T>(
     task: () => Promise<T>

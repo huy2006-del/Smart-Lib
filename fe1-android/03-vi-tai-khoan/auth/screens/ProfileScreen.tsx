@@ -1,42 +1,36 @@
 import { useState } from "react";
 import {
     ActivityIndicator,
+    Modal,
     Pressable,
     ScrollView,
     StyleSheet,
     Text,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useAuth } from "../../../src/feature/auth/AuthContext";
 import { env } from "../../../src/shared/config/env";
-import {
-    colors,
-    fontSize,
-    radius,
-    spacing,
-} from "../../../src/shared/theme";
 import ConsentCard from "../components/ConsentCard";
 import QrPassCard from "../components/QrPassCard";
-import StatusBadge from "../components/StatusBadge";
 import {
     useAcceptConsent,
+    useCampusesList,
     useMyProfile,
     useWithdrawConsent,
 } from "../hooks/useAuthQueries";
 import {
+    formatLinkedCardSummary,
     getAuthErrorMessage,
     mapAccountStatusLabel,
     mapBlockReasonLabel,
 } from "../services/auth.service";
-import { useAuthFlowState, type ProfileTab } from "../state/useAuthFlowState";
+import { useAuthFlowState } from "../state/useAuthFlowState";
+import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
 import DataRightsSection from "./DataRightsSection";
-
-const TABS: { id: ProfileTab; label: string }[] = [
-    { id: "overview", label: "Hồ sơ & QR" },
-    { id: "consent", label: "Đồng ý" },
-    { id: "data", label: "Dữ liệu" },
-];
 
 function getInitials(name: string): string {
     const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -46,27 +40,25 @@ function getInitials(name: string): string {
 }
 
 export default function ProfileScreen() {
+    const router = useRouter();
     const {
         user,
-        syncUserPermissions,
+        applyProfileFromServer,
+        simulateConsentVersionChange,
         simulateExpiredSession,
         signOut,
     } = useAuth();
 
-    const {
-        activeTab,
-        setActiveTab,
-        requestKind,
-        setRequestKind,
-        requestReason,
-        setRequestReason,
-    } = useAuthFlowState();
+    const { activeSheet, setActiveSheet, deleteReason, setDeleteReason } =
+        useAuthFlowState();
 
     const profileQuery = useMyProfile(user?.role, Boolean(user));
-    const acceptMutation = useAcceptConsent();
-    const withdrawMutation = useWithdrawConsent();
+    const campusesQuery = useCampusesList(Boolean(user));
+    const acceptMutation = useAcceptConsent(user?.role);
+    const withdrawMutation = useWithdrawConsent(user?.role);
 
     const [consentError, setConsentError] = useState<string | null>(null);
+    const [menuNotice, setMenuNotice] = useState<string | null>(null);
     const [signingOut, setSigningOut] = useState(false);
 
     const profile = profileQuery.data;
@@ -82,19 +74,23 @@ export default function ProfileScreen() {
     const consentVersion =
         profile?.consent_version ?? user?.consentVersion ?? "v1.0";
     const blockReasons = profile?.borrow_block_reasons ?? [];
+    const homeCampusId = profile?.user.home_campus_id ?? user?.homeCampusId;
+    const campusName =
+        campusesQuery.data?.find((c) => c.id === homeCampusId)?.name ??
+        (homeCampusId ? "Cơ sở chính" : "—");
+    const linkedCardText = formatLinkedCardSummary(profile?.cards);
+
+    const isLecturer = user?.role === "lecturer";
 
     async function handleAcceptConsent() {
         if (acceptMutation.isPending) return;
         setConsentError(null);
 
         try {
-            const res = await acceptMutation.mutateAsync(consentVersion);
-            syncUserPermissions({
-                consentRequired: !res.accepted,
-                consentVersion: res.consent_version,
-                canBorrow: isActive,
-                canPrint: isActive,
-            });
+            // Gọi POST /me/consents rồi gọi lại GET /me để cập nhật quyền thật từ BE.
+            const updatedProfile =
+                await acceptMutation.mutateAsync(consentVersion);
+            applyProfileFromServer(updatedProfile);
         } catch (error) {
             setConsentError(getAuthErrorMessage(error));
         }
@@ -105,15 +101,16 @@ export default function ProfileScreen() {
         setConsentError(null);
 
         try {
-            const res = await withdrawMutation.mutateAsync();
-            syncUserPermissions({
-                consentRequired: res.withdrawn,
-                canBorrow: res.can_borrow,
-                canPrint: res.can_print,
-            });
+            const updatedProfile = await withdrawMutation.mutateAsync();
+            applyProfileFromServer(updatedProfile);
         } catch (error) {
             setConsentError(getAuthErrorMessage(error));
         }
+    }
+
+    async function handleSimulateVersionBump() {
+        setActiveSheet("none");
+        await simulateConsentVersionChange();
     }
 
     async function handleSignOut() {
@@ -126,120 +123,179 @@ export default function ProfileScreen() {
         }
     }
 
+    const sheetTitle =
+        activeSheet === "qr"
+            ? "Mã QR thư viện"
+            : activeSheet === "consent"
+              ? "Đồng ý xử lý dữ liệu"
+              : "Dữ liệu cá nhân";
+
     return (
         <ScrollView
             style={styles.container}
             contentContainerStyle={styles.content}
         >
-            {/* Header hồ sơ */}
-            <View style={styles.headerCard}>
-                <View style={styles.headerTop}>
+            {/* Thẻ banner xanh teal có họa tiết trang sách mờ như ảnh mẫu */}
+            <View style={styles.heroBanner}>
+                <View pointerEvents="none" style={styles.heroBgSvg}>
+                    <Svg
+                        width="100%"
+                        height="100%"
+                        viewBox="0 0 360 128"
+                        preserveAspectRatio="none"
+                    >
+                        <Defs>
+                            <LinearGradient
+                                id="heroGrad"
+                                x1="0"
+                                y1="0"
+                                x2="1"
+                                y2="1"
+                            >
+                                <Stop offset="0" stopColor="#0D7571" />
+                                <Stop offset="1" stopColor="#064D4B" />
+                            </LinearGradient>
+                        </Defs>
+                        <Path
+                            d="M0,0 H360 V128 H0 Z"
+                            fill="url(#heroGrad)"
+                        />
+                        {/* Đường cong trang sách mở trang trí */}
+                        <Path
+                            d="M235,128 Q265,78 308,108 Q330,68 360,82"
+                            fill="none"
+                            stroke="rgba(255,255,255,0.22)"
+                            strokeWidth={1.6}
+                        />
+                        <Path
+                            d="M250,128 Q276,68 308,108 Q336,56 360,70"
+                            fill="none"
+                            stroke="rgba(255,255,255,0.16)"
+                            strokeWidth={1.2}
+                        />
+                        <Path
+                            d="M268,128 Q286,58 308,108 Q340,42 360,55"
+                            fill="none"
+                            stroke="rgba(255,255,255,0.12)"
+                            strokeWidth={1}
+                        />
+                        <Path
+                            d="M298,128 C302,110 306,104 308,108"
+                            fill="none"
+                            stroke="rgba(255,255,255,0.35)"
+                            strokeWidth={1.5}
+                        />
+                    </Svg>
+                </View>
+
+                <View style={styles.heroContent}>
                     <View style={styles.avatar}>
                         <Text style={styles.avatarText}>
                             {getInitials(displayName)}
                         </Text>
                     </View>
 
-                    <View style={styles.headerInfo}>
-                        <Text style={styles.name}>{displayName}</Text>
-                        <Text style={styles.email}>{displayEmail}</Text>
-                        <View style={styles.badges}>
-                            <StatusBadge
-                                label={
-                                    user?.role === "lecturer"
-                                        ? "Giảng viên"
-                                        : "Sinh viên"
-                                }
-                                tone="info"
+                    <View style={styles.heroDivider} />
+
+                    <View style={styles.heroInfo}>
+                        <Text style={styles.heroName} numberOfLines={1}>
+                            {displayName}
+                        </Text>
+                        <Text style={styles.heroEmail} numberOfLines={1}>
+                            {displayEmail}
+                        </Text>
+                        <View style={styles.statusPill}>
+                            <View
+                                style={[
+                                    styles.statusDot,
+                                    {
+                                        backgroundColor: isActive
+                                            ? "#E6F7F5"
+                                            : "#FECACA",
+                                    },
+                                ]}
                             />
-                            <StatusBadge
-                                label={mapAccountStatusLabel(status)}
-                                tone={isActive ? "success" : "error"}
-                            />
-                            <StatusBadge
-                                label={`Mã: ${studentCode}`}
-                                tone="neutral"
-                            />
+                            <Text style={styles.statusPillText}>
+                                {mapAccountStatusLabel(status)}
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+            </View>
+
+            {/* Lưới thông tin 2x2 */}
+            <View style={styles.gridCard}>
+                <View style={styles.gridRow}>
+                    <View style={[styles.gridCell, styles.gridCellRightBorder]}>
+                        <Ionicons
+                            name="school-outline"
+                            size={20}
+                            color={authColors.primary}
+                        />
+                        <View style={styles.gridMeta}>
+                            <Text style={styles.gridLabel}>
+                                {isLecturer ? "Mã cán bộ" : "Mã sinh viên"}
+                            </Text>
+                            <Text style={styles.gridValue} numberOfLines={1}>
+                                {studentCode}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <View style={styles.gridCell}>
+                        <Ionicons
+                            name="person-outline"
+                            size={20}
+                            color={authColors.primary}
+                        />
+                        <View style={styles.gridMeta}>
+                            <Text style={styles.gridLabel}>Nhóm</Text>
+                            <Text style={styles.gridValue} numberOfLines={1}>
+                                {isLecturer ? "Giảng viên" : "Sinh viên"}
+                            </Text>
                         </View>
                     </View>
                 </View>
 
-                <View style={styles.permissionRow}>
-                    <View style={styles.permissionItem}>
+                <View style={styles.gridHorizontalDivider} />
+
+                <View style={styles.gridRow}>
+                    <View style={[styles.gridCell, styles.gridCellRightBorder]}>
                         <Ionicons
-                            name={
-                                canBorrow
-                                    ? "checkmark-circle"
-                                    : "close-circle"
-                            }
-                            size={18}
-                            color={canBorrow ? colors.success : colors.error}
+                            name="business-outline"
+                            size={20}
+                            color={authColors.primary}
                         />
-                        <Text style={styles.permissionText}>
-                            {canBorrow ? "Được mượn sách" : "Tạm khóa mượn"}
-                        </Text>
+                        <View style={styles.gridMeta}>
+                            <Text style={styles.gridLabel}>Cơ sở chính</Text>
+                            <Text style={styles.gridValue} numberOfLines={1}>
+                                {campusName}
+                            </Text>
+                        </View>
                     </View>
 
-                    <View style={styles.permissionItem}>
+                    <View style={styles.gridCell}>
                         <Ionicons
-                            name={
-                                canPrint
-                                    ? "checkmark-circle"
-                                    : "close-circle"
-                            }
-                            size={18}
-                            color={canPrint ? colors.success : colors.error}
+                            name="card-outline"
+                            size={20}
+                            color={authColors.primary}
                         />
-                        <Text style={styles.permissionText}>
-                            {canPrint ? "Được in tài liệu" : "Tạm khóa in"}
-                        </Text>
+                        <View style={styles.gridMeta}>
+                            <Text style={styles.gridLabel}>Thẻ liên kết</Text>
+                            <Text style={styles.gridValue} numberOfLines={1}>
+                                {linkedCardText}
+                            </Text>
+                        </View>
                     </View>
                 </View>
-
-                {blockReasons.length > 0 ? (
-                    <View style={styles.blockBox}>
-                        <Text style={styles.blockTitle}>
-                            Lý do tạm khóa quyền:
-                        </Text>
-                        {blockReasons.map((reason) => (
-                            <Text key={reason} style={styles.blockItem}>
-                                • {mapBlockReasonLabel(reason)}
-                            </Text>
-                        ))}
-                    </View>
-                ) : null}
             </View>
 
-            {/* Tab chuyển đổi trong màn Hồ sơ */}
-            <View style={styles.tabBar}>
-                {TABS.map((tab) => {
-                    const selected = activeTab === tab.id;
-                    return (
-                        <Pressable
-                            key={tab.id}
-                            accessibilityRole="tab"
-                            accessibilityState={{ selected }}
-                            onPress={() => setActiveTab(tab.id)}
-                            style={[styles.tab, selected && styles.tabActive]}
-                        >
-                            <Text
-                                style={[
-                                    styles.tabText,
-                                    selected && styles.tabTextActive,
-                                ]}
-                            >
-                                {tab.label}
-                            </Text>
-                        </Pressable>
-                    );
-                })}
-            </View>
-
+            {/* Trạng thái tải / lỗi GET /me */}
             {profileQuery.isLoading && !profile ? (
                 <View style={styles.loadingCard}>
-                    <ActivityIndicator color={colors.primary} />
+                    <ActivityIndicator color={authColors.primary} />
                     <Text style={styles.loadingText}>
-                        Đang tải hồ sơ cá nhân...
+                        Đang đồng bộ quyền từ máy chủ (GET /me)...
                     </Text>
                 </View>
             ) : profileQuery.isError ? (
@@ -257,113 +313,295 @@ export default function ProfileScreen() {
                 </View>
             ) : null}
 
-            {activeTab === "overview" ? (
-                <View style={styles.sectionStack}>
-                    <QrPassCard accountActive={isActive} />
-
-                    <View style={styles.card}>
-                        <View style={styles.cardHeaderRow}>
-                            <Ionicons
-                                name="card-outline"
-                                size={20}
-                                color={colors.primary}
-                            />
-                            <Text style={styles.cardTitle}>
-                                Thẻ thư viện liên kết
+            {/* Hiển thị rõ quyền mượn/in thật từ GET /me khi đang bị hạn chế */}
+            {!canBorrow || !canPrint || blockReasons.length > 0 ? (
+                <View style={styles.permissionAlertCard}>
+                    <Ionicons
+                        name="warning-outline"
+                        size={18}
+                        color={authColors.warning}
+                    />
+                    <View style={styles.permissionAlertBody}>
+                        <Text style={styles.permissionAlertTitle}>
+                            Quyền hiện tại: {canBorrow ? "Mượn ✓" : "Mượn ✕"} ·{" "}
+                            {canPrint ? "In ✓" : "In ✕"}
+                        </Text>
+                        {blockReasons.map((reason) => (
+                            <Text
+                                key={reason}
+                                style={styles.permissionAlertText}
+                            >
+                                • {mapBlockReasonLabel(reason)}
                             </Text>
-                        </View>
-
-                        {!profile?.cards || profile.cards.length === 0 ? (
-                            <Text style={styles.emptyText}>
-                                Chưa có thẻ vật lý liên kết. Bạn có thể dùng mã
-                                QR động ở trên để thay thẻ.
-                            </Text>
-                        ) : (
-                            profile.cards.map((card) => (
-                                <View key={card.id} style={styles.cardItem}>
-                                    <View>
-                                        <Text style={styles.cardType}>
-                                            {card.card_type}
-                                        </Text>
-                                        <Text style={styles.cardValue}>
-                                            {card.card_value}
-                                        </Text>
-                                    </View>
-                                    <StatusBadge
-                                        label={
-                                            card.active
-                                                ? "Đang dùng"
-                                                : "Đã khóa"
-                                        }
-                                        tone={
-                                            card.active ? "success" : "error"
-                                        }
-                                    />
-                                </View>
-                            ))
-                        )}
+                        ))}
                     </View>
                 </View>
             ) : null}
 
-            {activeTab === "consent" ? (
-                <ConsentCard
-                    consentVersion={consentVersion}
-                    consentRequired={consentRequired}
-                    isAccepting={acceptMutation.isPending}
-                    isWithdrawing={withdrawMutation.isPending}
-                    errorMessage={consentError}
-                    onAccept={() => void handleAcceptConsent()}
-                    onWithdraw={() => void handleWithdrawConsent()}
-                />
-            ) : null}
+            {/* Thẻ nổi bật: Mã QR thư viện */}
+            <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                    setMenuNotice(null);
+                    setActiveSheet("qr");
+                }}
+                style={({ pressed }) => [
+                    styles.qrCard,
+                    pressed && styles.pressed,
+                ]}
+            >
+                <View style={styles.qrIconBox}>
+                    <Ionicons
+                        name="scan-outline"
+                        size={24}
+                        color={authColors.primary}
+                    />
+                </View>
 
-            {activeTab === "data" ? (
-                <DataRightsSection
-                    role={user?.role ?? "student"}
-                    requestKind={requestKind}
-                    onChangeKind={setRequestKind}
-                    requestReason={requestReason}
-                    onChangeReason={setRequestReason}
-                />
-            ) : null}
+                <View style={styles.qrDivider} />
 
-            {/* Thao tác phiên */}
-            <View style={styles.footerActions}>
-                {env.dataMode === "mock" ? (
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => void simulateExpiredSession()}
-                        style={({ pressed }) => [
-                            styles.expiredSimButton,
-                            pressed && styles.disabled,
-                        ]}
-                    >
-                        <Text style={styles.expiredSimText}>
-                            Mô phỏng phiên hết hạn
-                        </Text>
-                    </Pressable>
-                ) : null}
+                <View style={styles.qrMeta}>
+                    <Text style={styles.qrTitle}>Mã QR thư viện</Text>
+                    <Text style={styles.qrSubtitle}>Mã động thay thẻ</Text>
+                </View>
 
+                <View style={styles.qrArrowCircle}>
+                    <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={authColors.surface}
+                    />
+                </View>
+            </Pressable>
+
+            {/* Nhóm menu chức năng */}
+            <View style={styles.menuCard}>
                 <Pressable
                     accessibilityRole="button"
-                    disabled={signingOut}
-                    onPress={() => void handleSignOut()}
+                    onPress={() => {
+                        setMenuNotice(null);
+                        setActiveSheet("consent");
+                    }}
                     style={({ pressed }) => [
-                        styles.logoutButton,
-                        (signingOut || pressed) && styles.disabled,
+                        styles.menuRow,
+                        pressed && styles.rowPressed,
                     ]}
                 >
                     <Ionicons
-                        name="log-out-outline"
-                        size={18}
-                        color={colors.surface}
+                        name="shield-outline"
+                        size={22}
+                        color={authColors.primary}
                     />
-                    <Text style={styles.logoutText}>
-                        {signingOut ? "Đang đăng xuất..." : "Đăng xuất"}
-                    </Text>
+                    <View style={styles.menuMeta}>
+                        <Text style={styles.menuTitle}>
+                            Đồng ý xử lý dữ liệu
+                        </Text>
+                        <Text
+                            style={[
+                                styles.menuSubtitle,
+                                consentRequired && styles.menuSubtitleWarning,
+                            ]}
+                        >
+                            {consentRequired
+                                ? `Cần đồng ý (${consentVersion})`
+                                : `Đã đồng ý (${consentVersion})`}
+                        </Text>
+                    </View>
+                    <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={authColors.textSecondary}
+                    />
+                </Pressable>
+
+                <View style={styles.menuDivider} />
+
+                <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                        setMenuNotice(null);
+                        setActiveSheet("data");
+                    }}
+                    style={({ pressed }) => [
+                        styles.menuRow,
+                        pressed && styles.rowPressed,
+                    ]}
+                >
+                    <Ionicons
+                        name="person-outline"
+                        size={22}
+                        color={authColors.primary}
+                    />
+                    <View style={styles.menuMeta}>
+                        <Text style={styles.menuTitle}>Dữ liệu cá nhân</Text>
+                        <Text style={styles.menuSubtitle}>
+                            Xuất dữ liệu · Yêu cầu xóa
+                        </Text>
+                    </View>
+                    <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={authColors.textSecondary}
+                    />
+                </Pressable>
+
+                <View style={styles.menuDivider} />
+
+                <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                        setMenuNotice(
+                            "Mục Thông báo (UC-09) do TV4 phụ trách — đang được tích hợp ở tab Ví."
+                        )
+                    }
+                    style={({ pressed }) => [
+                        styles.menuRow,
+                        pressed && styles.rowPressed,
+                    ]}
+                >
+                    <Ionicons
+                        name="notifications-outline"
+                        size={22}
+                        color={authColors.primary}
+                    />
+                    <View style={styles.menuMeta}>
+                        <Text style={styles.menuTitle}>Thông báo</Text>
+                        <Text style={styles.menuSubtitle}>
+                            Nhắc hạn trả sách
+                        </Text>
+                    </View>
+                    <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={authColors.textSecondary}
+                    />
+                </Pressable>
+
+                <View style={styles.menuDivider} />
+
+                <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                        setMenuNotice(null);
+                        router.push("/(tabs)/printing");
+                    }}
+                    style={({ pressed }) => [
+                        styles.menuRow,
+                        pressed && styles.rowPressed,
+                    ]}
+                >
+                    <Ionicons
+                        name="warning-outline"
+                        size={22}
+                        color={authColors.primary}
+                    />
+                    <View style={styles.menuMeta}>
+                        <Text style={styles.menuTitle}>Báo sự cố</Text>
+                        <Text style={styles.menuSubtitle}>
+                            Lệnh in hoặc giao dịch
+                        </Text>
+                    </View>
+                    <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={authColors.textSecondary}
+                    />
                 </Pressable>
             </View>
+
+            {menuNotice ? (
+                <View style={styles.infoNote}>
+                    <Ionicons
+                        name="information-circle-outline"
+                        size={16}
+                        color={authColors.primary}
+                    />
+                    <Text style={styles.infoNoteText}>{menuNotice}</Text>
+                </View>
+            ) : null}
+
+            {/* Nút Đăng xuất riêng */}
+            <Pressable
+                accessibilityRole="button"
+                disabled={signingOut}
+                onPress={() => void handleSignOut()}
+                style={({ pressed }) => [
+                    styles.logoutCard,
+                    (signingOut || pressed) && styles.pressed,
+                ]}
+            >
+                <Ionicons
+                    name="log-out-outline"
+                    size={22}
+                    color={authColors.error}
+                />
+                <Text style={styles.logoutText}>
+                    {signingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+                </Text>
+            </Pressable>
+
+            {env.dataMode === "mock" ? (
+                <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void simulateExpiredSession()}
+                    style={styles.mockSessionLink}
+                >
+                    <Text style={styles.mockSessionLinkText}>
+                        Mô phỏng phiên hết hạn (test mock)
+                    </Text>
+                </Pressable>
+            ) : null}
+
+            {/* Modal chi tiết QR / Đồng ý / Dữ liệu cá nhân */}
+            <Modal
+                visible={activeSheet !== "none"}
+                animationType="slide"
+                onRequestClose={() => setActiveSheet("none")}
+            >
+                <SafeAreaView style={styles.modalContainer}>
+                    <View style={styles.modalHeader}>
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Đóng"
+                            onPress={() => setActiveSheet("none")}
+                            style={styles.modalCloseButton}
+                        >
+                            <Ionicons
+                                name="arrow-back"
+                                size={22}
+                                color={authColors.text}
+                            />
+                        </Pressable>
+                        <Text style={styles.modalTitle}>{sheetTitle}</Text>
+                        <View style={styles.modalHeaderSpacer} />
+                    </View>
+
+                    <ScrollView contentContainerStyle={styles.modalContent}>
+                        {activeSheet === "qr" ? (
+                            <QrPassCard accountActive={isActive} />
+                        ) : activeSheet === "consent" ? (
+                            <ConsentCard
+                                consentVersion={consentVersion}
+                                consentRequired={consentRequired}
+                                isAccepting={acceptMutation.isPending}
+                                isWithdrawing={withdrawMutation.isPending}
+                                errorMessage={consentError}
+                                onAccept={() => void handleAcceptConsent()}
+                                onWithdraw={() => void handleWithdrawConsent()}
+                                onSimulateVersionBump={() =>
+                                    void handleSimulateVersionBump()
+                                }
+                            />
+                        ) : activeSheet === "data" ? (
+                            <DataRightsSection
+                                role={user?.role ?? "student"}
+                                deleteReason={deleteReason}
+                                onChangeReason={setDeleteReason}
+                            />
+                        ) : null}
+                    </ScrollView>
+                </SafeAreaView>
+            </Modal>
         </ScrollView>
     );
 }
@@ -371,234 +609,346 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: colors.background,
+        backgroundColor: authColors.background,
     },
     content: {
-        padding: spacing.md,
-        gap: spacing.md,
-        paddingBottom: spacing.xl,
+        padding: authSpacing.md,
+        gap: authSpacing.md,
+        paddingBottom: authSpacing.xl,
     },
-    headerCard: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.md,
-        gap: spacing.sm,
+    heroBanner: {
+        borderRadius: authRadius.xl,
+        overflow: "hidden",
+        backgroundColor: authColors.primary,
+        minHeight: 124,
+        justifyContent: "center",
     },
-    headerTop: {
+    heroBgSvg: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+    },
+    heroContent: {
         flexDirection: "row",
-        gap: spacing.md,
         alignItems: "center",
+        paddingVertical: authSpacing.lg,
+        paddingHorizontal: authSpacing.md + 4,
+        gap: authSpacing.md,
     },
     avatar: {
-        width: 56,
-        height: 56,
-        borderRadius: radius.full,
-        backgroundColor: colors.primaryLight,
+        width: 64,
+        height: 64,
+        borderRadius: authRadius.full,
+        backgroundColor: "#F8F1E3",
         alignItems: "center",
         justifyContent: "center",
     },
     avatarText: {
-        color: colors.primary,
-        fontSize: fontSize.lg,
+        color: authColors.primary,
+        fontSize: authFontSize.xl,
         fontWeight: "800",
     },
-    headerInfo: {
+    heroDivider: {
+        width: 1,
+        height: 68,
+        backgroundColor: "rgba(255,255,255,0.28)",
+    },
+    heroInfo: {
         flex: 1,
-        gap: 3,
-    },
-    name: {
-        fontSize: fontSize.lg,
-        fontWeight: "800",
-        color: colors.text,
-    },
-    email: {
-        fontSize: fontSize.xs,
-        color: colors.textSecondary,
-    },
-    badges: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: spacing.xs,
-        marginTop: spacing.xs,
-    },
-    permissionRow: {
-        flexDirection: "row",
-        gap: spacing.md,
-        paddingTop: spacing.xs,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-    },
-    permissionItem: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.xs,
-    },
-    permissionText: {
-        fontSize: fontSize.xs,
-        fontWeight: "600",
-        color: colors.text,
-    },
-    blockBox: {
-        backgroundColor: "#FEF3C7",
-        borderRadius: radius.md,
-        padding: spacing.sm,
-        gap: 2,
-    },
-    blockTitle: {
-        fontSize: fontSize.xs,
-        fontWeight: "700",
-        color: colors.warning,
-    },
-    blockItem: {
-        fontSize: fontSize.xs,
-        color: colors.warning,
-        lineHeight: 18,
-    },
-    tabBar: {
-        flexDirection: "row",
-        backgroundColor: "#EAE6DC",
-        borderRadius: radius.md,
-        padding: 4,
         gap: 4,
     },
-    tab: {
-        flex: 1,
-        paddingVertical: spacing.sm,
-        borderRadius: radius.sm,
-        alignItems: "center",
+    heroName: {
+        color: authColors.surface,
+        fontSize: authFontSize.xl,
+        fontWeight: "800",
     },
-    tabActive: {
-        backgroundColor: colors.surface,
+    heroEmail: {
+        color: "rgba(255,255,255,0.9)",
+        fontSize: authFontSize.xs + 1,
     },
-    tabText: {
-        fontSize: fontSize.xs,
-        fontWeight: "600",
-        color: colors.textSecondary,
-    },
-    tabTextActive: {
-        color: colors.primary,
-        fontWeight: "700",
-    },
-    sectionStack: {
-        gap: spacing.md,
-    },
-    loadingCard: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        padding: spacing.md,
+    statusPill: {
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.sm,
+        gap: 6,
+        alignSelf: "flex-start",
+        marginTop: 4,
+        paddingHorizontal: authSpacing.sm + 2,
+        paddingVertical: 4,
+        borderRadius: authRadius.full,
+        backgroundColor: "rgba(255,255,255,0.16)",
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: "rgba(255,255,255,0.28)",
+    },
+    statusDot: {
+        width: 7,
+        height: 7,
+        borderRadius: authRadius.full,
+    },
+    statusPillText: {
+        color: authColors.surface,
+        fontSize: authFontSize.xs,
+        fontWeight: "600",
+    },
+    gridCard: {
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.lg,
+        borderWidth: 1,
+        borderColor: authColors.border,
+        overflow: "hidden",
+    },
+    gridRow: {
+        flexDirection: "row",
+    },
+    gridCell: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: authSpacing.sm,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: authSpacing.md - 2,
+    },
+    gridCellRightBorder: {
+        borderRightWidth: 1,
+        borderRightColor: authColors.divider,
+    },
+    gridHorizontalDivider: {
+        height: 1,
+        backgroundColor: authColors.divider,
+    },
+    gridMeta: {
+        flex: 1,
+        gap: 2,
+    },
+    gridLabel: {
+        fontSize: 11,
+        color: authColors.textSecondary,
+    },
+    gridValue: {
+        fontSize: authFontSize.sm,
+        fontWeight: "700",
+        color: authColors.text,
+    },
+    loadingCard: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: authSpacing.sm,
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.md,
+        borderWidth: 1,
+        borderColor: authColors.border,
+        padding: authSpacing.sm + 2,
     },
     loadingText: {
-        color: colors.textSecondary,
-        fontSize: fontSize.sm,
+        fontSize: authFontSize.xs,
+        color: authColors.textSecondary,
     },
     errorCard: {
-        backgroundColor: "#FEF2F2",
-        borderRadius: radius.lg,
-        padding: spacing.md,
-        gap: spacing.sm,
-        alignItems: "center",
+        backgroundColor: authColors.errorBg,
+        borderRadius: authRadius.md,
         borderWidth: 1,
-        borderColor: "#FECACA",
+        borderColor: authColors.errorBorder,
+        padding: authSpacing.sm + 2,
+        alignItems: "center",
+        gap: authSpacing.xs,
     },
     errorText: {
-        color: colors.error,
-        fontSize: fontSize.xs,
+        color: authColors.error,
+        fontSize: authFontSize.xs,
         textAlign: "center",
     },
     retryButton: {
         borderWidth: 1,
-        borderColor: colors.error,
-        borderRadius: radius.sm,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.xs,
+        borderColor: authColors.error,
+        borderRadius: authRadius.full,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: 4,
     },
     retryText: {
-        color: colors.error,
-        fontSize: fontSize.xs,
+        color: authColors.error,
+        fontSize: authFontSize.xs,
         fontWeight: "700",
     },
-    card: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.md,
-        gap: spacing.sm,
+    permissionAlertCard: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: authSpacing.xs,
+        backgroundColor: authColors.warningBg,
+        borderRadius: authRadius.md,
+        padding: authSpacing.sm + 2,
     },
-    cardHeaderRow: {
+    permissionAlertBody: {
+        flex: 1,
+        gap: 2,
+    },
+    permissionAlertTitle: {
+        fontSize: authFontSize.xs,
+        fontWeight: "700",
+        color: authColors.warning,
+    },
+    permissionAlertText: {
+        fontSize: authFontSize.xs,
+        color: authColors.warning,
+        lineHeight: 17,
+    },
+    qrCard: {
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.lg,
+        borderWidth: 1,
+        borderColor: authColors.border,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: authSpacing.md - 2,
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.xs,
+        gap: authSpacing.md - 2,
     },
-    cardTitle: {
-        fontSize: fontSize.md,
+    qrIconBox: {
+        width: 48,
+        height: 48,
+        borderRadius: authRadius.md,
+        backgroundColor: authColors.primaryLight,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    qrDivider: {
+        width: 1,
+        height: 36,
+        backgroundColor: authColors.divider,
+    },
+    qrMeta: {
+        flex: 1,
+        gap: 2,
+    },
+    qrTitle: {
+        fontSize: authFontSize.md,
         fontWeight: "700",
-        color: colors.text,
+        color: authColors.text,
     },
-    emptyText: {
-        fontSize: fontSize.xs,
-        color: colors.textSecondary,
-        lineHeight: 18,
+    qrSubtitle: {
+        fontSize: authFontSize.xs,
+        color: authColors.textSecondary,
     },
-    cardItem: {
+    qrArrowCircle: {
+        width: 30,
+        height: 30,
+        borderRadius: authRadius.full,
+        backgroundColor: authColors.primary,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    menuCard: {
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.lg,
+        borderWidth: 1,
+        borderColor: authColors.border,
+        overflow: "hidden",
+    },
+    menuRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: authSpacing.md - 2,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: authSpacing.md - 2,
+    },
+    rowPressed: {
+        backgroundColor: authColors.surfaceMuted,
+    },
+    menuDivider: {
+        height: 1,
+        backgroundColor: authColors.divider,
+        marginLeft: 52,
+    },
+    menuMeta: {
+        flex: 1,
+        gap: 2,
+    },
+    menuTitle: {
+        fontSize: authFontSize.sm + 1,
+        fontWeight: "700",
+        color: authColors.text,
+    },
+    menuSubtitle: {
+        fontSize: authFontSize.xs,
+        color: authColors.textSecondary,
+    },
+    menuSubtitleWarning: {
+        color: authColors.warning,
+        fontWeight: "600",
+    },
+    infoNote: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: authSpacing.xs,
+        backgroundColor: authColors.primaryLight,
+        borderRadius: authRadius.md,
+        padding: authSpacing.sm,
+    },
+    infoNoteText: {
+        flex: 1,
+        fontSize: authFontSize.xs,
+        color: authColors.primary,
+        lineHeight: 17,
+    },
+    logoutCard: {
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.lg,
+        borderWidth: 1,
+        borderColor: authColors.border,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: authSpacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: authSpacing.sm + 2,
+    },
+    logoutText: {
+        color: authColors.error,
+        fontSize: authFontSize.md,
+        fontWeight: "700",
+    },
+    mockSessionLink: {
+        alignItems: "center",
+        paddingVertical: authSpacing.xs,
+    },
+    mockSessionLinkText: {
+        fontSize: 11,
+        color: authColors.textSecondary,
+        textDecorationLine: "underline",
+    },
+    modalContainer: {
+        flex: 1,
+        backgroundColor: authColors.background,
+    },
+    modalHeader: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        backgroundColor: colors.surfaceSecondary,
-        borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.sm + 2,
+        paddingHorizontal: authSpacing.md,
+        paddingVertical: authSpacing.sm + 2,
+        borderBottomWidth: 1,
+        borderBottomColor: authColors.border,
+        backgroundColor: authColors.background,
     },
-    cardType: {
-        fontSize: fontSize.xs,
-        color: colors.textSecondary,
-        fontWeight: "600",
-    },
-    cardValue: {
-        fontSize: fontSize.sm,
-        color: colors.text,
-        fontWeight: "700",
-    },
-    footerActions: {
-        gap: spacing.sm,
-        marginTop: spacing.xs,
-    },
-    expiredSimButton: {
-        borderWidth: 1,
-        borderColor: colors.accent,
-        backgroundColor: "#FEF3C7",
-        borderRadius: radius.md,
-        paddingVertical: spacing.sm + 2,
-        alignItems: "center",
-    },
-    expiredSimText: {
-        color: colors.warning,
-        fontSize: fontSize.xs,
-        fontWeight: "700",
-    },
-    logoutButton: {
-        flexDirection: "row",
+    modalCloseButton: {
+        width: 36,
+        height: 36,
+        borderRadius: authRadius.full,
         alignItems: "center",
         justifyContent: "center",
-        gap: spacing.xs,
-        backgroundColor: colors.primary,
-        borderRadius: radius.md,
-        paddingVertical: spacing.md,
     },
-    logoutText: {
-        color: colors.surface,
-        fontSize: fontSize.md,
+    modalTitle: {
+        fontSize: authFontSize.lg,
         fontWeight: "700",
+        color: authColors.text,
     },
-    disabled: {
-        opacity: 0.6,
+    modalHeaderSpacer: {
+        width: 36,
+    },
+    modalContent: {
+        padding: authSpacing.md,
+        paddingBottom: authSpacing.xl,
+    },
+    pressed: {
+        opacity: 0.72,
     },
 });

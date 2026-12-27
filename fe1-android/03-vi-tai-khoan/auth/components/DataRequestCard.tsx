@@ -1,10 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
-import {
-    colors,
-    fontSize,
-    radius,
-    spacing,
-} from "../../../src/shared/theme";
+import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
 import type { DataRequestItem } from "../types/auth";
 import StatusBadge, { type BadgeTone } from "./StatusBadge";
 
@@ -78,58 +73,58 @@ export default function DataRequestCard({ item }: Props) {
 
 const styles = StyleSheet.create({
     card: {
-        backgroundColor: colors.surfaceSecondary,
-        borderRadius: radius.md,
+        backgroundColor: authColors.surfaceMuted,
+        borderRadius: authRadius.md,
         borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.sm + 4,
-        gap: spacing.xs,
+        borderColor: authColors.border,
+        padding: authSpacing.sm + 4,
+        gap: authSpacing.xs,
     },
     header: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: spacing.sm,
+        gap: authSpacing.sm,
         flexWrap: "wrap",
     },
     kind: {
-        fontSize: fontSize.sm,
+        fontSize: authFontSize.sm,
         fontWeight: "700",
-        color: colors.text,
+        color: authColors.text,
         flex: 1,
     },
     reason: {
-        fontSize: fontSize.xs,
-        color: colors.text,
+        fontSize: authFontSize.xs,
+        color: authColors.text,
         lineHeight: 18,
     },
     noteBox: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.sm,
+        backgroundColor: authColors.surface,
+        borderRadius: authRadius.sm,
         borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.xs + 2,
+        borderColor: authColors.border,
+        padding: authSpacing.xs + 2,
         gap: 2,
     },
     noteLabel: {
         fontSize: 11,
         fontWeight: "700",
-        color: colors.textSecondary,
+        color: authColors.textSecondary,
     },
     noteText: {
-        fontSize: fontSize.xs,
-        color: colors.text,
+        fontSize: authFontSize.xs,
+        color: authColors.text,
         lineHeight: 17,
     },
     footer: {
         flexDirection: "row",
         justifyContent: "space-between",
         flexWrap: "wrap",
-        gap: spacing.xs,
+        gap: authSpacing.xs,
         marginTop: 2,
     },
     time: {
         fontSize: 11,
-        color: colors.textSecondary,
+        color: authColors.textSecondary,
     },
 });

@@ -1,19 +1,14 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import AppButton from "../../src/shared/components/AppButton";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
-import { getNotices, markRead } from "../services/notification";
+import { useMarkRead, useNotices } from "../hooks/useWallet";
 
 export default function NotificationList() {
     const [open, setOpen] = useState(false);
-    const queryClient = useQueryClient();
-    const notices = useQuery({ queryKey: ["notices"], queryFn: getNotices });
-    const read = useMutation({
-        mutationFn: markRead,
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notices"] }),
-    });
+    const notices = useNotices();
+    const read = useMarkRead();
 
     if (notices.isPending) {
         return <ActivityIndicator color={colors.primary} />;

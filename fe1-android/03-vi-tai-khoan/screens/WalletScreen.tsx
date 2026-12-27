@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import AppButton from "../../src/shared/components/AppButton";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
 import NotificationList from "../components/NotificationList";
-import { Bill, finishMockPayment, getOverview, Method } from "../services/payment";
+import { useMockPayment, useOverview } from "../hooks/useWallet";
+import { Bill, Method } from "../services/payment";
 
 const money = (value: number) => `${value.toLocaleString("vi-VN")} ₫`;
 const methodName = { MOMO: "MoMo", VIETQR: "VietQR" };
@@ -27,16 +27,12 @@ function Line({ label, value }: { label: string; value: string }) {
 }
 
 export default function WalletScreen() {
-    const queryClient = useQueryClient();
-    const overview = useQuery({ queryKey: ["payment"], queryFn: getOverview });
+    const overview = useOverview();
     const [bill, setBill] = useState<Bill | null>(null);
     const [method, setMethod] = useState<Method>("MOMO");
     const [waiting, setWaiting] = useState(false);
+    const payment = useMockPayment();
 
-    const payment = useMutation({
-        mutationFn: finishMockPayment,
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["payment"] }),
-    });
 
     const close = () => {
         setBill(null);

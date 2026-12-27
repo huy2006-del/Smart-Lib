@@ -3,7 +3,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AppButton from "../../src/shared/components/AppButton";
+import { env } from "../../src/shared/config/env";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
+import FinePaymentCard from "../components/FinePaymentCard";
 import NotificationList from "../components/NotificationList";
 import { useMockPayment, useOverview } from "../hooks/useWallet";
 import { Bill, Method } from "../services/payment";
@@ -52,6 +54,10 @@ export default function WalletScreen() {
                     <AppButton title="Thử lại" onPress={() => overview.refetch()} />
                 </View>
             );
+        }
+
+        if (bill && env.dataMode === "api") {
+            return <FinePaymentCard bill={bill} onClose={close} />;
         }
 
         // Kết quả thanh toán
@@ -143,7 +149,9 @@ export default function WalletScreen() {
                 ))}
 
                 <Text style={styles.heading}>Lịch sử giao dịch</Text>
-                {history.length === 0 && <Text style={styles.muted}>Chưa có giao dịch.</Text>}
+                {history.length === 0 && <Text style={styles.muted}>
+                    {env.dataMode === "api" ? "Chưa có API lịch sử giao dịch." : "Chưa có giao dịch."}
+                </Text>}
                 {history.map((item) => (
                     <View key={item.id} style={styles.card}>
                         <Line label={item.title} value={money(item.amount)} />

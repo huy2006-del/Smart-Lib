@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.bang_gia_so_cai.domain import tinh_gia
 from app.bang_gia_so_cai.api.bang_gia_routes import BaoGiaReq
+from app.bang_gia_so_cai.domain import tinh_gia
 from app.cong_thanh_toan.api.thanh_toan_routes import TaoThanhToanReq
 from app.core.loi import AppError
 

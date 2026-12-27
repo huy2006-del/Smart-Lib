@@ -1,19 +1,25 @@
-FROM node:22-alpine AS base
+# BE 2 – Ví, Thanh toán, Máy in, Phê duyệt, Audit & Trợ lý AI (Python 3.13 + FastAPI + uv, đồng bộ 100% với BE 1).
+FROM python:3.13-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PATH="/app/.venv/bin:$PATH"
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir uv==0.9.26
+
 WORKDIR /app
-ENV NODE_ENV=production
 
-COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci --omit=dev --no-audit --no-fund; else npm install --omit=dev --no-audit --no-fund; fi
-
-COPY src ./src
+COPY pyproject.toml alembic.ini ./
 COPY scripts ./scripts
-COPY migrations ./migrations
-COPY openapi ./openapi
+COPY app ./app
 
-USER node
+RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
+RUN uv sync --no-dev
+
 EXPOSE 8000
-
-HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=5 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8000) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-
-CMD ["node", "src/server.js"]
+HEALTHCHECK --interval=10s --timeout=5s --retries=5 CMD curl -fs http://localhost:8000/health || exit 1
+CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers"]

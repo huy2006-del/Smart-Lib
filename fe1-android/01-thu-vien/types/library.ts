@@ -1,7 +1,11 @@
-﻿export interface Campus {
-  id: string;
-  code: string;
-  name: string;
+﻿export interface CampusStock {
+  campusId: string;
+  campusCode: string;
+  campusName: string;
+  shelfLocation?: string;
+  available: number;
+  total: number;
+  earliestReturnDate?: string;
 }
 
 export interface BookTitle {
@@ -9,14 +13,18 @@ export interface BookTitle {
   isbn: string;
   title: string;
   author: string;
-  category: string;
-  publisher: string;
+  bookType: "Sách in" | "Luận văn" | "Tài liệu tham khảo";
+  subject: string;
   publishYear: number;
-  description: string;
-  campusId: string;
-  campusName: string;
-  totalCopies: number;
-  availableCopies: number;
+  edition?: string;
+  language: string;
+  loanDurationDays: number;
+  readOnlyOnSite?: boolean;
+  coverAuthorTop: string;
+  coverTitle: string;
+  coverTheme: "light_teal" | "dark_teal";
+  isFavorite?: boolean;
+  stocks: CampusStock[];
 }
 
 export interface LoanItem {
@@ -24,7 +32,9 @@ export interface LoanItem {
   titleId: string;
   barcode: string;
   bookTitle: string;
-  author: string;
+  coverAuthorTop: string;
+  coverTitle: string;
+  coverTheme: "light_teal" | "dark_teal";
   campusName: string;
   borrowedAt: string;
   dueDate: string;
@@ -38,19 +48,30 @@ export interface ReservationItem {
   id: string;
   titleId: string;
   bookTitle: string;
-  author: string;
+  coverAuthorTop: string;
+  coverTitle: string;
+  coverTheme: "light_teal" | "dark_teal";
   campusName: string;
   createdAt: string;
-  expiresAt?: string;
-  status: "PENDING" | "READY" | "MANAGED_BY_ILS" | "CANCELLED";
+  queuePosition?: number;
+  pickupDeadline?: string;
+  status: "PENDING" | "READY" | "MANAGED_BY_ILS";
 }
 
-export interface FineItem {
+export interface LoanHistoryItem {
   id: string;
-  loanId: string;
+  titleId: string;
   bookTitle: string;
-  reason: string;
-  amount: number;
-  status: "UNPAID" | "PAID";
-  createdAt: string;
+  coverAuthorTop: string;
+  coverTitle: string;
+  coverTheme: "light_teal" | "dark_teal";
+  campusName: string;
+  borrowedAt: string;
+  returnedAt: string;
+}
+
+export interface FineSummary {
+  totalUnpaid: number;
+  isBorrowBlocked: boolean;
+  blockReason?: string;
 }

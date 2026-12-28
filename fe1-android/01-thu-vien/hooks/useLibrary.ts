@@ -1,30 +1,32 @@
 ﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { libraryService } from "../services/library.service";
+import { libraryService, SearchFilterParams } from "../services/library.service";
 import { BookTitle } from "../types/library";
 
 export const libraryKeys = {
   all: ["library"] as const,
-  campuses: () => [...libraryKeys.all, "campuses"] as const,
-  titles: (q: string, campusId: string) => [...libraryKeys.all, "titles", q, campusId] as const,
+  titles: (f: SearchFilterParams) => [...libraryKeys.all, "titles", f] as const,
   loans: () => [...libraryKeys.all, "loans"] as const,
+  fineSummary: () => [...libraryKeys.all, "fineSummary"] as const,
   reservations: () => [...libraryKeys.all, "reservations"] as const,
-  fines: () => [...libraryKeys.all, "fines"] as const,
 };
 
-export const useCampuses = () =>
-  useQuery({ queryKey: libraryKeys.campuses(), queryFn: () => libraryService.getCampuses() });
-
-export const useSearchTitles = (q: string, campusId: string) =>
-  useQuery({ queryKey: libraryKeys.titles(q, campusId), queryFn: () => libraryService.searchTitles(q, campusId) });
+export const useSearchTitles = (filters: SearchFilterParams) =>
+  useQuery({
+    queryKey: libraryKeys.titles(filters),
+    queryFn: () => libraryService.searchTitles(filters),
+  });
 
 export const useMyLoans = () =>
   useQuery({ queryKey: libraryKeys.loans(), queryFn: () => libraryService.getMyLoans() });
 
-export const useMyReservations = () =>
-  useQuery({ queryKey: libraryKeys.reservations(), queryFn: () => libraryService.getMyReservations() });
+export const useFineSummary = () =>
+  useQuery({ queryKey: libraryKeys.fineSummary(), queryFn: () => libraryService.getFineSummary() });
 
-export const useMyFines = () =>
-  useQuery({ queryKey: libraryKeys.fines(), queryFn: () => libraryService.getMyFines() });
+export const useMyReservations = () =>
+  useQuery({
+    queryKey: libraryKeys.reservations(),
+    queryFn: () => libraryService.getMyReservations(),
+  });
 
 export function useBorrowBook() {
   const qc = useQueryClient();
@@ -54,7 +56,8 @@ export function useRenewLoan() {
 export function useCreateReservation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (book: BookTitle) => libraryService.createReservation(book),
+    mutationFn: ({ book, campusCode }: { book: BookTitle; campusCode?: string }) =>
+      libraryService.createReservation(book, campusCode),
     onSuccess: () => qc.invalidateQueries({ queryKey: libraryKeys.reservations() }),
   });
 }

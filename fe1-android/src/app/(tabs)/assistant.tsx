@@ -1,5 +1,5 @@
-import PlaceholderScreen from "../../shared/components/PlaceholderScreen";
+import AssistantScreen from "../../../04-tro-ly-ai/screens/AssistantScreen";
 
-export default function AssistantScreen() {
-    return <PlaceholderScreen title="Trợ lý AI" />;
+export default function AssistantRoute() {
+    return <AssistantScreen />;
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+    ActivityIndicator,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -9,7 +10,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import AppButton from "../../src/shared/components/AppButton";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
 import { useReportIncident } from "../hooks/usePrinting";
 import { getPrintError } from "../services/printing.service";
@@ -51,7 +51,6 @@ export default function ReportIncidentScreen({
 
         setErrMsg(null);
         try {
-            // chi gui ma lenh, ma giao dich, thoi diem - khong gui noi dung file
             const res = await reportMutation.mutateAsync({
                 job_id: jobId,
                 job_code: jobCode,
@@ -68,99 +67,149 @@ export default function ReportIncidentScreen({
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={styles.header}>
-                <Pressable onPress={onBack} style={styles.backBtn}>
-                    <Ionicons
-                        name="arrow-back"
-                        size={22}
-                        color={colors.primary}
-                    />
-                </Pressable>
-                <Text style={styles.title}>Báo sự cố (UC-19)</Text>
-            </View>
+            <ScrollView
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+            >
+                <View style={styles.frame}>
+                    <View style={styles.header}>
+                        <Pressable onPress={onBack} style={styles.backBtn}>
+                            <Ionicons
+                                name="arrow-back"
+                                size={22}
+                                color={colors.text}
+                            />
+                        </Pressable>
+                        <Text style={styles.title}>Báo sự cố</Text>
+                    </View>
 
-            <ScrollView contentContainerStyle={styles.body}>
-                <View style={styles.card}>
-                    <Text style={styles.sectionTitle}>
-                        Thông tin đính kèm tự động
-                    </Text>
-                    <Text style={styles.infoLine}>Mã lệnh in: #{jobCode}</Text>
-                    <Text style={styles.infoLine}>
-                        Mã giao dịch: {paymentRef ?? "Không có (lệnh miễn phí)"}
-                    </Text>
-                    <Text style={styles.infoLine}>
-                        Thời điểm: {new Date(occurredAt).toLocaleString()}
-                    </Text>
-                    <Text style={styles.privacyNote}>
-                        Lưu ý: Phiếu hỗ trợ không đính kèm nội dung tệp in của
-                        bạn.
-                    </Text>
-                </View>
+                    <View style={styles.infoCard}>
+                        <Text style={styles.sectionTitle}>
+                            Thông tin đính kèm tự động
+                        </Text>
 
-                {receipt ? (
-                    <View style={styles.successBox}>
-                        <Text style={styles.successTitle}>
-                            Đã gửi phiếu sự cố thành công
-                        </Text>
-                        <Text style={styles.infoLine}>
-                            Mã phiếu: {receipt.ticket_code}
-                        </Text>
-                        <Text style={styles.infoLine}>
-                            Đã chuyển tới thủ thư hỗ trợ tầng 1.
-                        </Text>
-                        <View style={{ marginTop: 10 }}>
-                            <AppButton title="Quay lại" onPress={onBack} />
+                        <View style={[styles.infoRow, styles.rowDivider]}>
+                            <Text style={styles.infoLabel}>Mã lệnh in</Text>
+                            <Text style={styles.infoValue}>#{jobCode}</Text>
+                        </View>
+                        <View style={[styles.infoRow, styles.rowDivider]}>
+                            <Text style={styles.infoLabel}>Mã giao dịch</Text>
+                            <Text style={styles.infoValue}>
+                                {paymentRef ?? "Không có"}
+                            </Text>
+                        </View>
+                        <View style={styles.infoRow}>
+                            <Text style={styles.infoLabel}>Thời điểm</Text>
+                            <Text style={styles.infoValue}>
+                                {new Date(occurredAt).toLocaleString()}
+                            </Text>
+                        </View>
+
+                        <View style={styles.privacyBanner}>
+                            <Ionicons
+                                name="shield-checkmark-outline"
+                                size={16}
+                                color={colors.primary}
+                            />
+                            <Text style={styles.privacyText}>
+                                Phiếu hỗ trợ không đính kèm nội dung tệp in của
+                                bạn.
+                            </Text>
                         </View>
                     </View>
-                ) : (
-                    <View style={styles.card}>
-                        <Text style={styles.sectionTitle}>Loại sự cố</Text>
-                        <View style={styles.rowWrap}>
-                            {CATEGORIES.map((c) => {
-                                const active = category === c.key;
-                                return (
-                                    <Pressable
-                                        key={c.key}
-                                        onPress={() => setCategory(c.key)}
-                                        style={[
-                                            styles.chip,
-                                            active && styles.chipActive,
-                                        ]}
-                                    >
-                                        <Text
+
+                    {receipt ? (
+                        <View style={styles.successBox}>
+                            <View style={styles.successRow}>
+                                <Ionicons
+                                    name="checkmark-circle"
+                                    size={22}
+                                    color={colors.success}
+                                />
+                                <Text style={styles.successTitle}>
+                                    Đã gửi phiếu sự cố
+                                </Text>
+                            </View>
+                            <Text style={styles.successSub}>
+                                Mã phiếu: {receipt.ticket_code} · Đã chuyển tới
+                                bộ phận hỗ trợ thư viện.
+                            </Text>
+                            <Pressable
+                                onPress={onBack}
+                                style={styles.submitBtn}
+                            >
+                                <Text style={styles.submitBtnText}>
+                                    Quay lại
+                                </Text>
+                            </Pressable>
+                        </View>
+                    ) : (
+                        <View style={styles.formCard}>
+                            <Text style={styles.sectionTitle}>Loại sự cố</Text>
+                            <View style={styles.chipWrap}>
+                                {CATEGORIES.map((c) => {
+                                    const active = category === c.key;
+                                    return (
+                                        <Pressable
+                                            key={c.key}
+                                            onPress={() => setCategory(c.key)}
                                             style={[
-                                                styles.chipText,
-                                                active && styles.chipTextActive,
+                                                styles.chip,
+                                                active && styles.chipActive,
                                             ]}
                                         >
-                                            {c.label}
-                                        </Text>
-                                    </Pressable>
-                                );
-                            })}
+                                            <Text
+                                                style={[
+                                                    styles.chipText,
+                                                    active &&
+                                                        styles.chipTextActive,
+                                                ]}
+                                            >
+                                                {c.label}
+                                            </Text>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+
+                            <Text style={styles.sectionTitle}>
+                                Mô tả chi tiết
+                            </Text>
+                            <TextInput
+                                value={description}
+                                onChangeText={setDescription}
+                                placeholder="Nhập tình trạng máy in hoặc lỗi bạn gặp phải..."
+                                placeholderTextColor={colors.textSecondary}
+                                multiline
+                                numberOfLines={4}
+                                style={styles.textarea}
+                            />
+
+                            {errMsg && (
+                                <Text style={styles.errorText}>{errMsg}</Text>
+                            )}
+
+                            <Pressable
+                                onPress={handleSend}
+                                disabled={reportMutation.isPending}
+                                style={({ pressed }) => [
+                                    styles.submitBtn,
+                                    (reportMutation.isPending || pressed) && {
+                                        opacity: 0.8,
+                                    },
+                                ]}
+                            >
+                                {reportMutation.isPending ? (
+                                    <ActivityIndicator color={colors.surface} />
+                                ) : (
+                                    <Text style={styles.submitBtnText}>
+                                        Gửi phiếu sự cố
+                                    </Text>
+                                )}
+                            </Pressable>
                         </View>
-
-                        <Text style={styles.sectionTitle}>Mô tả chi tiết</Text>
-                        <TextInput
-                            value={description}
-                            onChangeText={setDescription}
-                            placeholder="Nhập tình trạng máy in hoặc lỗi bạn gặp phải..."
-                            multiline
-                            numberOfLines={4}
-                            style={styles.textarea}
-                        />
-
-                        {errMsg && (
-                            <Text style={styles.errorText}>{errMsg}</Text>
-                        )}
-
-                        <AppButton
-                            title="Gửi phiếu sự cố"
-                            onPress={handleSend}
-                            loading={reportMutation.isPending}
-                        />
-                    </View>
-                )}
+                    )}
+                </View>
             </ScrollView>
         </SafeAreaView>
     );
@@ -171,56 +220,93 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.background,
     },
+    scrollContent: {
+        padding: spacing.md,
+        paddingBottom: spacing.xl,
+        alignItems: "center",
+    },
+    frame: {
+        width: "100%",
+        maxWidth: 440,
+        gap: 14,
+    },
     header: {
         flexDirection: "row",
         alignItems: "center",
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
         gap: spacing.sm,
+        paddingVertical: 4,
     },
     backBtn: {
-        padding: spacing.xs,
+        padding: 4,
     },
     title: {
         fontSize: fontSize.xl,
-        fontWeight: "bold",
-        color: colors.primary,
+        fontWeight: "700",
+        color: colors.text,
     },
-    body: {
-        padding: spacing.md,
-        gap: spacing.md,
-    },
-    card: {
+    infoCard: {
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radius.md,
+        borderRadius: radius.lg,
         padding: spacing.md,
-        gap: spacing.sm,
+        gap: 6,
+    },
+    formCard: {
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        padding: spacing.md,
+        gap: 12,
     },
     sectionTitle: {
         fontSize: fontSize.md,
         fontWeight: "700",
         color: colors.text,
     },
-    infoLine: {
+    infoRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        paddingVertical: 8,
+    },
+    rowDivider: {
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+    },
+    infoLabel: {
+        fontSize: fontSize.xs,
+        color: colors.textSecondary,
+    },
+    infoValue: {
         fontSize: fontSize.sm,
+        fontWeight: "600",
         color: colors.text,
     },
-    privacyNote: {
-        fontSize: fontSize.xs,
-        color: colors.info,
+    privacyBanner: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        backgroundColor: `${colors.primary}14`,
+        borderRadius: radius.sm,
+        padding: 10,
         marginTop: 4,
     },
-    rowWrap: {
+    privacyText: {
+        flex: 1,
+        fontSize: fontSize.xs,
+        color: colors.primary,
+    },
+    chipWrap: {
         flexDirection: "row",
         flexWrap: "wrap",
-        gap: spacing.sm,
+        gap: 8,
     },
     chip: {
-        paddingHorizontal: 10,
+        paddingHorizontal: 12,
         paddingVertical: 8,
-        borderRadius: radius.sm,
+        borderRadius: radius.full,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.surfaceSecondary,
@@ -231,8 +317,8 @@ const styles = StyleSheet.create({
     },
     chipText: {
         fontSize: fontSize.xs,
-        color: colors.text,
         fontWeight: "600",
+        color: colors.text,
     },
     chipTextActive: {
         color: colors.surface,
@@ -240,26 +326,48 @@ const styles = StyleSheet.create({
     textarea: {
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radius.sm,
-        padding: spacing.sm,
-        minHeight: 96,
+        borderRadius: radius.md,
+        padding: 12,
+        minHeight: 100,
         textAlignVertical: "top",
         fontSize: fontSize.sm,
         color: colors.text,
+        backgroundColor: colors.surfaceSecondary,
     },
     errorText: {
-        color: colors.error,
         fontSize: fontSize.xs,
+        color: colors.error,
+    },
+    submitBtn: {
+        backgroundColor: colors.primary,
+        borderRadius: radius.lg,
+        paddingVertical: 15,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    submitBtnText: {
+        fontSize: fontSize.md,
+        fontWeight: "700",
+        color: colors.surface,
     },
     successBox: {
-        backgroundColor: "#E7F5EC",
-        borderRadius: radius.md,
+        backgroundColor: `${colors.success}1A`,
+        borderRadius: radius.lg,
         padding: spacing.md,
-        gap: 6,
+        gap: 10,
+    },
+    successRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
     },
     successTitle: {
         fontSize: fontSize.md,
         fontWeight: "700",
         color: colors.success,
+    },
+    successSub: {
+        fontSize: fontSize.sm,
+        color: colors.text,
     },
 });

@@ -416,6 +416,99 @@
         ]
       }
     },
+    "/me/devices": {
+      "post": {
+        "tags": [
+          "01 Định danh"
+        ],
+        "summary": "Đăng ký token thiết bị nhận thông báo đẩy (FCM / APNs)",
+        "operationId": "01-dang_ky_thiet_bi",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DangKyThietBi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThietBi"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BAD_REQUEST – Dữ liệu gửi lên không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoiAPI"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/me/devices/{token}": {
+      "delete": {
+        "tags": [
+          "01 Định danh"
+        ],
+        "summary": "Hủy đăng ký token thiết bị nhận thông báo đẩy",
+        "operationId": "01-huy_thiet_bi",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaXoa"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BAD_REQUEST – Dữ liệu gửi lên không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoiAPI"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/data-requests": {
       "get": {
         "tags": [
@@ -3060,6 +3153,118 @@
         ]
       }
     },
+    "/print-files/merge-images": {
+      "post": {
+        "tags": [
+          "03 In ấn"
+        ],
+        "summary": "UC-11 Gộp nhiều ảnh (tự xoay theo EXIF) thành một file PDF sẵn sàng in",
+        "operationId": "03-gop_anh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GopAnh"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TepChiTiet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BAD_REQUEST – Dữ liệu gửi lên không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoiAPI"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoiAPI"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/print-files/google-drive": {
+      "post": {
+        "tags": [
+          "03 In ấn"
+        ],
+        "summary": "UC-11 Nhập file từ Google Drive (xuất Docs/Slides/Sheets sang PDF hoặc tải file hỗ trợ)",
+        "operationId": "03-nhap_google_drive",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NhapGoogleDrive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TepChiTiet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BAD_REQUEST – Dữ liệu gửi lên không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoiAPI"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi nghiệp vụ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoiAPI"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/print-files/{id}/complete": {
       "post": {
         "tags": [
@@ -5077,6 +5282,30 @@
         ],
         "title": "ChuyenKe"
       },
+      "DangKyThietBi": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "FCM",
+              "APNS"
+            ],
+            "title": "Platform"
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "platform",
+          "token"
+        ],
+        "title": "DangKyThietBi"
+      },
       "DangNhapDev": {
         "properties": {
           "email": {
@@ -5468,6 +5697,33 @@
           "occurred_at"
         ],
         "title": "GiaoDichOffline"
+      },
+      "GopAnh": {
+        "properties": {
+          "file_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "minItems": 2,
+            "title": "File Ids",
+            "description": "Danh sách file ảnh đã tải lên để gộp"
+          },
+          "original_name": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Original Name",
+            "default": "merged-images.pdf"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_ids"
+        ],
+        "title": "GopAnh"
       },
       "GuiSuKien": {
         "properties": {
@@ -5866,6 +6122,40 @@
           "printer_qr"
         ],
         "title": "NhaTaiMay"
+      },
+      "NhapGoogleDrive": {
+        "properties": {
+          "drive_file_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Drive File Id"
+          },
+          "access_token": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Access Token"
+          },
+          "original_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drive_file_id",
+          "access_token"
+        ],
+        "title": "NhapGoogleDrive"
       },
       "NhapHangLoat": {
         "properties": {
@@ -6767,6 +7057,79 @@
         "title": "CoSo",
         "type": "object"
       },
+      "HanMucMienPhiCaNhan": {
+        "properties": {
+          "year_month": {
+            "title": "Year Month",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          },
+          "held": {
+            "title": "Held",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year_month",
+          "granted",
+          "used",
+          "held"
+        ],
+        "title": "HanMucMienPhiCaNhan",
+        "type": "object"
+      },
+      "HoanTienCaNhan": {
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "free_sheets": {
+            "title": "Free Sheets",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "has_error_log": {
+            "title": "Has Error Log",
+            "type": "boolean"
+          },
+          "transfer_status": {
+            "title": "Transfer Status",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "amount",
+          "free_sheets",
+          "reason",
+          "has_error_log",
+          "transfer_status",
+          "created_at"
+        ],
+        "title": "HoanTienCaNhan",
+        "type": "object"
+      },
       "LichSuDat": {
         "properties": {
           "status": {
@@ -6949,6 +7312,30 @@
         "title": "LichSuPhat",
         "type": "object"
       },
+      "LichSuThongBao": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref_id": {
+            "title": "Ref Id",
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref_id",
+          "sent_at"
+        ],
+        "title": "LichSuThongBao",
+        "type": "object"
+      },
       "LichSuYeuCau": {
         "properties": {
           "kind": {
@@ -6984,6 +7371,93 @@
           "processed_at"
         ],
         "title": "LichSuYeuCau",
+        "type": "object"
+      },
+      "TepInCaNhan": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "original_name": {
+            "title": "Original Name",
+            "type": "string"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "scan_status": {
+            "title": "Scan Status",
+            "type": "string"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          }
+        },
+        "required": [
+          "id",
+          "original_name",
+          "content_type",
+          "size_bytes",
+          "source",
+          "status",
+          "page_count",
+          "scan_status",
+          "reject_reason",
+          "created_at",
+          "deleted_at"
+        ],
+        "title": "TepInCaNhan",
         "type": "object"
       },
       "TheCaNhan": {
@@ -7152,6 +7626,34 @@
             "title": "Print Jobs",
             "type": "array"
           },
+          "print_files": {
+            "items": {
+              "$ref": "#/components/schemas/TepInCaNhan"
+            },
+            "title": "Print Files",
+            "type": "array"
+          },
+          "free_quotas": {
+            "items": {
+              "$ref": "#/components/schemas/HanMucMienPhiCaNhan"
+            },
+            "title": "Free Quotas",
+            "type": "array"
+          },
+          "print_refunds": {
+            "items": {
+              "$ref": "#/components/schemas/HoanTienCaNhan"
+            },
+            "title": "Print Refunds",
+            "type": "array"
+          },
+          "notifications": {
+            "items": {
+              "$ref": "#/components/schemas/LichSuThongBao"
+            },
+            "title": "Notifications",
+            "type": "array"
+          },
           "data_requests": {
             "items": {
               "$ref": "#/components/schemas/LichSuYeuCau"
@@ -7176,6 +7678,10 @@
           "reservations",
           "fines",
           "print_jobs",
+          "print_files",
+          "free_quotas",
+          "print_refunds",
+          "notifications",
           "data_requests",
           "retention"
         ],
@@ -7203,6 +7709,54 @@
           "can_print"
         ],
         "title": "RutDongY",
+        "type": "object"
+      },
+      "ThietBi": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "token",
+          "active",
+          "updated_at"
+        ],
+        "title": "ThietBi",
+        "type": "object"
+      },
+      "DaXoa": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "DaXoa",
         "type": "object"
       },
       "YeuCauCaNhan": {
@@ -7327,9 +7881,16 @@
             "title": "Processed At"
           },
           "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           },
           "processed_by": {
             "anyOf": [
@@ -7426,9 +7987,16 @@
             "title": "Processed At"
           },
           "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           },
           "processed_by": {
             "anyOf": [
@@ -7715,19 +8283,6 @@
           "campus_ids"
         ],
         "title": "PhanQuyen",
-        "type": "object"
-      },
-      "DaXoa": {
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "DaXoa",
         "type": "object"
       },
       "SachTonKho": {
@@ -8442,9 +8997,16 @@
             "title": "Loan Id"
           },
           "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           },
           "fine_type": {
             "title": "Fine Type",
@@ -8623,9 +9185,16 @@
             "title": "Loan Id"
           },
           "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           },
           "fine_type": {
             "title": "Fine Type",
@@ -9296,9 +9865,16 @@
             "title": "Loan Id"
           },
           "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           },
           "fine_type": {
             "title": "Fine Type",

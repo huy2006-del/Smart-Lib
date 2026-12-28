@@ -37,7 +37,9 @@ def da_dong_y(session: Session, user_id: str | UUID) -> bool:
 def kiem_tra_dong_y(session: Session, user_id: str | UUID) -> None:
     """Kiểm tra trong session nghiệp vụ, không commit hay đóng session của bên gọi."""
     if not da_dong_y(session, user_id):
-        raise AppError(403, "CONSENT_REQUIRED", "Bạn cần đồng ý điều khoản xử lý dữ liệu trước khi mượn sách")
+        raise AppError(
+            403, "CONSENT_REQUIRED", "Bạn cần đồng ý điều khoản xử lý dữ liệu trước khi mượn sách hoặc in ấn"
+        )
 
 
 def yeu_cau_dong_y(u: NguoiDung, session: Annotated[Session, Depends(get_session)]) -> AuthUser:

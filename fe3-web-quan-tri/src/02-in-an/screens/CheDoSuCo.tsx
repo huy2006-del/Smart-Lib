@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { goi, LoiApi } from '../../chung/api'
 
@@ -97,7 +98,7 @@ export function CheDoSuCo({ laQuanTri }: { laQuanTri: boolean }) {
       {loi && <p role="alert" className="loi">{loi}</p>}
 
       <h3>Lịch sử</h3>
-      <table>
+      <Bang>
         <thead>
           <tr>
             <th>Bắt đầu</th>
@@ -116,7 +117,7 @@ export function CheDoSuCo({ laQuanTri }: { laQuanTri: boolean }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Bang>
     </section>
   )
 }

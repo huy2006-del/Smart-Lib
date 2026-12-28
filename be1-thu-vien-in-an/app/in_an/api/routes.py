@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from app.core.bao_mat import AuthUser, NguoiDung, can_vai_tro, co_quyen_co_so, dich_vu
 from app.core.chong_trung import IdemKey, chay_mot_lan
 from app.core.db import db
+from app.core.dong_y import yeu_cau_dong_y
 from app.core.loi import khong_tim_thay
 from app.in_an.api import schemas as s
 from app.in_an.domain import hoan_tien, lenh_in, mien_phi, tep_in
@@ -18,14 +19,32 @@ noi_bo = APIRouter(prefix="/internal", tags=["Nội bộ BE 2"], dependencies=[D
 
 
 @router.post("/print-files", status_code=201, summary="UC-11 Xin URL tải file lên (PUT thẳng lên kho S3)")
-def khoi_tao_tep(d: s.KhoiTaoTep, u: NguoiDung) -> dict[str, Any]:
+def khoi_tao_tep(d: s.KhoiTaoTep, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     return tep_in.khoi_tao(u, d.original_name, d.content_type, d.size_bytes, d.source)
+
+
+@router.post(
+    "/print-files/merge-images",
+    status_code=201,
+    summary="UC-11 Gộp nhiều ảnh (tự xoay theo EXIF) thành một file PDF sẵn sàng in",
+)
+def gop_anh(d: s.GopAnh, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
+    return tep_in.gop_anh(u, [str(x) for x in d.file_ids], d.original_name)
+
+
+@router.post(
+    "/print-files/google-drive",
+    status_code=201,
+    summary="UC-11 Nhập file từ Google Drive (xuất Docs/Slides/Sheets sang PDF hoặc tải file hỗ trợ)",
+)
+def nhap_google_drive(d: s.NhapGoogleDrive, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
+    return tep_in.nhap_google_drive(u, d.drive_file_id, d.access_token, d.original_name)
 
 
 @router.post(
     "/print-files/{id}/complete", summary="UC-11 Báo đã tải xong; BE kiểm tra, quét virus, chuyển PDF, đếm trang"
 )
-def hoan_tat_tep(id: uuid.UUID, u: NguoiDung) -> dict[str, Any]:
+def hoan_tat_tep(id: uuid.UUID, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     return tep_in.hoan_tat(u, str(id))
 
 
@@ -40,7 +59,7 @@ def xem_truoc(id: uuid.UUID, u: NguoiDung) -> dict[str, Any]:
 
 
 @router.post("/print-jobs/quote", summary="UC-12 Xem giá: tách phần miễn phí và phần trả tiền, giá chốt trong 15 phút")
-def bao_gia(d: s.TuyChonIn, u: NguoiDung) -> dict[str, Any]:
+def bao_gia(d: s.TuyChonIn, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     return lenh_in.bao_gia(u, d.model_dump(mode="json"))
 
 
@@ -49,14 +68,14 @@ def bao_gia(d: s.TuyChonIn, u: NguoiDung) -> dict[str, Any]:
     status_code=201,
     summary="UC-13 Gửi lệnh (SQ-03). PER_JOB: trả về payment (link MoMo, VietQR). WALLET: giữ tiền ví, 402 nếu thiếu",
 )
-def tao_lenh(d: s.TaoLenh, u: NguoiDung, req: Request, key: IdemKey = None) -> Any:
+def tao_lenh(d: s.TaoLenh, req: Request, u: AuthUser = Depends(yeu_cau_dong_y), key: IdemKey = None) -> Any:
     return chay_mot_lan(req, u.id, key, lambda: lenh_in.tao_lenh(u, str(d.quote_id)), status=201)
 
 
 @router.post(
     "/print-jobs/{id}/retry-hold", summary="Chỉ chế độ WALLET: giữ lại tiền sau khi nạp thêm ví (lệnh HOLD_FAILED)"
 )
-def giu_lai(id: uuid.UUID, u: NguoiDung) -> dict[str, Any]:
+def giu_lai(id: uuid.UUID, u: AuthUser = Depends(yeu_cau_dong_y)) -> dict[str, Any]:
     def kiem_tra(j: dict[str, Any]) -> None:
         if str(j["user_id"]) != u.id:
             raise khong_tim_thay("lệnh in")
@@ -104,8 +123,8 @@ def ds_quan_tri(
 
 
 @quan_tri.get("/print-jobs/stuck", summary="Lệnh đã nhả quá 2 giờ chưa có kết quả từ máy in (cần kiểm tra)")
-def treo(_: AuthUser = can_vai_tro("LIBRARIAN", "SUPPORT_L2")) -> list[dict[str, Any]]:
-    return lenh_in.ds_lenh_treo()
+def treo(u: AuthUser = can_vai_tro("LIBRARIAN", "SUPPORT_L2")) -> list[dict[str, Any]]:
+    return lenh_in.ds_lenh_treo(u)
 
 
 @quan_tri.get(

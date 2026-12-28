@@ -1,0 +1,28 @@
+/* Khung web bạn đọc, theo mẫu assets/web.css. Màu và cỡ chữ lấy từ tokens.css */
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+.hdr { background: var(--c-surface); border-bottom: 1px solid var(--c-border); position: sticky; top: 0; z-index: 30; }
+.hdr .wrap { display: flex; align-items: center; gap: 16px; height: 68px; }
+.logo { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 18px; color: var(--c-primary); text-decoration: none; white-space: nowrap; }
+.hdr .right { margin-left: auto; display: flex; gap: 12px; align-items: center; min-width: 0; }
+.hdr .ten { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.portal { color: var(--c-muted); font-size: 13px; font-weight: 600; border-left: 1px solid var(--c-border); padding-left: 16px; }
+html { scroll-padding-top: 84px; }
+@media (max-width: 720px) {
+  .portal, .hdr .ten { display: none; }
+  .hdr .wrap { gap: 8px; }
+}
+
+.banner-success { background: var(--c-success-bg); color: var(--c-success); }
+.trong {
+  padding: 40px 24px; text-align: center; background: white;
+  border: 1px dashed var(--c-border-strong); border-radius: var(--r-lg);
+}
+
+.hop-thoai { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 0; border-radius: var(--r-lg); padding: 20px 24px 24px; box-shadow: var(--shadow-3); color: var(--c-fg); }
+.hop-thoai::backdrop { background: rgba(15, 23, 42, .5); }
+.hop-thoai h2 { font-size: 20px; }
+
+@media (max-width: 720px) {
+  .wrap { padding: 0 16px; }
+}

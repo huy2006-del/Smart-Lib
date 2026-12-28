@@ -60,3 +60,8 @@ class KhoaTaiKhoan(BaseModel):
 
 class MangCoSo(BaseModel):
     cidrs: list[str] = Field(max_length=50)
+
+
+class DangKyThietBi(BaseModel):
+    platform: Literal["FCM", "APNS"]
+    token: str = Field(min_length=1, max_length=512)

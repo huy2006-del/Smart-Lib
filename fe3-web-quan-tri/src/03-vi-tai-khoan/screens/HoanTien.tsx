@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { goi } from '../../chung/api'
 import { ChonCoSo, ngayGio, ngayIso, Nhan, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
@@ -173,7 +174,7 @@ export function DanhSachHoanTien() {
       <p>
         {ds.length} lần hoàn · tổng <strong data-testid="tong-hoan">{tien(tong)}</strong>
       </p>
-      <table aria-label="Danh sách hoàn tiền">
+      <Bang aria-label="Danh sách hoàn tiền">
         <thead>
           <tr>
             <th>Thời gian</th>
@@ -215,7 +216,7 @@ export function DanhSachHoanTien() {
             </tr>
           )}
         </tbody>
-      </table>
+      </Bang>
     </section>
   )
 }

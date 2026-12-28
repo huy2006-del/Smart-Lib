@@ -13,6 +13,17 @@ class KhoiTaoTep(BaseModel):
     source: Literal["UPLOAD", "CAMERA", "GOOGLE_DRIVE"] | None = None
 
 
+class GopAnh(BaseModel):
+    file_ids: list[uuid.UUID] = Field(min_length=2, max_length=30, description="Danh sách file ảnh đã tải lên để gộp")
+    original_name: str = Field(default="merged-images.pdf", min_length=1, max_length=300)
+
+
+class NhapGoogleDrive(BaseModel):
+    drive_file_id: str = Field(min_length=1, max_length=200)
+    access_token: str = Field(min_length=1, max_length=4096)
+    original_name: str | None = Field(default=None, max_length=300)
+
+
 class TuyChonIn(BaseModel):
     file_id: uuid.UUID
     campus_id: uuid.UUID = Field(description="Cơ sở sẽ đến in")

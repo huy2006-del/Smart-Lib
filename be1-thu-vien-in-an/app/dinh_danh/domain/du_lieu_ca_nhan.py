@@ -3,7 +3,7 @@
 Dung hòa "sổ cái / audit chỉ ghi thêm" với quyền xóa:
 - Không xóa dòng giao dịch mà ẩn danh hóa: cắt liên kết tới người (user_id = NULL) hoặc xóa thông tin định danh.
 - Chứng từ kế toán giữ ở BE 2 đủ thời hạn luật kế toán; BE 1 không giữ số tiền gắn với tên người.
-- Không xóa khi còn nghĩa vụ: sách đang mượn, phạt chưa trả, lệnh in đang chờ.
+- Không xóa khi còn nghĩa vụ: sách đang mượn, phạt chưa trả / chờ đồng bộ, lệnh in đang chờ / HOLD_FAILED / chờ quyết toán, hoàn tiền đang chờ chuyển.
 """
 
 from __future__ import annotations
@@ -12,11 +12,13 @@ import logging
 from typing import Any
 
 from app.chung.phu_thuoc import ctx
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser
 from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_tim_thay
 from app.core.thoi_gian import bay_gio
+from app.thu_vien.domain import dat_truoc
 
 log = logging.getLogger("du_lieu_ca_nhan")
 
@@ -31,7 +33,7 @@ def _retention() -> dict[str, int]:
 
 
 def xuat(u: AuthUser) -> dict[str, Any]:
-    """UC-22: xuất toàn bộ dữ liệu cá nhân BE 1 đang giữ (không gồm nội dung file in)."""
+    """UC-22: xuất toàn bộ dữ liệu cá nhân BE 1 đang giữ (không gồm nội dung và khóa lưu trữ file in)."""
     p = {"u": u.id}
 
     def q(sql: str) -> list[dict[str, Any]]:
@@ -63,6 +65,20 @@ def xuat(u: AuthUser) -> dict[str, Any]:
             "SELECT code, status, sheets_planned, sheets_printed, amount_captured, amount_refunded, created_at "
             "FROM print_job WHERE user_id = :u ORDER BY created_at DESC"
         ),
+        "print_files": q(
+            "SELECT id, original_name, content_type, size_bytes, source, status, page_count, scan_status, "
+            "reject_reason, created_at, deleted_at FROM print_file WHERE owner_id = :u ORDER BY created_at DESC"
+        ),
+        "free_quotas": q(
+            "SELECT year_month, granted, used, held FROM free_quota WHERE user_id = :u ORDER BY year_month DESC"
+        ),
+        "print_refunds": q(
+            "SELECT job_id, amount, free_sheets, reason, has_error_log, transfer_status, created_at "
+            "FROM print_refund WHERE user_id = :u ORDER BY created_at DESC"
+        ),
+        "notifications": q(
+            "SELECT kind, ref_id, sent_at FROM notification_log WHERE user_id = :u ORDER BY sent_at DESC"
+        ),
         "data_requests": q(
             "SELECT kind, status, created_at, processed_at FROM data_request WHERE user_id = :u ORDER BY created_at DESC"
         ),
@@ -83,6 +99,13 @@ def rut_dong_y(u: AuthUser) -> dict[str, Any]:
     db.exec(
         "INSERT INTO data_request (user_id, kind, status, processed_at) VALUES (:u, 'WITHDRAW_CONSENT', 'DONE', now())",
         {"u": u.id},
+    )
+    ghi_audit(
+        actorId=u.id,
+        action="CONSENT_WITHDRAW",
+        targetType="USER",
+        targetId=u.id,
+        after={"consent_version": settings.CONSENT_VERSION},
     )
     return {"withdrawn": True, "can_borrow": False, "can_print": False}
 
@@ -113,16 +136,22 @@ def ds_cho_xu_ly() -> list[dict[str, Any]]:
 
 
 def nghia_vu(user_id: Any) -> dict[str, int]:
-    """Nghĩa vụ còn mở khiến chưa xóa được."""
+    """Nghĩa vụ còn mở khiến chưa xóa được (kể cả HOLD_FAILED và các khoản đang chờ quyết toán / chuyển tiền / đồng bộ)."""
     r = db.one(
         """SELECT (SELECT count(*) FROM loan WHERE user_id = :u AND returned_at IS NULL) AS loans,
-                  (SELECT count(*) FROM fine WHERE user_id = :u AND status = 'UNPAID') AS fines,
+                  (SELECT count(*) FROM fine WHERE user_id = :u AND (status = 'UNPAID' OR ils_sync = 'PENDING')) AS fines,
                   (SELECT count(*) FROM print_job WHERE user_id = :u
-                     AND status IN ('AWAITING_PAYMENT','PENDING_HOLD','HELD','RELEASED','PRINTING')) AS jobs""",
+                     AND (status IN ('AWAITING_PAYMENT','PENDING_HOLD','HOLD_FAILED','HELD','RELEASED','PRINTING')
+                          OR settlement = 'PENDING')) AS jobs,
+                  (SELECT count(*) FROM print_refund WHERE user_id = :u AND transfer_status = 'PENDING') AS pending_refunds""",
         {"u": user_id},
     )
     assert r
     return r
+
+
+def _con_nghia_vu(nv: dict[str, int]) -> bool:
+    return bool(nv["loans"] or nv["fines"] or nv["jobs"] or nv["pending_refunds"])
 
 
 def xu_ly(admin: AuthUser, id: str, approve: bool, note: str | None, ip: str | None) -> dict[str, Any] | None:
@@ -134,9 +163,12 @@ def xu_ly(admin: AuthUser, id: str, approve: bool, note: str | None, ip: str | N
         raise AppError(409, "REQUEST_CLOSED", "Yêu cầu đã xử lý")
     if approve and r["kind"] == "DELETE":
         nv = nghia_vu(r["user_id"])
-        if nv["loans"] or nv["fines"] or nv["jobs"]:
+        if _con_nghia_vu(nv):
             raise AppError(
-                409, "HAS_OBLIGATIONS", "Bạn đọc còn sách đang mượn, phạt chưa trả hoặc lệnh in đang chờ", nv
+                409,
+                "HAS_OBLIGATIONS",
+                "Bạn đọc còn sách đang mượn, phạt chưa trả, lệnh in hoặc khoản hoàn tiền đang chờ xử lý",
+                nv,
             )
         an_danh(r["user_id"])
     out = db.one(
@@ -154,18 +186,48 @@ def xu_ly(admin: AuthUser, id: str, approve: bool, note: str | None, ip: str | N
 
 
 def an_danh(user_id: Any) -> None:
-    """Ẩn danh hóa: xóa thông tin định danh, giữ dòng giao dịch cho thống kê."""
+    """Ẩn danh hóa triệt để: xóa thông tin định danh, dọn sạch các bảng liên kết, chuyển sách giữ cho người kế tiếp, thu hồi token."""
     p = {"u": user_id}
     with db.tx() as c:
+        ready_res = db.many(
+            "SELECT id, copy_id FROM reservation WHERE user_id = :u AND status = 'READY' FOR UPDATE",
+            p,
+            c,
+        )
+        db.exec(
+            "UPDATE reservation SET status = 'CANCELLED', copy_id = NULL, hold_until = NULL "
+            "WHERE user_id = :u AND status IN ('WAITING','READY')",
+            p,
+            c,
+        )
+        for rr in ready_res:
+            if rr["copy_id"]:
+                dat_truoc.chuyen_ban_sach_dang_giu(c, rr["copy_id"])
+
         for sql in (
             "DELETE FROM card_mapping WHERE user_id = :u",
             "DELETE FROM qr_token WHERE user_id = :u",
+            "DELETE FROM device_token WHERE user_id = :u",
             "DELETE FROM notification_log WHERE user_id = :u",
             "DELETE FROM staff_mfa WHERE user_id = :u",
-            "UPDATE reservation SET status = 'CANCELLED' WHERE user_id = :u AND status IN ('WAITING','READY')",
-            "UPDATE loan SET user_group = COALESCE(user_group, (SELECT user_group FROM app_user WHERE id = :u)) WHERE user_id = :u",
+            "DELETE FROM staff_campus_scope WHERE user_id = :u",
+            "DELETE FROM staff_account WHERE user_id = :u",
+            "DELETE FROM consent_record WHERE user_id = :u",
+            "DELETE FROM free_quota WHERE user_id = :u",
+            "DELETE FROM idempotency_record WHERE user_id = CAST(:u AS text)",
+            "UPDATE fine SET user_id = NULL WHERE user_id = :u",
+            "UPDATE data_request SET user_id = NULL WHERE user_id = :u",
+            "UPDATE incident_usage SET user_id = NULL WHERE user_id = :u",
+            "UPDATE incident_print SET user_id = NULL WHERE user_id = :u",
+            "UPDATE print_refund SET user_id = NULL WHERE user_id = :u",
+            "UPDATE print_job SET user_id = NULL WHERE user_id = :u",
+            "UPDATE print_quote SET user_id = NULL WHERE user_id = :u",
+            "UPDATE print_file SET owner_id = NULL WHERE owner_id = :u",
+            "UPDATE loan SET user_group = COALESCE(user_group, (SELECT user_group FROM app_user WHERE id = :u)), "
+            "user_id = NULL WHERE user_id = :u",
             """UPDATE app_user SET email = 'an-danh+' || id || '@an-danh.invalid', full_name = 'Đã ẩn danh', student_code = NULL,
-                 google_subject = NULL, status = 'ANONYMIZED', anonymized_at = now() WHERE id = :u""",
+                 google_subject = NULL, status = 'ANONYMIZED', anonymized_at = now(), token_version = token_version + 1
+               WHERE id = :u""",
         ):
             db.exec(sql, p, c)
 
@@ -222,7 +284,7 @@ def ap_thoi_han_luu() -> dict[str, int]:
     accounts = 0
     for u in het_han:
         nv = nghia_vu(u["id"])
-        if nv["loans"] or nv["fines"] or nv["jobs"]:
+        if _con_nghia_vu(nv):
             continue
         an_danh(u["id"])
         accounts += 1

@@ -124,7 +124,7 @@ def _doc_user(req: Request, cred: HTTPAuthorizationCredentials | None, pre_mfa: 
     if p.get("typ") != "access":
         raise AppError(401, "TOKEN_INVALID", "Sai loại token")
     u = AuthUser(id=p["sub"], group=p.get("grp", "STUDENT"))
-    if "mfa" in p or "role" in p or "ver" in p:
+    if "mfa" in p or "role" in p:
         staff = nhan_su_hien_tai(u.id)
         u.staff_since = kiem_phien_nhan_su(p, staff)
         assert staff
@@ -133,6 +133,11 @@ def _doc_user(req: Request, cred: HTTPAuthorizationCredentials | None, pre_mfa: 
         u.campus_ids = staff["campus_ids"]
         u.networks = staff["allowed_networks"]
         u.mfa = bool(p.get("mfa"))
+    else:
+        row = db.one("SELECT status, token_version FROM app_user WHERE id = :u", {"u": u.id})
+        if not row or row["status"] == "ANONYMIZED" or ("ver" in p and row["token_version"] != p.get("ver")):
+            raise AppError(401, "TOKEN_INVALID", "Phiên đăng nhập hết hạn hoặc đã bị thu hồi")
+        u.token_version = row["token_version"]
     # Hạn chế nơi đăng nhập của nhân sự (mạng nội bộ cơ sở)
     if u.role and u.networks and not any(ip_trong_cidr(ip_client(req), n) for n in u.networks):
         raise khong_co_quyen("Tài khoản nhân sự chỉ dùng được trong mạng của cơ sở")

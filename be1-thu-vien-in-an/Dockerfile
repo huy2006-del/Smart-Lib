@@ -6,8 +6,10 @@ ENV PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
     PATH="/app/.venv/bin:$PATH"
 
-# curl cho healthcheck. Muốn chuyển Word → PDF thì thêm libreoffice-writer và đặt SOFFICE_BIN=soffice
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# curl cho healthcheck; libreoffice-writer chuyển Word → PDF; font để giữ bố cục giống Word
+RUN apt-get update && apt-get install -y --no-install-recommends curl libreoffice-writer \
+    fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea && rm -rf /var/lib/apt/lists/*
+ENV SOFFICE_BIN=soffice
 
 # uv cài từ PyPI (cùng phiên bản cho mọi máy)
 RUN pip install --no-cache-dir uv==0.9.26

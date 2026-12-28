@@ -20,6 +20,7 @@ from sqlalchemy import Connection
 from app.chung.be2.client import Be2Error
 from app.chung.phu_thuoc import ctx
 from app.chung.thong_bao import ThongBaoDay
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
@@ -193,10 +194,13 @@ def tao_lenh(u: AuthUser, quote_id: str) -> dict[str, Any]:
             if su_co_repo.da_dung(su_co["id"], u.id, c) + q["sheets_planned"] > su_co["per_user_sheet_limit"]:
                 raise AppError(422, "INCIDENT_LIMIT_EXCEEDED", "Vượt hạn mức in khi sự cố")
             su_co_repo.cong_dung(c, su_co["id"], u.id, q["sheets_planned"], 0)
-        elif q["free_sheets"] > 0:
-            mien_phi.bo_dem(u.id, user["user_group"], month, c, True)
-            if not mien_phi.giu(c, u.id, month, q["free_sheets"]):
-                raise AppError(409, "QUOTE_STALE", "Số tờ miễn phí đã thay đổi, vui lòng xem giá lại")
+        else:
+            if su_co_repo.dang_bat(q["campus_id"], c):
+                raise AppError(409, "QUOTE_STALE", "Chế độ sự cố vừa được bật, vui lòng xem giá lại")
+            if q["free_sheets"] > 0:
+                mien_phi.bo_dem(u.id, user["user_group"], month, c, True)
+                if not mien_phi.giu(c, u.id, month, q["free_sheets"]):
+                    raise AppError(409, "QUOTE_STALE", "Số tờ miễn phí đã thay đổi, vui lòng xem giá lại")
         db.exec("UPDATE print_quote SET used_at = now() WHERE id = :id", {"id": q["id"]}, c)
         co_tien = q["total"] > 0
         mode = settings.PAYMENT_MODE
@@ -326,15 +330,18 @@ def da_thanh_toan(job_id: str, payment_ref: str, amount: int) -> dict[str, Any]:
     if muon:
         quyet_toan(job_id)
     elif not trung:
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                user_id=str(j["user_id"]),
-                kind="PRINT_PAID",
-                title=f"Lệnh {j['code']} đã thanh toán",
-                body="Đến máy in, mở app và quét mã QR trên máy để in",
-                data={"job_id": str(job_id)},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    user_id=str(j["user_id"]),
+                    kind="PRINT_PAID",
+                    title=f"Lệnh {j['code']} đã thanh toán",
+                    body="Đến máy in, mở app và quét mã QR trên máy để in",
+                    data={"job_id": str(job_id)},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo PRINT_PAID cho lệnh %s lỗi: %s", job_id, e)
     return hien_thi(_job(job_id))
 
 
@@ -343,7 +350,7 @@ def thanh_toan_loi(job_id: str, payment_ref: str) -> dict[str, Any]:
     j = _job(job_id)
     if j["payment_ref"] != payment_ref:
         raise AppError(409, "PAYMENT_REF_MISMATCH", "Mã thanh toán không khớp lệnh in")
-    ket_thuc_chua_in(job_id, "CANCELLED", "PAYMENT_FAILED")
+    ket_thuc_chua_in(job_id, "CANCELLED", "PAYMENT_FAILED", chi_tu=("AWAITING_PAYMENT",))
     return hien_thi(_job(job_id))
 
 
@@ -593,25 +600,32 @@ def _chot_lenh(c: Connection, j: dict[str, Any], printed: int, status: str, reas
             if j["payment_mode"] == "PER_JOB"
             else "Bạn chỉ bị trừ phần đã in. Gửi lệnh mới cho phần còn lại khi máy sẵn sàng."
         )
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                user_id=str(j["user_id"]),
-                kind="PRINT_PARTIAL",
-                title=f"Lệnh {j['code']} in được {printed}/{j['sheets_planned']} tờ",
-                body=body,
-                data={"job_id": str(j["id"])},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    user_id=str(j["user_id"]),
+                    kind="PRINT_PARTIAL",
+                    title=f"Lệnh {j['code']} in được {printed}/{j['sheets_planned']} tờ",
+                    body=body,
+                    data={"job_id": str(j["id"])},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo PRINT_PARTIAL cho lệnh %s lỗi: %s", j["id"], e)
 
 
-def ket_thuc_chua_in(job_id: Any, status: str, reason: str) -> dict[str, Any] | None:
+def ket_thuc_chua_in(
+    job_id: Any,
+    status: str,
+    reason: str,
+    chi_tu: tuple[str, ...] = ("AWAITING_PAYMENT", "HELD", "HOLD_FAILED", "PENDING_HOLD"),
+) -> dict[str, Any] | None:
     """Kết thúc lệnh chưa in (hủy, hết hạn): nhả tờ miễn phí, hạn mức sự cố, đánh dấu nhả tiền.
     Trả None nếu lệnh không còn ở trạng thái cho phép (ví dụ vừa được nhả tại máy)."""
     with db.tx() as c:
         j = db.one(
-            """SELECT * FROM print_job WHERE id = :id
-                      AND status IN ('AWAITING_PAYMENT','HELD','HOLD_FAILED','PENDING_HOLD') FOR UPDATE""",
-            {"id": job_id},
+            "SELECT * FROM print_job WHERE id = :id AND status = ANY(:tu) FOR UPDATE",
+            {"id": job_id, "tu": list(chi_tu)},
             c,
         )
         if not j:
@@ -656,10 +670,14 @@ def quyet_toan(job_id: Any) -> None:
                     reason="PRINT_PARTIAL" if da_in else f"JOB_{j['status']}",
                     idempotencyKey=f"{j['id']}:auto-refund",
                 )
-            db.exec(
-                "UPDATE print_job SET settlement = 'DONE', amount_refunded = :h WHERE id = :id",
-                {"id": j["id"], "h": max(hoan, 0)},
-            )
+            with db.atomic():
+                moi = db.exec(
+                    "UPDATE print_job SET settlement = 'DONE', amount_refunded = :h "
+                    "WHERE id = :id AND settlement = 'PENDING'",
+                    {"id": j["id"], "h": max(hoan, 0)},
+                )
+                if moi and hoan > 0:
+                    ghi_audit(actorId=None, action="PRINT_REFUND_AUTO", targetType="PRINT_JOB", targetId=str(j["id"]))
     except Exception as e:  # noqa: BLE001
         db.exec("UPDATE print_job SET settlement_attempts = settlement_attempts + 1 WHERE id = :id", {"id": j["id"]})
         log.warning("Quyết toán lệnh %s chưa xong, sẽ thử lại: %s", j["code"], e)
@@ -686,15 +704,18 @@ def xu_ly_het_han() -> int:
             if j["payment_mode"] == "PER_JOB"
             else "Tiền giữ tạm đã được nhả lại vào ví"
         )
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                user_id=str(r["user_id"]),
-                kind="PRINT_EXPIRED",
-                title=f"Lệnh in {r['code']} đã hết hạn",
-                body=body,
-                data={"job_id": str(r["id"])},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    user_id=str(r["user_id"]),
+                    kind="PRINT_EXPIRED",
+                    title=f"Lệnh in {r['code']} đã hết hạn",
+                    body=body,
+                    data={"job_id": str(r["id"])},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo PRINT_EXPIRED cho lệnh %s lỗi: %s", r["id"], e)
     return n
 
 
@@ -706,13 +727,14 @@ def quyet_toan_ton() -> None:
         quyet_toan(r["id"])
 
 
-def ds_lenh_treo(gio: int = 2) -> list[dict[str, Any]]:
+def ds_lenh_treo(staff: AuthUser, gio: int = 2) -> list[dict[str, Any]]:
     """Lệnh nhả tại máy mà agent mất liên lạc quá lâu: cảnh báo để thủ thư kiểm tra (không tự trừ tiền)."""
-    return db.many(
+    rows = db.many(
         """SELECT id, code, campus_id, printer_id, printer_name, released_at, sheets_printed, sheets_planned
                       FROM print_job WHERE status IN ('RELEASED','PRINTING') AND released_at < now() - make_interval(hours => :g)""",
         {"g": gio},
     )
+    return [r for r in rows if co_quyen_co_so(staff, r["campus_id"])]
 
 
 # ===================== tiện ích =====================

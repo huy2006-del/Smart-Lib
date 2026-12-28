@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { goi } from '../../chung/api'
 import { ngay, ngayIso, ThongBao, tien, useThaoTac } from '../../chung/dung-chung'
@@ -136,7 +137,7 @@ export function ChinhSachMuon({ laQuanTri }: { laQuanTri: boolean }) {
           <input type="date" value={ngayKetThuc} onChange={(e) => setNgayKetThuc(e.target.value)} />
         </label>
       )}
-      <table aria-label="Chính sách mượn">
+      <Bang aria-label="Chính sách mượn">
         <thead>
           <tr>
             <th>Nhóm</th>
@@ -188,7 +189,7 @@ export function ChinhSachMuon({ laQuanTri }: { laQuanTri: boolean }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Bang>
     </section>
   )
 }

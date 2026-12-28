@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import Connection
 
 from app.chung.phu_thuoc import ctx
+from app.core.audit import ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
@@ -105,8 +106,11 @@ def ghi_nhan(
 ) -> dict[str, Any]:
     """Ghi nhận hoàn tiền (một lần mỗi lệnh), hoàn luôn tờ miễn phí đã trừ.
     Trả mã thanh toán gốc để BE 2 hoàn đúng nguồn (PER_JOB) hoặc vào ví (WALLET)."""
-    with db.tx() as c:
-        db.exec("SELECT 1 FROM print_job WHERE id = :id FOR UPDATE", {"id": job_id}, c)
+    with db.atomic() as c:
+        dong = db.one("SELECT user_id FROM print_job WHERE id = :id FOR UPDATE", {"id": job_id}, c)
+        if dong and dong["user_id"]:
+            # Khóa theo bạn đọc: hai lệnh của cùng một người không qua được bước kiểm hạn mức cùng lúc
+            db.exec("SELECT pg_advisory_xact_lock(hashtext(:k))", {"k": f"refund:{dong['user_id']}"}, c)
         x = _du_lieu(job_id, amount, requested_by, approved_by, c)
         if not x["kq"]["ok"]:
             code = x["kq"]["reasons"][0]
@@ -155,6 +159,7 @@ def ghi_nhan(
             c,
         )
         assert r
+        ghi_audit(actorId=requested_by, action="PRINT_REFUND_MANUAL", targetType="PRINT_JOB", targetId=str(j["id"]))
         return {
             "refund_id": r["id"],
             "job_id": j["id"],

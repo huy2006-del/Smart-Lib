@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useState } from 'react'
 import { goi } from '../../chung/api'
 import { type CoSo, ThongBao, useCoSo, useThaoTac } from '../../chung/dung-chung'
@@ -16,7 +17,7 @@ export function CoSoMang() {
         thì app tự điền cơ sở đó.
       </p>
       <ThongBao t={t} />
-      <table aria-label="Cơ sở">
+      <Bang aria-label="Cơ sở">
         <thead>
           <tr>
             <th>Mã</th>
@@ -30,7 +31,7 @@ export function CoSoMang() {
             <DongCoSo key={c.id} c={c} t={t} onDoi={coSo.taiLai} />
           ))}
         </tbody>
-      </table>
+      </Bang>
 
       <form
         className="hang"

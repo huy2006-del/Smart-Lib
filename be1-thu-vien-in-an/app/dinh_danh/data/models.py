@@ -108,7 +108,7 @@ class DataRequest(SQLModel, table=True):
 
     __tablename__ = "data_request"
     id: uuid.UUID = _uuid()
-    user_id: uuid.UUID = Field(foreign_key="app_user.id")
+    user_id: uuid.UUID | None = Field(default=None, foreign_key="app_user.id")
     kind: str = Field(max_length=20)
     status: str = Field(default="PENDING", max_length=20)
     reason: str | None = Field(default=None, sa_type=Text)
@@ -116,6 +116,19 @@ class DataRequest(SQLModel, table=True):
     processed_by: uuid.UUID | None = Field(default=None, foreign_key="app_user.id")
     processed_at: datetime | None = _ts()
     created_at: datetime | None = _now()
+
+
+class DeviceToken(SQLModel, table=True):
+    """Token thiết bị nhận thông báo đẩy (FCM / APNs)."""
+
+    __tablename__ = "device_token"
+    id: uuid.UUID = _uuid()
+    user_id: uuid.UUID = Field(foreign_key="app_user.id", index=True)
+    platform: str = Field(max_length=10)  # FCM, APNS
+    token: str = Field(max_length=512, unique=True)
+    active: bool = Field(default=True, sa_column_kwargs={"server_default": "true"})
+    created_at: datetime | None = _now()
+    updated_at: datetime | None = _now()
 
 
 class IdempotencyRecord(SQLModel, table=True):

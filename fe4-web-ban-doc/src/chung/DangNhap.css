@@ -1,0 +1,72 @@
+.sl-layout {
+  --brand: #087368;
+  --deep: #104f50;
+  --pale: #bcece0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100svh;
+  background: white;
+  color: #16253c;
+  padding: 20px;
+  line-height: 1.55;
+}
+.sl-hero {
+  border-radius: 24px;
+  background: var(--deep) url('./thu-vien.svg') center bottom / 100% auto no-repeat;
+  color: white;
+  padding: clamp(32px, 4vw, 80px) 10% max(52%, 180px);
+  display: flex;
+  flex-direction: column;
+}
+.sl-role {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.sl-copy { margin: auto 0; padding: clamp(40px, 8vh, 110px) 0 16px; }
+.sl-copy h2 {
+  color: white; font-size: clamp(32px, 3.5vw, 66px);
+  letter-spacing: -.045em; line-height: 1.22; margin: 0;
+}
+.sl-copy span { color: #ffda98; }
+.sl-copy p { margin: 20px 0 0; max-width: 440px; color: var(--pale); line-height: 1.7; }
+.sl-form-side { display: grid; place-items: center; padding: 40px 8%; min-width: 0; }
+.sl-form-box { width: min(100%, 400px); min-width: 0; }
+.sl-form-side .uth-logo { justify-self: start; margin-bottom: 22px; }
+.sl-form-side form { margin: 0; }
+.sl-role { color: var(--brand); font-size: 14px; margin-bottom: 18px; }
+.sl-form-side h1 { color: inherit; margin: 0; font-size: clamp(30px, 3vw, 40px); letter-spacing: -.045em; line-height: 1.25; }
+.sl-mfa-sub { color: #53647a; font-size: 15px; margin: 10px 0 36px; overflow-wrap: anywhere; }
+.sl-or { margin: 20px 0; text-align: center; color: #53647a; font-size: 14px; }
+.sl-google { min-height: 44px; overflow: auto; }
+.sl-form-side label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 8px; }
+.sl-input-wrap { display: flex; align-items: center; position: relative; }
+.sl-input-wrap svg { position: absolute; left: 16px; color: #65748a; pointer-events: none; }
+.sl-layout input {
+  background: white; font: inherit; color: inherit; border: 1px solid #9aa9bd;
+  border-radius: 12px; height: 54px; padding: 0 14px 0 48px; width: 100%;
+}
+.sl-layout input:focus { outline: 3px solid var(--pale); border-color: var(--brand); outline-offset: 0; }
+.sl-layout .is-bad input, .is-err input { border-color: #be2735; }
+.sl-err-wrap { margin: 6px 0 18px; }
+.sl-err-text { font-size: 14px; color: #b42318; }
+.is-shake { animation: sl-shake .22s ease-out; }
+@keyframes sl-shake { 30% { transform: translateX(-4px); } 70% { transform: translateX(4px); } }
+@media (min-width: 801px) and (min-aspect-ratio: 17/10) {
+  .sl-copy { padding-top: 24px; }
+  .sl-hero { padding-top: 32px; }
+}
+@media (max-width: 800px) {
+  .sl-layout { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; padding: 12px; }
+  .sl-hero { background-image: linear-gradient(90deg, var(--deep) 40%, transparent 58%), url('./thu-vien.svg');
+    background-size: cover, auto 100%; background-position: right bottom; padding: 0 20px; justify-content: center; min-height: clamp(120px, 24vh, 210px); border-radius: 18px; }
+  .sl-copy { display: none; }
+  .sl-form-side { padding: clamp(44px, 10vh, 92px) 14px; align-items: start; }
+}
+@media (max-width: 560px) {
+  .sl-hero { background-size: cover, 54% auto; min-height: 30vw; padding: 0 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

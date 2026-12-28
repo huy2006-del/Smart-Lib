@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { goi } from '../../chung/api'
 import { ngay, ngayIso, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
@@ -60,7 +61,7 @@ export function BaoCao({ laQuanTri }: { laQuanTri: boolean }) {
 
       {bc && (
         <>
-          <table aria-label="Tổng hợp" className="tong-hop">
+          <Bang aria-label="Tổng hợp" className="tong-hop">
             <tbody>
               <tr>
                 <th>Lượt mượn</th>
@@ -87,12 +88,12 @@ export function BaoCao({ laQuanTri }: { laQuanTri: boolean }) {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </Bang>
 
           <div className="hai-cot">
             <div>
               <h3>Mượn theo ngày</h3>
-              <table aria-label="Mượn theo ngày">
+              <Bang aria-label="Mượn theo ngày">
                 <thead>
                   <tr>
                     <th>Ngày</th>
@@ -107,11 +108,11 @@ export function BaoCao({ laQuanTri }: { laQuanTri: boolean }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Bang>
             </div>
             <div>
               <h3>Sách được mượn nhiều</h3>
-              <table aria-label="Sách mượn nhiều">
+              <Bang aria-label="Sách mượn nhiều">
                 <thead>
                   <tr>
                     <th>Tên sách</th>
@@ -126,7 +127,7 @@ export function BaoCao({ laQuanTri }: { laQuanTri: boolean }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Bang>
             </div>
           </div>
         </>

@@ -1,6 +1,6 @@
 /** Phần dùng chung cho các màn quản trị: chọn cơ sở, báo lỗi/thành công, định dạng tiền và ngày. */
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
-import { goi, LoiApi } from './api'
+import { goi, LoiApi, phienHienTai } from './api'
 
 export interface CoSo {
   id: string
@@ -17,7 +17,12 @@ export function useCoSo() {
   const [ds, setDs] = useState<CoSo[]>([])
   const [chon, setChonState] = useState(() => localStorage.getItem(KHOA_CO_SO) ?? '')
   const taiLai = useCallback(async () => {
-    const c = await goi<CoSo[]>('/campuses')
+    let c = await goi<CoSo[]>('/campuses')
+    // Thủ thư chỉ thấy cơ sở được gán (BE vẫn là nơi kiểm quyền)
+    if (phienHienTai()?.role === 'LIBRARIAN') {
+      const { campus_ids } = await goi<{ campus_ids: string[] }>('/me')
+      c = c.filter((k) => campus_ids.includes(k.id))
+    }
     setDs(c)
     setChonState((x) => (c.some((k) => k.id === x) ? x : (c[0]?.id ?? '')))
   }, [])

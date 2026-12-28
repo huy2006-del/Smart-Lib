@@ -100,8 +100,19 @@ def xuat(u: NguoiDung) -> dict[str, Any]:
 
 
 @router.post("/me/consents/withdraw", summary="UC-23 Rút đồng ý: khóa mượn và in cho tới khi đồng ý lại")
+@cung_giao_dich
 def rut(u: NguoiDung) -> dict[str, Any]:
     return du_lieu_ca_nhan.rut_dong_y(u)
+
+
+@router.post("/me/devices", status_code=201, summary="Đăng ký token thiết bị nhận thông báo đẩy (FCM / APNs)")
+def dang_ky_thiet_bi(u: NguoiDung, d: s.DangKyThietBi) -> dict[str, Any]:
+    return ho_so.dang_ky_thiet_bi(u.id, d.platform, d.token)
+
+
+@router.delete("/me/devices/{token}", summary="Hủy đăng ký token thiết bị nhận thông báo đẩy")
+def huy_thiet_bi(token: str, u: NguoiDung) -> dict[str, bool]:
+    return ho_so.huy_thiet_bi(u.id, token)
 
 
 @router.post("/me/data-requests", status_code=201, summary="UC-24 Yêu cầu xóa dữ liệu (ẩn danh hóa). Quản trị xử lý")

@@ -133,9 +133,14 @@ def test_khai_bao_sai_loai_bi_tu_choi() -> None:
 
 
 def test_word_chua_cau_hinh_libreoffice() -> None:
-    docx = bytes([0x50, 0x4B, 0x03, 0x04]) + bytes(10)
+    import zipfile
+
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        zf.writestr("word/document.xml", "<document/>")
     with pytest.raises(LoiXuLyTep) as e:
-        xu_ly_tep(docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        xu_ly_tep(b.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     assert e.value.reason == "CONVERTER_NOT_CONFIGURED"
 
 

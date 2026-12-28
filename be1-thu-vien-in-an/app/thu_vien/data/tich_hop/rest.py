@@ -39,7 +39,11 @@ class RestAdapter:
     @staticmethod
     def _kq(j: dict[str, Any]) -> KetQuaLuuThong:
         return KetQuaLuuThong(
-            ok=j["ok"], due_date=j.get("dueDate"), title_name=j.get("titleName"), message=j.get("message")
+            ok=j["ok"],
+            due_date=j.get("dueDate") or j.get("due_date"),
+            title_name=j.get("titleName") or j.get("title_name"),
+            message=j.get("message"),
+            external_ref=j.get("externalRef") or j.get("external_ref") or j.get("transactionId"),
         )
 
     def muon(self, patron_id: str, barcode: str) -> KetQuaLuuThong:

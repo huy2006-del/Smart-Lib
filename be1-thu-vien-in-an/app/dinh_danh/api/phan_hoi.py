@@ -152,7 +152,7 @@ class YeuCauCaNhan(BaseModel):
 
 
 class YeuCauDaLuu(YeuCauCaNhan):
-    user_id: UUID
+    user_id: UUID | None
     processed_by: UUID | None
 
 
@@ -214,6 +214,51 @@ class LichSuYeuCau(BaseModel):
     processed_at: datetime | None
 
 
+class LichSuThongBao(BaseModel):
+    kind: str
+    ref_id: str
+    sent_at: datetime
+
+
+class HanMucMienPhiCaNhan(BaseModel):
+    year_month: str
+    granted: int
+    used: int
+    held: int
+
+
+class HoanTienCaNhan(BaseModel):
+    job_id: UUID
+    amount: int
+    free_sheets: int
+    reason: str
+    has_error_log: bool
+    transfer_status: str
+    created_at: datetime
+
+
+class TepInCaNhan(BaseModel):
+    id: UUID
+    original_name: str
+    content_type: str
+    size_bytes: int
+    source: str
+    status: str
+    page_count: int | None
+    scan_status: str
+    reject_reason: str | None
+    created_at: datetime
+    deleted_at: datetime | None
+
+
+class ThietBi(BaseModel):
+    id: UUID
+    platform: str
+    token: str
+    active: bool
+    updated_at: datetime
+
+
 class XuatCaNhan(BaseModel):
     generated_at: datetime
     profile: ThongTin | None
@@ -223,6 +268,10 @@ class XuatCaNhan(BaseModel):
     reservations: list[LichSuDat]
     fines: list[LichSuPhat]
     print_jobs: list[LichSuIn]
+    print_files: list[TepInCaNhan]
+    free_quotas: list[HanMucMienPhiCaNhan]
+    print_refunds: list[HoanTienCaNhan]
+    notifications: list[LichSuThongBao]
     data_requests: list[LichSuYeuCau]
     retention: dict[str, int]
 
@@ -246,6 +295,8 @@ PHAN_HOI: dict[str, Any] = {
     "01-ds_co_so": list[CoSo],
     "01-xuat": XuatCaNhan,
     "01-rut": RutDongY,
+    "01-dang_ky_thiet_bi": ThietBi,
+    "01-huy_thiet_bi": DaXoa,
     "01-cua_toi": list[YeuCauCaNhan],
     "01-yeu_cau": YeuCauDaLuu,
     "01-mfa_reset": DaDatLai,

@@ -35,7 +35,7 @@ def cong_dung(c: Connection | None, incident_id: Any, user_id: Any, sheets: int,
     return db.exec(
         """INSERT INTO incident_usage (incident_id, user_id, sheets_used, original_value)
            VALUES (:i, :u, GREATEST(:s, 0), GREATEST(:v, 0))
-           ON CONFLICT (incident_id, user_id) DO UPDATE
+           ON CONFLICT (incident_id, user_id) WHERE user_id IS NOT NULL DO UPDATE
              SET sheets_used = GREATEST(incident_usage.sheets_used + :s, 0),
                  original_value = GREATEST(incident_usage.original_value + :v, 0)""",
         {"i": incident_id, "u": user_id, "s": sheets, "v": original_value},

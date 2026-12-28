@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import type { BanDoc } from '../../01-thu-vien/screens/QuayMuonTra'
 import { goi } from '../../chung/api'
@@ -150,7 +151,7 @@ export function NhanSu({ toi }: { toi: string }) {
         </form>
       )}
 
-      <table aria-label="Nhân sự">
+      <Bang aria-label="Nhân sự">
         <thead>
           <tr>
             <th>Họ tên</th>
@@ -205,7 +206,7 @@ export function NhanSu({ toi }: { toi: string }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Bang>
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { FormHoanTien } from '../../03-vi-tai-khoan/screens/HoanTien'
 import { goi } from '../../chung/api'
@@ -107,7 +108,7 @@ export function LenhIn({ laQuanTri, duocHoan }: { laQuanTri: boolean; duocHoan: 
       </div>
       <ThongBao t={t} />
 
-      <table aria-label="Lệnh in">
+      <Bang aria-label="Lệnh in">
         <thead>
           <tr>
             <th>Mã lệnh</th>
@@ -167,7 +168,7 @@ export function LenhIn({ laQuanTri, duocHoan }: { laQuanTri: boolean; duocHoan: 
             </tr>
           )}
         </tbody>
-      </table>
+      </Bang>
 
       {moHoan && (
         <FormHoanTien

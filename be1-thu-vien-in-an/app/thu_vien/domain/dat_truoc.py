@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from sqlalchemy import Connection
@@ -13,9 +14,14 @@ from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_tim_thay
 
+log = logging.getLogger("dat_truoc")
+
 
 def dat(u: AuthUser, title_id: str, campus_id: str) -> dict[str, Any]:
     p = {"t": title_id, "c": campus_id, "u": u.id}
+    user = db.one("SELECT status FROM app_user WHERE id = :u", p)
+    if not user or user["status"] != "ACTIVE":
+        raise AppError(403, "ACCOUNT_INACTIVE", "Tài khoản không được phép đặt trước")
     if not db.one("SELECT id, material_type FROM title WHERE id = :t", p):
         raise khong_tim_thay("đầu sách")
     co_san = db.one("SELECT count(*) AS n FROM copy WHERE title_id = :t AND campus_id = :c AND status = 'AVAILABLE'", p)
@@ -92,15 +98,18 @@ def giu_cho_nguoi_ke_tiep(c: Connection, copy_id: Any, title_id: Any, campus_id:
         c,
     )
     if ins:
-        ctx.thong_bao.gui(
-            ThongBaoDay(
-                str(nxt["user_id"]),
-                "RESERVED_READY",
-                "Sách bạn đặt đã có",
-                "Mời bạn đến thư viện nhận sách",
-                {"reservation_id": str(nxt["id"])},
+        try:
+            ctx.thong_bao.gui(
+                ThongBaoDay(
+                    str(nxt["user_id"]),
+                    "RESERVED_READY",
+                    "Sách bạn đặt đã có",
+                    "Mời bạn đến thư viện nhận sách",
+                    {"reservation_id": str(nxt["id"])},
+                )
             )
-        )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gửi thông báo đặt trước %s thất bại: %s", nxt["id"], e)
     return nxt
 
 

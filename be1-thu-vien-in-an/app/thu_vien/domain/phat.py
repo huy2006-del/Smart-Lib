@@ -11,7 +11,8 @@ from typing import Any
 
 from app.chung.be2.client import Be2Error
 from app.chung.phu_thuoc import ctx
-from app.core.bao_mat import AuthUser
+from app.core.audit import ghi_audit
+from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
 from app.core.loi import AppError, khong_co_quyen, khong_tim_thay
@@ -70,14 +71,21 @@ def cua_toi(u: AuthUser, status: str | None) -> list[dict[str, Any]]:
     )
 
 
-def ds_cua_ban_doc(user_id: str, status: str | None) -> list[dict[str, Any]]:
+def ds_cua_ban_doc(staff: AuthUser, user_id: str, status: str | None) -> list[dict[str, Any]]:
     """Thủ thư xem khoản phạt của một bạn đọc tại quầy (để thu hoặc chuyển quản trị miễn)."""
     dong_bo_phi(user_id)
+    loc_co_so = ""
+    params: dict[str, Any] = {"u": user_id, "s": status}
+    if staff.role == "LIBRARIAN":
+        loc_co_so = "AND (f.loan_id IS NULL OR COALESCE(c.campus_id, l.borrow_campus_id) = ANY(CAST(:cs AS uuid[])))"
+        params["cs"] = list(staff.campus_ids)
     return db.many(
-        """SELECT f.*, t.name AS title_name, l.due_date, l.returned_at, c.barcode
-           FROM fine f LEFT JOIN loan l ON l.id = f.loan_id LEFT JOIN copy c ON c.id = l.copy_id LEFT JOIN title t ON t.id = c.title_id
-           WHERE f.user_id = :u AND (CAST(:s AS text) IS NULL OR f.status = :s) ORDER BY f.created_at DESC""",
-        {"u": user_id, "s": status},
+        f"""SELECT f.*, t.name AS title_name, l.due_date, l.returned_at, c.barcode
+            FROM fine f LEFT JOIN loan l ON l.id = f.loan_id LEFT JOIN copy c ON c.id = l.copy_id LEFT JOIN title t ON t.id = c.title_id
+            WHERE f.user_id = :u AND (CAST(:s AS text) IS NULL OR f.status = :s)
+              {loc_co_so}
+            ORDER BY f.created_at DESC""",
+        params,
     )
 
 
@@ -132,21 +140,38 @@ def tra(u: AuthUser, fine_id: str) -> dict[str, Any] | None:
             e.code,
             "Số dư ví không đủ, vui lòng nạp thêm" if e.status == 402 else "Ví đang bận, thử lại sau",
         )
+    gan_ils = f["fine_type"] == "ILS_BALANCE"
     r = db.one(
-        "UPDATE fine SET status = 'PAID', payment_ref = :p, updated_at = now() WHERE id = :id AND status = 'UNPAID' RETURNING *",
-        {"id": fine_id, "p": payment_ref},
+        "UPDATE fine SET status = 'PAID', payment_ref = :p, ils_sync = :s, updated_at = now() "
+        "WHERE id = :id AND status = 'UNPAID' RETURNING *",
+        {"id": fine_id, "p": payment_ref, "s": "PENDING" if gan_ils else "NONE"},
     )
+    if gan_ils:
+        _bao_phan_mem_thu_vien(fine_id)
     return r or db.one("SELECT * FROM fine WHERE id = :id", {"id": fine_id})
 
 
 def da_thanh_toan(fine_id: str, payment_ref: str, amount: int) -> dict[str, Any] | None:
-    """BE 2 báo đã nhận tiền phạt (PER_JOB). Idempotent. Tích hợp thì báo lại phần mềm thư viện."""
+    """BE 2 báo đã nhận tiền phạt (PER_JOB). Idempotent. Tích hợp thì báo lại phần mềm thư viện.
+    Nếu khoản phạt đã được miễn (WAIVED) trước khi tiền về thì hoàn lại tiền về nguồn thanh toán."""
     f = db.one("SELECT * FROM fine WHERE id = :id", {"id": fine_id})
     if not f:
         raise khong_tim_thay("khoản phạt")
     if f["payment_ref"] != payment_ref:
         raise AppError(409, "PAYMENT_REF_MISMATCH", "Mã thanh toán không khớp khoản phạt")
     if f["status"] == "PAID":
+        return f
+    if f["status"] == "WAIVED":
+        try:
+            ctx.be2.hoan_tien(
+                paymentRef=payment_ref,
+                amount=amount,
+                reason="FINE_WAIVED",
+                idempotencyKey=f"fine:{fine_id}:waived-refund",
+            )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Hoàn tiền phạt đã miễn %s lỗi: %s", fine_id, e)
+        ghi_audit(actorId=None, action="FINE_WAIVED_LATE_PAYMENT", targetType="FINE", targetId=str(fine_id))
         return f
     if amount != f["amount"]:
         raise AppError(422, "PAYMENT_AMOUNT_MISMATCH", "Số tiền nhận khác số tiền phạt")
@@ -209,6 +234,11 @@ def bao_mat(
 ) -> dict[str, Any] | None:
     """Báo mất / hỏng sách: đóng lượt mượn, bản sách LOST, phát sinh phạt LOST / DAMAGED."""
     with db.tx() as c:
+        copy = db.one("SELECT id, campus_id FROM copy WHERE id = :c FOR UPDATE", {"c": copy_id}, c)
+        if not copy:
+            raise khong_tim_thay("bản sách")
+        if not co_quyen_co_so(staff, copy["campus_id"]):
+            raise khong_co_quyen("Bạn không phụ trách cơ sở này")
         loan = db.one("SELECT * FROM loan WHERE copy_id = :c AND returned_at IS NULL FOR UPDATE", {"c": copy_id}, c)
         if not loan:
             raise AppError(409, "NO_OPEN_LOAN", "Bản sách không có lượt mượn đang mở")

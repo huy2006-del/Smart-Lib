@@ -46,6 +46,8 @@ def gan_openapi(app: FastAPI) -> None:
                     "Nội-hoan",
                     "03-hoan_tu_web",
                     "03-khoi_tao_tep",
+                    "03-gop_anh",
+                    "03-nhap_google_drive",
                     "03-bao_gia",
                     "04-bat",
                 }:

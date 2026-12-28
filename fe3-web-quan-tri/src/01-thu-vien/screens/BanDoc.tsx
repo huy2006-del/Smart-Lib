@@ -1,3 +1,4 @@
+import { Bang } from '../../chung/Bang'
 import { Fragment, useState } from 'react'
 import { goi } from '../../chung/api'
 import { Nhan, ThongBao, tien, useThaoTac } from '../../chung/dung-chung'
@@ -41,7 +42,7 @@ export function BanDoc() {
       <ThongBao t={t} />
 
       {ds && (
-        <table aria-label="Bạn đọc">
+        <Bang aria-label="Bạn đọc">
           <thead>
             <tr>
               <th>Họ tên</th>
@@ -142,7 +143,7 @@ export function BanDoc() {
               </Fragment>
             ))}
           </tbody>
-        </table>
+        </Bang>
       )}
     </section>
   )

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.core.bao_mat import AuthUser, IpClient, NguoiDung, can_vai_tro, dich_vu
 from app.core.chong_trung import IdemKey, chay_mot_lan
+from app.core.dong_y import yeu_cau_dong_y
 from app.in_an.domain import lenh_in
 from app.may_in_su_co.api import schemas as s
 from app.may_in_su_co.domain import nha_lenh, su_co
@@ -19,7 +20,9 @@ noi_bo = APIRouter(prefix="/internal", tags=["Nội bộ BE 2"], dependencies=[D
 @router.post(
     "/print-jobs/release", summary="UC-14 Nhả lệnh bằng cách quét QR cố định dán trên máy in. Chỉ nhận từ mạng thư viện"
 )
-def nha_tai_may(d: s.NhaTaiMay, u: NguoiDung, ip: IpClient, req: Request, key: IdemKey = None) -> Any:
+def nha_tai_may(
+    d: s.NhaTaiMay, ip: IpClient, req: Request, u: AuthUser = Depends(yeu_cau_dong_y), key: IdemKey = None
+) -> Any:
     ids = [str(x) for x in d.job_ids] if d.job_ids else None
     return chay_mot_lan(req, u.id, key, lambda: nha_lenh.nha_tai_may(u, d.printer_qr, ids, ip))
 

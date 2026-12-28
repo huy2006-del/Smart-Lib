@@ -181,6 +181,7 @@ class Sip2Adapter:
             due_date=doc_han_tra(truong(r, "AH")),
             title_name=truong(r, "AJ"),
             message=truong(r, "AF"),
+            external_ref=truong(r, "BK"),
         )
 
     def tra(self, barcode: str) -> KetQuaLuuThong:

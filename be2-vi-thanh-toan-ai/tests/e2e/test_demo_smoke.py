@@ -1,4 +1,5 @@
-﻿import os
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,7 +16,6 @@ def _auth_headers(role: str = "READER") -> dict[str, str]:
 @pytest.mark.db
 def test_be2_demo_smoke():
     reader_headers = _auth_headers("READER")
-    staff_headers = _auth_headers("ADMIN")
 
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200

@@ -143,6 +143,15 @@ class IdempotencyRecord(SQLModel, table=True):
     created_at: datetime | None = _now()
 
 
+class AnonymizeOutbox(SQLModel, table=True):
+    __tablename__ = "anonymize_outbox"
+    user_id: uuid.UUID = Field(primary_key=True)
+    actor_id: uuid.UUID | None = None
+    reason: str = Field(sa_type=Text)
+    attempts: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    next_attempt_at: datetime | None = _now()
+
+
 class AuditOutbox(SQLModel, table=True):
     __tablename__ = "audit_outbox"
     id: uuid.UUID = _uuid()

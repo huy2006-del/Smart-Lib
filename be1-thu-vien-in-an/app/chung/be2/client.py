@@ -43,6 +43,10 @@ class PhieuThanhToan(TypedDict):
 
 
 class Be2Client(Protocol):
+    def xuat_du_lieu(self, user_id: str) -> dict[str, Any]: ...
+
+    def an_danh(self, user_id: str, actor_id: str | None, reason: str) -> None: ...
+
     def bao_gia(
         self, *, userId: str, userGroup: str, paperSize: str, color: str, duplex: bool, freeSheets: int, paidSheets: int
     ) -> BaoGiaKetQua: ...

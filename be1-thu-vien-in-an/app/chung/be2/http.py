@@ -33,12 +33,31 @@ class Be2Http:
             )
         except httpx.HTTPError as e:
             raise Be2Error(503, "BE2_UNAVAILABLE", f"BE 2 không phản hồi: {e}")
-        data = r.json() if r.content else {}
+        try:
+            data = r.json() if r.status_code != 204 else {}
+        except ValueError as exc:
+            raise Be2Error(
+                r.status_code if r.is_error else 502, "BE2_INVALID_RESPONSE", "BE 2 trả dữ liệu không phải JSON"
+            ) from exc
+        if not isinstance(data, dict) or r.is_redirect:
+            raise Be2Error(502, "BE2_INVALID_RESPONSE", "Phản hồi BE 2 không hợp lệ")
         if r.status_code >= 400:
             raise Be2Error(
                 r.status_code, data.get("code", "BE2_ERROR"), data.get("message", f"BE 2 trả lỗi {r.status_code}")
             )
         return data
+
+    def xuat_du_lieu(self, user_id: str) -> dict[str, Any]:
+        data = self._call("GET", f"/internal/users/{quote(user_id, safe='')}/privacy-export")
+        groups = ("payments", "refunds", "priceSnapshots", "chatSessions", "supportTickets")
+        if data.get("userId") != user_id or not all(isinstance(data.get(k), list) for k in groups):
+            raise Be2Error(502, "BE2_INVALID_RESPONSE", "Bản xuất BE 2 không đầy đủ")
+        return data
+
+    def an_danh(self, user_id: str, actor_id: str | None, reason: str) -> None:
+        self._call(
+            "POST", f"/internal/users/{quote(user_id, safe='')}/anonymize", {"actorId": actor_id, "reason": reason}
+        )
 
     def bao_gia(self, **req: Any) -> BaoGiaKetQua:
         return self._call("POST", "/prices/quote", req)

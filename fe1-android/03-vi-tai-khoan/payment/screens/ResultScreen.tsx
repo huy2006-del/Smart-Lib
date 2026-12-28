@@ -1,8 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
-import AppButton from "../../../src/shared/components/AppButton";
-import { money, Page, statusInfo, styles } from "../components/ui";
+import { Button, money, Page, statusInfo, styles } from "../components/ui";
 import type { Bill, TxStatus } from "../types/payment";
 
 type Props = { bill: Bill; status: TxStatus; onHome: () => void; onRetry: () => void; onHistory: () => void };
@@ -20,8 +19,8 @@ export default function ResultScreen({ bill, status, onHome, onRetry, onHistory 
                 <Text style={styles.muted}>{bill.title}, #{bill.code}</Text>
                 {ok && bill.kind === "PRINT" && <Text style={styles.muted}>Lệnh in đã sẵn sàng để nhả tại máy.</Text>}
             </View>
-            {!ok && <AppButton title={status === "EXPIRED" ? "Tạo mã mới" : "Thử lại"} onPress={onRetry} />}
-            <AppButton title="Về trang Ví" onPress={onHome} />
+            {!ok && <Button title={status === "EXPIRED" ? "Tạo mã mới" : "Thử lại"} onPress={onRetry} />}
+            <Button outline={!ok} title="Về trang Ví" onPress={onHome} />
             <Pressable accessibilityRole="button" onPress={onHistory}>
                 <Text style={styles.link}>Xem lịch sử giao dịch</Text>
             </Pressable>

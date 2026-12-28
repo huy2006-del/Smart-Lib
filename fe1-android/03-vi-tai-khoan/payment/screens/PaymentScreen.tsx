@@ -2,9 +2,8 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
-import AppButton from "../../../src/shared/components/AppButton";
-import { colors } from "../../../src/shared/theme";
-import { IconCircle, methodName, money, Page, styles } from "../components/ui";
+import { colors } from "../components/palette";
+import { Button, IconCircle, methodName, money, Page, styles } from "../components/ui";
 import type { Bill, Method } from "../types/payment";
 
 const methods: { id: Method; note: string }[] = [
@@ -17,12 +16,18 @@ export default function PaymentScreen({ bill, onBack, onContinue }: { bill: Bill
 
     return (
         <Page title="Thanh toán" onBack={onBack}>
-            <View style={[styles.card, styles.center]}>
-                <IconCircle icon={bill.kind === "PRINT" ? "print-outline" : "book-outline"} />
-                <Text style={styles.bold}>{bill.title}</Text>
-                <Text style={styles.muted}>{bill.detail}</Text>
-                <Text style={styles.amount}>{money(bill.amount)}</Text>
-                <Text style={styles.muted}>Mã #{bill.code}</Text>
+            {/* Vé thanh toán */}
+            <View style={[styles.card, { paddingVertical: 20 }]}>
+                <View style={styles.row}>
+                    <IconCircle icon={bill.kind === "PRINT" ? "print-outline" : "book-outline"} />
+                    <View style={styles.flex}>
+                        <Text style={styles.heading}>{bill.title}</Text>
+                        <Text style={styles.muted}>{bill.detail}</Text>
+                    </View>
+                </View>
+                <Text style={[styles.amount, { textAlign: "center", fontSize: 42 }]}>{money(bill.amount)}</Text>
+                <View style={{ borderTopWidth: 2, borderStyle: "dashed", borderColor: colors.border }} />
+                <Text style={[styles.muted, { textAlign: "center" }]}>Mã lệnh #{bill.code}</Text>
             </View>
 
             <Text style={styles.heading}>Chọn phương thức</Text>
@@ -34,7 +39,13 @@ export default function PaymentScreen({ bill, onBack, onContinue }: { bill: Bill
                     onPress={() => setMethod(item.id)}
                     style={[styles.card, styles.row, method === item.id && { borderColor: colors.primary, borderWidth: 2 }]}
                 >
-                    <IconCircle icon={item.id === "VIETQR" ? "qr-code-outline" : "wallet-outline"} />
+                    {item.id === "VIETQR" ? (
+                        <IconCircle icon="qr-code-outline" />
+                    ) : (
+                        <View style={[styles.circle, { backgroundColor: colors.momo }]}>
+                            <Text style={{ color: colors.surface, fontSize: 28, fontWeight: "800" }}>m</Text>
+                        </View>
+                    )}
                     <View style={styles.flex}>
                         <Text style={styles.bold}>{methodName[item.id]}</Text>
                         <Text style={styles.muted}>{item.note}</Text>
@@ -43,11 +54,11 @@ export default function PaymentScreen({ bill, onBack, onContinue }: { bill: Bill
                 </Pressable>
             ))}
 
-            <View style={[styles.card, styles.between]}>
+            <View style={[styles.card, styles.between, { backgroundColor: colors.cream, borderColor: colors.cream }]}>
                 <Text style={styles.bold}>Tổng thanh toán</Text>
                 <Text style={styles.heading}>{money(bill.amount)}</Text>
             </View>
-            <AppButton title="Tiếp tục thanh toán" onPress={() => onContinue(method)} />
+            <Button title="Tiếp tục thanh toán" onPress={() => onContinue(method)} />
         </Page>
     );
 }

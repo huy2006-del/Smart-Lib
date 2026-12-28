@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { colors, radius, spacing } from "../../../src/shared/theme";
+import { radius, spacing } from "../../../src/shared/theme";
+import { colors } from "../components/palette";
 import { ErrorCard, Loading, Page, statusInfo, styles, TxRow } from "../components/ui";
 import { useHistory } from "../hooks/usePayment";
 import type { TxStatus } from "../types/payment";
@@ -37,7 +38,7 @@ export default function HistoryScreen({ onBack }: { onBack: () => void }) {
                     {rows.length === 0 && <Text style={styles.muted}>Không có giao dịch.</Text>}
                     {rows.map((tx, i) => (
                         <View key={tx.id} style={{ gap: spacing.sm }}>
-                            {(i === 0 || month(rows[i - 1].at) !== month(tx.at)) && <Text style={styles.heading}>{month(tx.at)}</Text>}
+                            {(i === 0 || month(rows[i - 1].at) !== month(tx.at)) && <Text style={[styles.bold, { backgroundColor: colors.primaryLight, borderRadius: radius.md, padding: 12 }]}>{month(tx.at)}</Text>}
                             <TxRow tx={tx} />
                         </View>
                     ))}

@@ -31,6 +31,12 @@ test('sinh viên không vào được web quản trị', async ({ page }) => {
 test('thủ thư: tra sách, mượn trả tại quầy, hoàn tiền lệnh in lỗi', async ({ page }) => {
   await dangNhapNhanSu(page, 'thuthu.cs1@truong.edu.vn')
   await expect(page.getByTestId('nguoi-dung')).toContainText('Thủ thư')
+  await page.getByRole('button', { name: 'Khám phá sách' }).click()
+  await page.getByRole('combobox', { name: 'Tìm trong bộ sưu tập' }).fill('hoc may')
+  await page.getByRole('option', { name: /Học máy cơ bản/ }).click()
+  await expect(page.locator('.fo-stock')).toContainText('Cơ sở 1')
+  await page.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await page.getByRole('button', { name: 'Trở lại' }).click()
   const menu = page.getByRole('navigation', { name: 'Chức năng' })
   // Thủ thư không thấy các trang chỉ dành cho quản trị
   await expect(menu.getByRole('button', { name: 'Nhân sự' })).toHaveCount(0)

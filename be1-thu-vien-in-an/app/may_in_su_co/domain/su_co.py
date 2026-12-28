@@ -14,6 +14,7 @@ from fastapi.encoders import jsonable_encoder
 
 from app.chung.phu_thuoc import ctx
 from app.chung.thong_bao import ThongBaoDay
+from app.core.audit import cung_giao_dich, ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
@@ -23,6 +24,7 @@ from app.may_in_su_co.data import su_co_repo
 log = logging.getLogger("su_co")
 
 
+@cung_giao_dich
 def bat_dau(
     admin: AuthUser,
     scope: str,
@@ -55,7 +57,7 @@ def bat_dau(
         },
     )
     assert r
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=admin.id,
         action="INCIDENT_ON",
         targetType="INCIDENT",
@@ -67,6 +69,7 @@ def bat_dau(
     return r
 
 
+@cung_giao_dich
 def ket_thuc(admin: AuthUser, id: str, ip: str | None = None) -> dict[str, Any]:
     r = db.one(
         "UPDATE incident_mode SET ended_at = now(), ended_by = :a WHERE id = :id AND ended_at IS NULL RETURNING *",
@@ -74,7 +77,7 @@ def ket_thuc(admin: AuthUser, id: str, ip: str | None = None) -> dict[str, Any]:
     )
     if not r:
         raise AppError(409, "INCIDENT_NOT_ACTIVE", "Đợt sự cố đã kết thúc hoặc không tồn tại")
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=admin.id, action="INCIDENT_OFF", targetType="INCIDENT", targetId=id, after=jsonable_encoder(r), ip=ip
     )
     _bao_thu_thu(r, "Chế độ in miễn phí do sự cố đã TẮT")

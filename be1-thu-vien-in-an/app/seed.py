@@ -12,6 +12,7 @@ from app.core.db import db
 
 log = logging.getLogger("seed")
 
+CS1_ID = "11111111-1111-4111-8111-111111111101"
 CO_SO = [
     ("CS1", "Cơ sở 1 · Trung tâm", True),
     ("CS2", "Cơ sở 2", False),
@@ -85,11 +86,15 @@ def seed() -> None:
     with db.tx() as c:
         for code, name, pilot in CO_SO:
             db.exec(
-                "INSERT INTO campus (code, name, is_pilot) VALUES (:c, :n, :p) ON CONFLICT (code) DO NOTHING",
-                {"c": code, "n": name, "p": pilot},
+                """INSERT INTO campus (id, code, name, is_pilot)
+                   VALUES (COALESCE(CAST(:id AS uuid), gen_random_uuid()), :c, :n, :p)
+                   ON CONFLICT (code) DO NOTHING""",
+                {"id": CS1_ID if code == "CS1" else None, "c": code, "n": name, "p": pilot},
                 c,
             )
         cs1 = db.one("SELECT id FROM campus WHERE code = 'CS1'", None, c)["id"]  # type: ignore[index]
+        if str(cs1) != CS1_ID:
+            log.warning("Giữ nguyên ID CS1 cũ %s. Kiểm tra campus_id của máy in BE 2 trước khi nhả lệnh.", cs1)
 
         for g, t, items, days, ren, ren_days, fine in CHINH_SACH:
             if not db.one(

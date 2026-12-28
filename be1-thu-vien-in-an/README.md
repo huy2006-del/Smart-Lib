@@ -6,6 +6,24 @@ Backend cho định danh, thư viện, in ấn và chế độ sự cố của S
 
 Bản này viết lại từ bản NestJS (PR #1, #2), **giữ nguyên đường dẫn API, mã lỗi và quy tắc nghiệp vụ** để FE không phải đổi.
 
+## Tích hợp BE 2 qua HTTP
+
+Chạy `uv run alembic upgrade head` trước khi khởi động. Đặt `BE2_MODE=http`, cấu hình
+`BE2_BASE_URL` và dùng cùng `SERVICE_TOKEN` với BE 2. Bật `SCHEDULER_ENABLED=true` để gửi bù.
+
+Seed mới dùng ID CS1 `11111111-1111-4111-8111-111111111101` theo máy in mẫu BE 2.
+Với DB cũ, kiểm tra bằng `SELECT id FROM campus WHERE code='CS1';`. Seed lại giữ nguyên ID.
+Nếu khác, dùng DB demo mới rồi chạy migration và `uv run python -m app.seed`, hoặc nhờ quản trị
+BE 2 gán máy in cho ID CS1 hiện có. Sao lưu và kiểm tra các liên kết trước khi thay đổi cấu hình.
+Không sửa trực tiếp khóa chính hoặc xóa dữ liệu cũ. Thử lại `POST /print-jobs/release` sau khi đồng bộ.
+
+`GET /me/data-export` trả thêm nhóm `be2`, trả 503 nếu không lấy đủ dữ liệu.
+Khi duyệt xóa, trạng thái DONE xác nhận phần BE 1 đã commit. Kiểm tra việc còn chờ ở BE 2 bằng
+`SELECT user_id, attempts, next_attempt_at FROM anonymize_outbox;`. Worker kiểm tra mỗi 30 giây,
+thử lại không giới hạn với thời gian chờ tối đa một giờ. Áp dụng cả ẩn danh theo thời hạn lưu.
+BE 2 chỉ cập nhật dữ liệu còn gắn với ID cũ nhưng thêm audit mỗi lần gọi, nên có thể trùng audit
+khi phản hồi bị mất sau commit. Không chuyển sang fake khi còn yêu cầu thật trong hàng đợi.
+
 ## Chạy nhanh
 
 Cách 1, cả cụm bằng Docker (khuyên dùng, máy nào cũng giống nhau), ở thư mục gốc repo:

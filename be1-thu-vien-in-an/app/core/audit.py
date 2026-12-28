@@ -3,8 +3,11 @@
 import json
 import logging
 from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
 from functools import wraps
 from typing import Any
+from uuid import UUID
 
 from fastapi.encoders import jsonable_encoder
 
@@ -38,6 +41,46 @@ _FIELDS = {
     "active",
     "consent_version",
     "is_pilot",
+    "id",
+    "isbn",
+    "name",
+    "authors",
+    "publisher",
+    "pub_year",
+    "subject",
+    "material_type",
+    "created_at",
+    "title_id",
+    "barcode",
+    "campus_id",
+    "shelf_code",
+    "status",
+    "titles",
+    "copies",
+    "user_group",
+    "max_items",
+    "loan_days",
+    "max_renewals",
+    "renew_days",
+    "fine_per_day",
+    "effective_from",
+    "effective_to",
+    "scope",
+    "source",
+    "activated_by",
+    "reason",
+    "per_user_sheet_limit",
+    "started_at",
+    "auto_end_at",
+    "ended_at",
+    "ended_by",
+    "loan_id",
+    "user_id",
+    "fine_type",
+    "amount",
+    "note",
+    "updated_at",
+    "ils_sync",
 }
 
 
@@ -58,7 +101,11 @@ def ghi_audit(
             k: v
             for k, v in data.items()
             if k in _FIELDS
-            and (isinstance(v, (str, bool)) or (isinstance(v, list) and all(isinstance(item, str) for item in v)))
+            and (
+                v is None
+                or isinstance(v, (str, bool, int, float, Decimal, date, UUID))
+                or (isinstance(v, list) and all(isinstance(item, str) for item in v))
+            )
         }
 
     event = {

@@ -1,1 +1,1 @@
-export { default } from "../../../03-vi-tai-khoan/screens/WalletScreen";
+export { default } from "../../../03-vi-tai-khoan/payment/screens/WalletScreen";

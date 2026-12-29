@@ -60,9 +60,14 @@ def tao_thanh_toan(body: TaoThanhToanReq, req: Request, idem_key: IdemKey) -> JS
                 "pref": f"pay_{pay_ref[:12]}",
             },
         )
+        pay_url = (
+            f"https://test-payment.momo.vn/pay/{pay_ref}"
+            if body.provider == "MOMO"
+            else f"https://img.vietqr.io/image/smartlib-{pay_ref}.png"
+        )
         return {
             "paymentRef": pay_ref,
-            "payUrl": f"https://test-payment.momo.vn/pay/{pay_ref}",
+            "payUrl": pay_url,
             "qrContent": f"00020101021238570010A000000727SMARTLIB{body.amount}",
             "expiresAt": expires_at.isoformat(),
         }

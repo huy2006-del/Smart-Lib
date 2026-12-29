@@ -6,7 +6,8 @@ async function dangNhap(page: Page, duong = '') {
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await page.getByLabel('Email sinh viên').fill(EMAIL)
   await page.getByRole('dialog').getByRole('button', { name: 'Đăng nhập' }).click()
-  await expect(page.getByTestId('nguoi-dung')).toBeVisible()
+  // Tên người dùng bị ẩn trên màn nhỏ nên nhận biết đã đăng nhập bằng nút Đăng xuất
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
 }
 const dong = (page: Page, loai: string, ten: string) => page.getByTestId(loai).filter({ hasText: ten })
 const khongTranNgang = async (page: Page) =>

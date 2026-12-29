@@ -1,0 +1,43 @@
+/* Phần 05 Nhập tài liệu. Lớp đặt tên ntl- để không đụng CSS phần khác; màu và nút lấy từ chung/tokens.css */
+.wrap.ntl { max-width: 960px; padding-top: 24px; padding-bottom: 56px; overflow-wrap: anywhere; }
+.ntl section, .ntl form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.ntl h1 { font-size: clamp(25px, 2.4vw, 34px); letter-spacing: -.04em; }
+.ntl h2 { font-size: 18px; margin-top: 8px; }
+.ntl section > .btn { justify-self: start; }
+
+.ntl-muc { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--c-border); }
+.ntl-muc a { padding: 12px 16px; font-weight: 600; font-size: 15px; color: var(--c-fg-2); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.ntl-muc a:hover { color: var(--c-primary); }
+.ntl-muc a[aria-current=page] { color: var(--c-primary); border-color: var(--action); }
+
+.ntl-chon { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 20px; background: var(--c-surface); border: 1px dashed var(--c-border-strong); border-radius: var(--r-lg); }
+.ntl-anh { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.ntl-anh li { padding: 8px; display: grid; gap: 6px; min-width: 0; }
+.ntl-anh li.hong { border-color: var(--c-danger); }
+.ntl-anh img { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: var(--c-surface-2); border-radius: var(--r-sm); }
+.ntl-nut { display: flex; justify-content: space-between; }
+.ntl-nut .icon-btn { width: 44px; height: 44px; }
+.ntl-nut .icon-btn:disabled { opacity: .35; cursor: not-allowed; }
+.ntl-ten { max-width: 420px; }
+.ntl-gui { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+.ntl .ntl-ten-tep { overflow-wrap: anywhere; }
+.ntl-pdf { width: 100%; height: min(75vh, 900px); }
+
+.ntl-lenh { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ntl-lenh a { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 20px; color: var(--c-fg); text-decoration: none; }
+.ntl-lenh a:hover { border-color: var(--c-border-strong); background: var(--c-surface-2); }
+.ntl-lenh .grow { display: grid; gap: 2px; flex-basis: 200px; }
+
+.ntl-dau { align-items: flex-start; }
+.ntl-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; margin: 0; padding: 20px; font-size: 16px; }
+.ntl-kv dt { font-size: 14px; }
+.ntl-nk { list-style: none; margin: 0; padding: 0; }
+.ntl-nk li { display: flex; flex-wrap: wrap; gap: 2px 20px; padding: 12px 20px; }
+.ntl-nk li + li { border-top: 1px solid var(--c-border); }
+
+@media (max-width: 600px) {
+  .wrap.ntl { padding-top: 8px; }
+  .ntl-muc a { flex: 1; padding: 12px 4px; text-align: center; }
+  .ntl-anh { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

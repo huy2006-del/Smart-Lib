@@ -19,7 +19,8 @@ export default function HeroBanner({ width }: { width: number }) {
                     {"Một thư viện,\nngàn\nkết nối."}
                 </Text>
                 <View style={styles.link}>
-                    <Text maxFontSizeMultiplier={1.15} style={[styles.label, { fontSize: Math.max(12, width * 0.036) }]}>
+                    <Text maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit
+                        style={[styles.label, { fontSize: Math.max(12, width * 0.036) }]}>
                         Khám phá sách
                     </Text>
                     <Ionicons name="arrow-forward" size={16} color={palette.primaryDark} />
@@ -34,6 +35,6 @@ const styles = StyleSheet.create({
     hero: { overflow: "hidden", borderRadius: 19, backgroundColor: "#E3E5CA", justifyContent: "center" },
     copy: { paddingLeft: "4.5%", paddingVertical: 14, gap: 12 },
     title: { maxWidth: "45%", color: palette.ink, fontFamily: serif, fontWeight: "bold", letterSpacing: -0.6 },
-    link: { flexDirection: "row", gap: 5, alignItems: "center" },
-    label: { color: palette.primaryDark, fontWeight: "700", paddingBottom: 2, borderBottomWidth: 1.4, borderColor: palette.primaryDark },
+    link: { flexDirection: "row", maxWidth: "43%", gap: 5, alignItems: "center" },
+    label: { flexShrink: 1, color: palette.primaryDark, fontWeight: "700", paddingBottom: 2, borderBottomWidth: 1.4, borderColor: palette.primaryDark },
 });

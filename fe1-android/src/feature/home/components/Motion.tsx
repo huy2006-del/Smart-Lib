@@ -1,51 +1,62 @@
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from "react";
 import {
-    AccessibilityInfo, Animated, Platform, Pressable, StyleSheet,
+    AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet,
     type StyleProp, type ViewStyle,
 } from "react-native";
+import { radius } from "@/shared/theme";
 
 const Motion = createContext(false);
+const Entrance = createContext<Animated.Value | null>(null);
 const native = Platform.OS !== "web";
+const stagger = 30;
+const duration = 230;
+const totalDuration = duration + 5 * stagger;
 
 export function MotionProvider({ children }: PropsWithChildren) {
     const [enabled, setEnabled] = useState(false);
+    const [progress] = useState(() => new Animated.Value(1));
 
     useEffect(() => {
         let active = true;
-        const update = (reduced: boolean) => setEnabled(!reduced);
+        const update = (reduced: boolean) => {
+            if (!active) return;
+            if (reduced) progress.setValue(1);
+            setEnabled(!reduced);
+        };
         const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", update);
         AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-            if (active) update(reduced);
+            if (!active) return;
+            update(reduced);
+            if (reduced) return;
+            progress.setValue(0);
+            Animated.timing(progress, {
+                toValue: 1, duration: totalDuration, easing: Easing.linear,
+                isInteraction: false, useNativeDriver: native,
+            }).start();
         }).catch(() => {});
         return () => {
             active = false;
-            subscription.remove();
+            progress.stopAnimation();
+            subscription?.remove();
         };
-    }, []);
+    }, [progress]);
 
-    return <Motion.Provider value={enabled}>{children}</Motion.Provider>;
+    return (
+        <Motion.Provider value={enabled}>
+            <Entrance.Provider value={progress}>{children}</Entrance.Provider>
+        </Motion.Provider>
+    );
 }
 
 export function Section({ order, children }: PropsWithChildren<{ order: number }>) {
-    const enabled = useContext(Motion);
-    const [progress] = useState(() => new Animated.Value(1));
-    useEffect(() => {
-        if (!enabled) {
-            progress.setValue(1);
-            return;
-        }
-        progress.setValue(0);
-        const animation = Animated.timing(progress, {
-            toValue: 1, duration: 300, delay: order * 45, useNativeDriver: native,
-        });
-        animation.start();
-        return () => animation.stop();
-    }, [enabled, progress, order]);
-
+    const progress = useContext(Entrance);
+    if (!progress) return children;
+    const start = order * stagger;
+    const inputRange = [start / totalDuration, (start + duration) / totalDuration];
     return (
         <Animated.View style={{
-            opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
-            transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [7, 0] }) }],
+            opacity: progress.interpolate({ inputRange, outputRange: [0.88, 1], extrapolate: "clamp" }),
+            transform: [{ translateY: progress.interpolate({ inputRange, outputRange: [4, 0], extrapolate: "clamp" }) }],
         }}>
             {children}
         </Animated.View>
@@ -78,7 +89,7 @@ export function Action({ label, onPress, style, children }: ActionProps) {
             onPress={onPress}
             onPressIn={() => animate(true)}
             onPressOut={() => animate(false)}
-            style={[style, enabled && { transform: [{ scale }] }]}
+            style={[styles.target, style, enabled && { transform: [{ scale }] }]}
         >
             {children}
         </AnimatedPressable>
@@ -106,5 +117,6 @@ export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 const styles = StyleSheet.create({
-    skeleton: { borderRadius: 12, backgroundColor: "#E1E4D9" },
+    target: { minWidth: 48, minHeight: 48 },
+    skeleton: { borderRadius: radius.md, backgroundColor: "#E1E4D9" },
 });

@@ -1,9 +1,8 @@
 import { Tabs } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
-import { palette as colors } from "../../feature/home/theme";
+import { colors } from "../../shared/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -33,7 +32,6 @@ function TabIcon({
 }
 
 export default function TabLayout() {
-    const insets = useSafeAreaInsets();
     return (
         <Tabs
             screenOptions={{
@@ -41,16 +39,15 @@ export default function TabLayout() {
                 tabBarActiveTintColor: colors.primary,
                 tabBarInactiveTintColor: colors.textSecondary,
                 tabBarLabelPosition: "below-icon",
-                tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+                tabBarLabelStyle: { fontSize: 11 },
                 tabBarIconStyle: {
                     width: 56,
                     height: 30,
                 },
                 tabBarStyle: {
-                    height: 62 + insets.bottom,
                     backgroundColor: colors.surface,
                     borderTopColor: colors.border,
-                    paddingTop: 3,
+                    paddingTop: 6,
                 },
             }}
         >
@@ -119,6 +116,6 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     activeIcon: {
-        backgroundColor: colors.mint,
+        backgroundColor: colors.primaryLight,
     },
 });

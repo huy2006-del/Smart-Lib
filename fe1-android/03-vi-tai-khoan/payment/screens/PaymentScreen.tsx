@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
-import { colors } from "../components/palette";
+import { colors } from "../../../src/shared/theme";
 import { Button, IconCircle, methodName, money, Page, styles } from "../components/ui";
 import type { Bill, Method } from "../types/payment";
 
@@ -42,7 +42,7 @@ export default function PaymentScreen({ bill, onBack, onContinue }: { bill: Bill
                     {item.id === "VIETQR" ? (
                         <IconCircle icon="qr-code-outline" />
                     ) : (
-                        <View style={[styles.circle, { backgroundColor: colors.momo }]}>
+                        <View style={[styles.circle, { backgroundColor: colors.accent }]}>
                             <Text style={{ color: colors.surface, fontSize: 28, fontWeight: "800" }}>m</Text>
                         </View>
                     )}
@@ -54,7 +54,7 @@ export default function PaymentScreen({ bill, onBack, onContinue }: { bill: Bill
                 </Pressable>
             ))}
 
-            <View style={[styles.card, styles.between, { backgroundColor: colors.cream, borderColor: colors.cream }]}>
+            <View style={[styles.card, styles.between, { backgroundColor: colors.surfaceSecondary, borderColor: colors.surfaceSecondary }]}>
                 <Text style={styles.bold}>Tổng thanh toán</Text>
                 <Text style={styles.heading}>{money(bill.amount)}</Text>
             </View>

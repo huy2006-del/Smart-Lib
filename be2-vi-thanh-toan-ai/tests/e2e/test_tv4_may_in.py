@@ -1,208 +1,250 @@
-"""API Máy in & Site Agent (TV4 sở hữu — bản chạy thật trên PostgreSQL khớp hợp đồng BE 1)."""
+"""Kiểm thử đầu cuối trên PostgreSQL 18 thật cho module Máy in & Site Agent (TV4)."""
 
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+import pytest
 
-from app.core.bao_mat import AuthUser, can_vai_tro, dich_vu
-from app.core.chong_trung import IdemKey, chay_mot_lan
-from app.core.db import db
-from app.core.loi import AppError
+from app.core.config import settings
+from app.seed import SEED_IDS
+from tests.e2e.ho_tro import ky_jwt, tao_client
 
-router = APIRouter(prefix="/printers", tags=["04 Máy in & Agent (TV4)"])
+pytestmark = pytest.mark.db
 
-
-class TaoMayInReq(BaseModel):
-    agentId: uuid.UUID
-    qrCode: str = Field(min_length=3, max_length=100)
-    name: str | None = Field(default=None, max_length=200)
-    status: Literal["READY", "OFFLINE", "MAINTENANCE", "ERROR"] = "READY"
-    supportsColor: bool = False
-    supportsA3: bool = False
+ADM_ID = "22222222-2222-4222-8222-222222222222"
+SUP_ID = "44444444-4444-4444-8444-444444444444"
+LIB_ID = "11111111-1111-4111-8111-111111111111"
 
 
-class GuiLenhMayInReq(BaseModel):
-    jobId: str
-    jobCode: str
-    downloadUrl: str
-    sheets: int = Field(ge=1)
-    options: dict[str, Any] = Field(default_factory=dict)
+def test_crud_may_in_va_kiem_tra_qr_slp1() -> None:
+    client = tao_client()
+    sup_h = {"Authorization": f"Bearer {ky_jwt(SUP_ID, role='SUPPORT_L2')}"}
+    lib_h = {"Authorization": f"Bearer {ky_jwt(LIB_ID, role='LIBRARIAN')}"}
+    svc_h = {"X-Service-Token": settings.SERVICE_TOKEN}
 
+    # Danh sách mặc định có 2 máy in seeded
+    r_list = client.get("/printers", headers=lib_h)
+    assert r_list.status_code == 200
+    qr_codes = [p["qrCode"] for p in r_list.json()]
+    assert "SLP1.CS1-T1-01" in qr_codes
+    assert "SLP1.CS1-T2-02" in qr_codes
 
-class CapNhatTrangThaiMayInReq(BaseModel):
-    status: Literal["READY", "OFFLINE", "MAINTENANCE", "ERROR"] | None = None
-    name: str | None = Field(default=None, max_length=200)
-    supportsColor: bool | None = None
-    supportsA3: bool | None = None
-
-
-@router.get("", summary="Danh sách máy in đang đăng ký trong BE 2")
-def danh_sach_may_in(_: AuthUser = can_vai_tro("LIBRARIAN", "SUPPORT_L2", "ADMIN")) -> list[dict[str, Any]]:
-    return db.many(
-        """SELECT p.id::text AS "printerId", a.campus_id::text AS "campusId", p.qr_code AS "qrCode",
-                  COALESCE(p.name, p.qr_code) AS name, p.status,
-                  p.supports_color AS "supportsColor", p.supports_a3 AS "supportsA3",
-                  a.online AS "agentOnline", a.last_seen AS "agentLastSeen"
-           FROM printer p
-           JOIN site_agent a ON a.id = p.agent_id
-           ORDER BY p.qr_code"""
+    # Tạo máy in với mã QR không đúng chuẩn SLP1.* -> 422
+    r_bad_qr = client.post(
+        "/printers",
+        headers=sup_h,
+        json={"agentId": SEED_IDS["AGENT_CS1"], "qrCode": "INVALID-QR-01", "name": "Sai QR"},
     )
+    assert r_bad_qr.status_code == 422
+    assert r_bad_qr.json()["code"] == "INVALID_PRINTER_QR"
 
+    # Tạo máy in với agent không tồn tại -> 404
+    r_no_agent = client.post(
+        "/printers",
+        headers=sup_h,
+        json={"agentId": str(uuid.uuid4()), "qrCode": "SLP1.CS1-T3-99", "name": "Không agent"},
+    )
+    assert r_no_agent.status_code == 404
+    assert r_no_agent.json()["code"] == "AGENT_NOT_FOUND"
 
-@router.post("", status_code=201, summary="Tạo mới máy in (CRUD - TV4)")
-def tao_may_in(
-    body: TaoMayInReq,
-    _: AuthUser = can_vai_tro("SUPPORT_L2", "ADMIN"),
-) -> dict[str, Any]:
-    agent = db.one("SELECT id FROM site_agent WHERE id = CAST(:id AS uuid)", {"id": str(body.agentId)})
-    if not agent:
-        raise AppError(404, "AGENT_NOT_FOUND", "Không tìm thấy Site Agent")
-
-    trung = db.one("SELECT id FROM printer WHERE qr_code = :qr", {"qr": body.qrCode})
-    if trung:
-        raise AppError(409, "PRINTER_QR_EXISTS", f"Mã QR {body.qrCode} đã tồn tại")
-
-    row = db.one(
-        """INSERT INTO printer (id, agent_id, qr_code, name, status, supports_color, supports_a3)
-           VALUES (CAST(:id AS uuid), CAST(:agent_id AS uuid), :qr, :name, :st, :color, :a3)
-           RETURNING id::text AS "printerId", agent_id::text AS "agentId", qr_code AS "qrCode",
-                     COALESCE(name, qr_code) AS name, status,
-                     supports_color AS "supportsColor", supports_a3 AS "supportsA3"
-        """,
-        {
-            "id": str(uuid.uuid4()),
-            "agent_id": str(body.agentId),
-            "qr": body.qrCode,
-            "name": body.name,
-            "st": body.status,
-            "color": body.supportsColor,
-            "a3": body.supportsA3,
+    # Tạo mới thành công
+    r_create = client.post(
+        "/printers",
+        headers=sup_h,
+        json={
+            "agentId": SEED_IDS["AGENT_CS1"],
+            "qrCode": "SLP1.CS1-T3-03",
+            "name": "Tầng 3 · Máy 03",
+            "status": "READY",
+            "supportsColor": True,
+            "supportsA3": False,
         },
     )
-    assert row is not None
-    return row
+    assert r_create.status_code == 201
+    created = r_create.json()
+    printer_id = created["printerId"]
+    assert created["qrCode"] == "SLP1.CS1-T3-03"
+    assert created["supportsColor"] is True
 
-
-@router.get(
-    "/by-qr/{ma_qr}",
-    dependencies=[Depends(dich_vu)],
-    summary="UC-14 Tra cứu máy in theo mã QR dán trên máy (khớp BE 1 http.py)",
-)
-def tra_cuu_theo_qr(ma_qr: str) -> dict[str, Any]:
-    row = db.one(
-        """SELECT p.id::text AS id, a.campus_id::text AS campus_id,
-                  COALESCE(p.name, p.qr_code) AS name, p.status,
-                  p.supports_color, p.supports_a3
-           FROM printer p
-           JOIN site_agent a ON a.id = p.agent_id
-           WHERE p.qr_code = :qr""",
-        {"qr": ma_qr},
+    # Trùng QR -> 409
+    r_dup = client.post(
+        "/printers",
+        headers=sup_h,
+        json={"agentId": SEED_IDS["AGENT_CS1"], "qrCode": "SLP1.CS1-T3-03"},
     )
-    if not row:
-        raise AppError(404, "PRINTER_NOT_FOUND", f"Không tìm thấy máy in với mã QR {ma_qr}")
-    return {
-        "printerId": row["id"],
-        "campusId": row["campus_id"],
-        "name": row["name"],
-        "status": row["status"],
-        "supportsColor": row["supports_color"],
-        "supportsA3": row["supports_a3"],
+    assert r_dup.status_code == 409
+    assert r_dup.json()["code"] == "PRINTER_QR_EXISTS"
+
+    # Xem chi tiết
+    r_get = client.get(f"/printers/{printer_id}", headers=lib_h)
+    assert r_get.status_code == 200
+    assert r_get.json()["name"] == "Tầng 3 · Máy 03"
+    assert r_get.json()["agentOnline"] is True
+
+    # Cập nhật thông tin chung
+    r_patch = client.patch(
+        f"/printers/{printer_id}",
+        headers=sup_h,
+        json={"name": "Tầng 3 · Máy 03 (A3)", "supportsA3": True},
+    )
+    assert r_patch.status_code == 200
+    assert r_patch.json()["supportsA3"] is True
+
+    # Cập nhật trạng thái qua /status & kiểm tra audit log
+    r_st = client.patch(
+        f"/printers/{printer_id}/status",
+        headers=sup_h,
+        json={"status": "MAINTENANCE", "reason": "Thay mực"},
+    )
+    assert r_st.status_code == 200
+    assert r_st.json()["status"] == "MAINTENANCE"
+
+    # Cập nhật QR hợp lệ & chặn QR trùng/sai
+    r_qr_bad = client.patch(f"/printers/{printer_id}/qr", headers=sup_h, json={"qrCode": "BAD.01"})
+    assert r_qr_bad.status_code == 422
+    assert r_qr_bad.json()["code"] == "INVALID_PRINTER_QR"
+
+    r_qr_dup = client.patch(f"/printers/{printer_id}/qr", headers=sup_h, json={"qrCode": "SLP1.CS1-T1-01"})
+    assert r_qr_dup.status_code == 409
+    assert r_qr_dup.json()["code"] == "PRINTER_QR_EXISTS"
+
+    r_qr_ok = client.patch(f"/printers/{printer_id}/qr", headers=sup_h, json={"qrCode": "SLP1.CS1-T3-03B"})
+    assert r_qr_ok.status_code == 200
+    assert r_qr_ok.json()["qrCode"] == "SLP1.CS1-T3-03B"
+
+    # Tra cứu theo QR mới
+    r_by_qr = client.get("/printers/by-qr/SLP1.CS1-T3-03B", headers=svc_h)
+    assert r_by_qr.status_code == 200
+    assert r_by_qr.json()["printerId"] == printer_id
+    assert r_by_qr.json()["status"] == "MAINTENANCE"
+
+    # Xóa máy in
+    r_del = client.delete(f"/printers/{printer_id}", headers=sup_h)
+    assert r_del.status_code == 204
+    assert client.get(f"/printers/{printer_id}", headers=lib_h).status_code == 404
+
+
+def test_site_agent_register_heartbeat_sync_qr_va_dispatch() -> None:
+    client = tao_client()
+    adm_h = {"Authorization": f"Bearer {ky_jwt(ADM_ID, role='ADMIN')}"}
+    svc_h = {"X-Service-Token": settings.SERVICE_TOKEN}
+    campus_id = str(uuid.uuid4())
+    agent_id = str(uuid.uuid4())
+
+    # Đăng ký Site Agent kèm 2 máy in SLP1.*
+    r_reg = client.post(
+        "/agents/register",
+        headers=svc_h,
+        json={
+            "agentId": agent_id,
+            "campusId": campus_id,
+            "version": "2.1.0",
+            "printers": [
+                {
+                    "qrCode": "SLP1.CS2-T1-01",
+                    "name": "CS2 · Máy 01",
+                    "status": "READY",
+                    "supportsColor": True,
+                    "supportsA3": False,
+                },
+                {
+                    "qrCode": "SLP1.CS2-T1-02",
+                    "name": "CS2 · Máy 02",
+                    "status": "READY",
+                    "supportsColor": False,
+                    "supportsA3": True,
+                },
+            ],
+        },
+    )
+    assert r_reg.status_code == 201
+    reg_data = r_reg.json()
+    assert reg_data["agentId"] == agent_id
+    assert reg_data["online"] is True
+    assert len(reg_data["printers"]) == 2
+    p1_id = reg_data["printers"][0]["printerId"]
+
+    # Danh sách agent hiển thị printerCount = 2
+    r_agents = client.get("/agents", headers=adm_h)
+    assert r_agents.status_code == 200
+    found = [a for a in r_agents.json() if a["agentId"] == agent_id]
+    assert len(found) == 1
+    assert found[0]["printerCount"] == 2
+
+    # Đẩy lệnh in khi READY & agent online -> 201
+    job_payload = {
+        "jobId": str(uuid.uuid4()),
+        "jobCode": "P-TV4-001",
+        "downloadUrl": "http://be1:8000/files/doc.pdf",
+        "sheets": 5,
+        "options": {"paperSize": "A4", "color": "BW", "duplex": False},
     }
-
-
-@router.get("/{printer_id}", summary="Xem chi tiết 1 máy in (CRUD - TV4)")
-def chi_tiet_may_in(
-    printer_id: uuid.UUID,
-    _: AuthUser = can_vai_tro("LIBRARIAN", "SUPPORT_L2", "ADMIN"),
-) -> dict[str, Any]:
-    row = db.one(
-        """SELECT p.id::text AS "printerId", a.campus_id::text AS "campusId", p.agent_id::text AS "agentId",
-                  p.qr_code AS "qrCode", COALESCE(p.name, p.qr_code) AS name, p.status,
-                  p.supports_color AS "supportsColor", p.supports_a3 AS "supportsA3",
-                  a.online AS "agentOnline", a.last_seen AS "agentLastSeen"
-           FROM printer p
-           JOIN site_agent a ON a.id = p.agent_id
-           WHERE p.id = CAST(:id AS uuid)""",
-        {"id": str(printer_id)},
+    r_dsp = client.post(
+        f"/printers/{p1_id}/jobs",
+        headers={**svc_h, "Idempotency-Key": f"tv4-dsp-{uuid.uuid4()}"},
+        json=job_payload,
     )
-    if not row:
-        raise AppError(404, "PRINTER_NOT_FOUND", "Không tìm thấy máy in")
-    return row
+    assert r_dsp.status_code == 201
+    assert r_dsp.json()["dispatchRef"].startswith("dsp_")
 
-
-@router.post(
-    "/{printer_id}/jobs",
-    status_code=201,
-    dependencies=[Depends(dich_vu)],
-    summary="SQ-04 Đẩy lệnh in xuống máy in / Site Agent (khớp BE 1 http.py, chống trùng Idempotency-Key)",
-)
-def gui_lenh_toi_may(
-    printer_id: uuid.UUID,
-    body: GuiLenhMayInReq,
-    req: Request,
-    idem_key: IdemKey,
-) -> JSONResponse:
-    def _thuc_hien() -> dict[str, str]:
-        p = db.one(
-            """SELECT p.id, p.status, a.online
-               FROM printer p JOIN site_agent a ON a.id = p.agent_id
-               WHERE p.id = CAST(:id AS uuid)""",
-            {"id": str(printer_id)},
-        )
-        if not p:
-            raise AppError(404, "PRINTER_NOT_FOUND", "Không tìm thấy máy in")
-        if not p["online"]:
-            raise AppError(503, "AGENT_OFFLINE", "Site Agent của máy in đang mất kết nối")
-        if p["status"] != "READY":
-            raise AppError(409, "PRINTER_NOT_READY", f"Máy in hiện ở trạng thái {p['status']}")
-        return {"dispatchRef": f"dsp_{uuid.uuid4()}"}
-
-    return chay_mot_lan(req, f"printer-dispatch:{printer_id}", idem_key, _thuc_hien, status=201)
-
-
-@router.patch("/{printer_id}", summary="Cập nhật trạng thái máy in (TV4 mở rộng CRUD & heartbeat Agent)")
-def cap_nhat_may_in(
-    printer_id: uuid.UUID,
-    body: CapNhatTrangThaiMayInReq,
-    _: AuthUser = can_vai_tro("SUPPORT_L2", "ADMIN"),
-) -> dict[str, Any]:
-    row = db.one(
-        """UPDATE printer
-           SET status = COALESCE(:st, status),
-               name = COALESCE(:name, name),
-               supports_color = COALESCE(:color, supports_color),
-               supports_a3 = COALESCE(:a3, supports_a3)
-           WHERE id = CAST(:id AS uuid)
-           RETURNING id::text AS "printerId", qr_code AS "qrCode", name, status,
-                     supports_color AS "supportsColor", supports_a3 AS "supportsA3"
-        """,
-        {
-            "id": str(printer_id),
-            "st": body.status,
-            "name": body.name,
-            "color": body.supportsColor,
-            "a3": body.supportsA3,
+    # Heartbeat chuyển máy 01 sang ERROR (theo printerId) và máy 02 sang MAINTENANCE (theo qrCode)
+    r_hb1 = client.post(
+        f"/agents/{agent_id}/heartbeat",
+        headers=svc_h,
+        json={
+            "online": True,
+            "version": "2.1.1",
+            "printers": [
+                {"printerId": p1_id, "status": "ERROR"},
+                {"qrCode": "SLP1.CS2-T1-02", "status": "MAINTENANCE"},
+            ],
         },
     )
-    if not row:
-        raise AppError(404, "PRINTER_NOT_FOUND", "Không tìm thấy máy in")
-    return row
+    assert r_hb1.status_code == 200
+    assert len(r_hb1.json()["updatedPrinters"]) == 2
 
-
-@router.delete("/{printer_id}", status_code=204, summary="Xóa máy in (CRUD - TV4)")
-def xoa_may_in(
-    printer_id: uuid.UUID,
-    _: AuthUser = can_vai_tro("SUPPORT_L2", "ADMIN"),
-) -> Response:
-    row = db.one(
-        "DELETE FROM printer WHERE id = CAST(:id AS uuid) RETURNING id",
-        {"id": str(printer_id)},
+    # Đẩy lệnh in khi máy ERROR -> 409 PRINTER_NOT_READY
+    r_dsp_err = client.post(
+        f"/printers/{p1_id}/jobs",
+        headers={**svc_h, "Idempotency-Key": f"tv4-dsp-{uuid.uuid4()}"},
+        json=job_payload,
     )
-    if not row:
-        raise AppError(404, "PRINTER_NOT_FOUND", "Không tìm thấy máy in")
-    return Response(status_code=204)
+    assert r_dsp_err.status_code == 409
+    assert r_dsp_err.json()["code"] == "PRINTER_NOT_READY"
+
+    # Heartbeat báo agent offline -> by-qr trả OFFLINE và dispatch trả 503 AGENT_OFFLINE
+    r_hb_off = client.post(
+        f"/agents/{agent_id}/heartbeat",
+        headers=svc_h,
+        json={"online": False, "printers": [{"printerId": p1_id, "status": "READY"}]},
+    )
+    assert r_hb_off.status_code == 200
+    assert r_hb_off.json()["online"] is False
+
+    r_qr_off = client.get("/printers/by-qr/SLP1.CS2-T1-01", headers=svc_h)
+    assert r_qr_off.status_code == 200
+    assert r_qr_off.json()["status"] == "OFFLINE"
+
+    r_dsp_off = client.post(
+        f"/printers/{p1_id}/jobs",
+        headers={**svc_h, "Idempotency-Key": f"tv4-dsp-{uuid.uuid4()}"},
+        json=job_payload,
+    )
+    assert r_dsp_off.status_code == 503
+    assert r_dsp_off.json()["code"] == "AGENT_OFFLINE"
+
+    # Sync-QR hàng loạt cho agent
+    r_sync = client.post(
+        "/printers/sync-qr",
+        headers=adm_h,
+        json={
+            "agentId": agent_id,
+            "printers": [
+                {"qrCode": "SLP1.CS2-T1-01", "name": "CS2 · Máy 01 (Sync)", "status": "READY"},
+                {"qrCode": "SLP1.CS2-T1-03", "name": "CS2 · Máy 03", "status": "READY"},
+            ],
+        },
+    )
+    assert r_sync.status_code == 200
+    assert r_sync.json()["count"] == 2

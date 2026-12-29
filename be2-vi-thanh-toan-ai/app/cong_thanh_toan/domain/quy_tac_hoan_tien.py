@@ -32,6 +32,21 @@ def kiem_tra_so_tien_hoan_luy_ke(*, da_thanh_toan: int, da_hoan_truoc_do: int, s
     return None
 
 
+def kiem_tra_vuot_han_muc_nhan_su(
+    *,
+    so_tien_moi: int,
+    da_hoan_hom_nay: int,
+    han_muc_moi_lan: int | None,
+    han_muc_ngay: int | None,
+) -> bool:
+    """Kiểm tra khoản hoàn mới có vượt hạn mức mỗi lần hoặc hạn mức ngày của nhân sự không."""
+    if han_muc_moi_lan is not None and so_tien_moi > han_muc_moi_lan:
+        return True
+    if han_muc_ngay is not None and (da_hoan_hom_nay + so_tien_moi) > han_muc_ngay:
+        return True
+    return False
+
+
 def kiem_tra_hoan_tien(d: DuLieuHoanTien) -> dict[str, Any]:
     reasons: list[str] = []
     if d.so_tien_de_nghi <= 0:

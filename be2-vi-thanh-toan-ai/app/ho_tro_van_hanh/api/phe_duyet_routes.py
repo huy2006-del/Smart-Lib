@@ -116,11 +116,12 @@ def thu_lai(
     approval_id: uuid.UUID,
     req: Request,
     ip: IpClient,
-    u: AuthUser = can_vai_tro("ADMIN", "ACCOUNTANT"),
+    caller: CallerContext = dich_vu_hoac_vai_tro("ADMIN", "ACCOUNTANT"),
 ) -> dict[str, Any]:
     return phe_duyet_service.thu_lai_thuc_thi(
         str(approval_id),
-        user=u,
+        user=caller.user,
+        is_internal_service=caller.is_internal_service,
         request_id=getattr(req.state, "request_id", None),
         ip=ip,
     )

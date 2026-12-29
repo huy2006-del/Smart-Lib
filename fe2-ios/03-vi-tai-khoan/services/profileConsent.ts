@@ -67,6 +67,7 @@ export function errorCode(error: unknown): string {
     const e = error as { code?: unknown; response?: { data?: { code?: unknown } } };
     // Adapters using Axios often put the BE code inside response.data.
     const code = e.response?.data?.code ?? e.code;
+    if ((error as { response?: { status?: number } }).response?.status === 401) return '401';
     if (typeof code === 'string') return code;
   }
   return 'UNKNOWN';
@@ -97,6 +98,7 @@ export const DEMO_POLICIES: Record<string, Policy> = {
 };
 export function createMockProfileConsent() {
   let version = 'DEMO-1'; let acceptedVersion: string | null = null;
+  let sessionExpired = false;
   let recordedAt: string | null = null; let failOnce = false; let blockedBorrow = false;
   const delay = () => new Promise<void>(resolve => setTimeout(resolve, 150));
   function profile(): Profile {
@@ -106,7 +108,7 @@ export function createMockProfileConsent() {
       role: null, consent_required: required, consent_version: version, can_borrow: reasons.length === 0,
       can_print: !required, borrow_block_reasons: reasons};
   }
-  const check = () => { if (failOnce) { failOnce = false; throw new ConsentError('NETWORK_ERROR', 'Mô phỏng mất mạng'); } };
+  const check = () => { if (sessionExpired) throw new ConsentError('TOKEN_EXPIRED', 'Phiên đã hết hạn'); if (failOnce) { failOnce = false; throw new ConsentError('NETWORK_ERROR', 'Mô phỏng mất mạng'); } };
   const service: ProfileConsentService = {
     async getProfile() {await delay(); check(); return profile();},
     async acceptConsent(requested) {
@@ -117,7 +119,8 @@ export function createMockProfileConsent() {
     },
   };
   return {service, setVersion(next: 'DEMO-1' | 'DEMO-2') {version=next;},
-    reset() {version='DEMO-1'; acceptedVersion=null; recordedAt=null; failOnce=false; blockedBorrow=false;},
+    setSessionExpired(value: boolean) {sessionExpired=value;},
+    reset() {sessionExpired=false;version='DEMO-1'; acceptedVersion=null; recordedAt=null; failOnce=false; blockedBorrow=false;},
     failNext() {failOnce=true;}, setOverdue(value: boolean) {blockedBorrow=value;},
     getRecordedAt() {return recordedAt;}, getProfileSnapshot: profile};
 }

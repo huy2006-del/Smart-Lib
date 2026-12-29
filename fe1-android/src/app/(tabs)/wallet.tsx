@@ -1,5 +1,1 @@
-import PlaceholderScreen from "../../shared/components/PlaceholderScreen";
-
-export default function WalletScreen() {
-    return <PlaceholderScreen title="Ví" />;
-}
+export { default } from "../../../03-vi-tai-khoan/payment/screens/WalletScreen";

@@ -6,11 +6,29 @@ async function dangNhap(page: Page, duong = '') {
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await page.getByLabel('Email sinh viên').fill(EMAIL)
   await page.getByRole('dialog').getByRole('button', { name: 'Đăng nhập' }).click()
-  await expect(page.getByTestId('nguoi-dung')).toBeVisible()
+  // Tên người dùng bị ẩn trên màn nhỏ nên nhận biết đã đăng nhập bằng nút Đăng xuất
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
 }
 const dong = (page: Page, loai: string, ten: string) => page.getByTestId(loai).filter({ hasText: ten })
 const khongTranNgang = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+test('tra cứu danh mục, xem tồn kho và mở đúng đầu sách để đặt trước', async ({ page }) => {
+  await chuanBi()
+  await dangNhap(page)
+  await page.getByRole('button', { name: 'Khám phá sách' }).click()
+  await page.getByRole('combobox', { name: 'Tìm trong bộ sưu tập' }).fill('he dieu hanh')
+  await page.getByRole('option', { name: /Hệ điều hành/ }).first().click()
+  await expect(page.locator('.fo-stock')).toContainText('Cơ sở')
+  await page.getByRole('button', { name: 'Xem và đặt trước' }).click()
+  await expect(page.getByRole('heading', { name: 'Hệ điều hành' })).toBeVisible()
+  await page.getByRole('link', { name: 'Lệnh in' }).click()
+  await expect(page.getByText(/tờ miễn phí/).first()).toBeVisible()
+  await page.getByRole('link', { name: 'Dữ liệu cá nhân' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Tải dữ liệu cá nhân (JSON)' }).click()
+  expect((await download).suggestedFilename()).toBe('smart-lib-du-lieu-ca-nhan.json')
+})
 
 test.describe('Đồng ý xử lý dữ liệu', () => {
   test.beforeEach(() => chuanBi({ dongY: false }))

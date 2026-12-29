@@ -11,16 +11,15 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as WebBrowser from "expo-web-browser";
-import AppButton from "../../src/shared/components/AppButton";
 import { env } from "../../src/shared/config/env";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
+import { FileDocBadge } from "../components/JobCard";
 import {
     useActiveIncident,
     useCampuses,
     useCreatePrintJob,
     usePrintQuote,
 } from "../hooks/usePrinting";
-import { expireMockQuote } from "../mocks/printing.mock";
 import {
     formatMoney,
     getPrintError,
@@ -55,11 +54,13 @@ export default function PrintOptionsScreen({
     const [color, setColor] = useState<ColorMode>("BW");
     const [duplex, setDuplex] = useState(true);
     const [pageRange, setPageRange] = useState("");
+    const [editingRange, setEditingRange] = useState(false);
 
     const [quote, setQuote] = useState<PrintQuote | null>(null);
     const [idemKey, setIdemKey] = useState("");
     const [quoteError, setQuoteError] = useState<string | null>(null);
     const [submitError, setSubmitError] = useState<string | null>(null);
+    const [quoteRefreshTick, setQuoteRefreshTick] = useState(0);
 
     const [previewInfo, setPreviewInfo] = useState<string | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
@@ -70,12 +71,50 @@ export default function PrintOptionsScreen({
     const selectedCampusId = campusId || campuses[0]?.id || "";
     const incidentQuery = useActiveIncident(selectedCampusId);
 
-    // neu doi tuy chon in thi xoa bao gia cu de nguoi dung bam xem gia lai
     useEffect(() => {
-        setQuote(null);
-        setIdemKey("");
-        setSubmitError(null);
-    }, [selectedCampusId, copies, paperSize, color, duplex, pageRange]);
+        if (!selectedCampusId) return;
+        let cancelled = false;
+
+        const timer = setTimeout(async () => {
+            setQuoteError(null);
+            setSubmitError(null);
+            try {
+                const res = await quoteMutation.mutateAsync({
+                    file_id: file.id,
+                    campus_id: selectedCampusId,
+                    copies,
+                    paper_size: paperSize,
+                    color,
+                    duplex,
+                    page_range: pageRange.trim() ? pageRange.trim() : null,
+                });
+                if (!cancelled) {
+                    setQuote(res);
+                    setIdemKey(makeIdemKey());
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setQuote(null);
+                    setIdemKey("");
+                    setQuoteError(getPrintError(err));
+                }
+            }
+        }, 200);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [
+        file.id,
+        selectedCampusId,
+        copies,
+        paperSize,
+        color,
+        duplex,
+        pageRange,
+        quoteRefreshTick,
+    ]);
 
     const isQuoteExpired =
         quote !== null && new Date(quote.expires_at).getTime() < Date.now();
@@ -89,7 +128,7 @@ export default function PrintOptionsScreen({
                 await WebBrowser.openBrowserAsync(data.url);
             } else {
                 setPreviewInfo(
-                    `Bản PDF đã chuẩn hóa (${file.page_count ?? 1} trang). Link tạm: ${data.url}`
+                    `Bản PDF đã sẵn sàng (${file.page_count ?? 1} trang).`
                 );
             }
         } catch (err) {
@@ -99,38 +138,11 @@ export default function PrintOptionsScreen({
         }
     }
 
-    async function handleGetQuote() {
-        if (!selectedCampusId) {
-            setQuoteError("Chưa có dữ liệu cơ sở");
-            return;
-        }
-        setQuoteError(null);
-        setSubmitError(null);
-
-        try {
-            const res = await quoteMutation.mutateAsync({
-                file_id: file.id,
-                campus_id: selectedCampusId,
-                copies,
-                paper_size: paperSize,
-                color,
-                duplex,
-                page_range: pageRange.trim() ? pageRange.trim() : null,
-            });
-            setQuote(res);
-            // tao 1 idempotency key moi cho quote nay, retry gui lai dung key nay
-            setIdemKey(makeIdemKey());
-        } catch (err) {
-            setQuote(null);
-            setQuoteError(getPrintError(err));
-        }
-    }
-
     async function handleSubmitJob() {
         if (!quote || createJobMutation.isPending) return;
         if (new Date(quote.expires_at).getTime() < Date.now()) {
             setSubmitError(
-                "Báo giá đã hết hạn 15 phút, vui lòng bấm Xem báo giá lại."
+                "Báo giá đã hết hạn 15 phút, vui lòng cập nhật lại báo giá."
             );
             return;
         }
@@ -150,339 +162,503 @@ export default function PrintOptionsScreen({
         }
     }
 
+    const sizeLabel = (file.size_bytes / (1024 * 1024))
+        .toFixed(1)
+        .replace(".", ",");
+
     return (
         <SafeAreaView style={styles.container}>
-            <View style={styles.header}>
-                <Pressable onPress={onBack} style={styles.backBtn}>
-                    <Ionicons
-                        name="arrow-back"
-                        size={22}
-                        color={colors.primary}
-                    />
-                </Pressable>
-                <Text style={styles.title}>Tùy chọn in</Text>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.body}>
-                {incidentQuery.data && (
-                    <View style={styles.incidentBox}>
-                        <Text style={styles.incidentTitle}>
-                            Đang bật chế độ sự cố (in 0đ)
-                        </Text>
-                        <Text style={styles.incidentText}>
-                            {incidentQuery.data.reason} · Tối đa{" "}
-                            {incidentQuery.data.per_user_sheet_limit} tờ/người.
-                        </Text>
+            <ScrollView
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+            >
+                <View style={styles.frame}>
+                    <View style={styles.header}>
+                        <Pressable onPress={onBack} style={styles.backBtn}>
+                            <Ionicons
+                                name="arrow-back"
+                                size={22}
+                                color={colors.text}
+                            />
+                        </Pressable>
+                        <Text style={styles.title}>Tùy chọn in</Text>
                     </View>
-                )}
 
-                <View style={styles.card}>
-                    <Text style={styles.fileName}>{file.original_name}</Text>
-                    <Text style={styles.subText}>
-                        {file.page_count ?? 0} trang · Trạng thái quét:{" "}
-                        {file.scan_status}
-                    </Text>
+                    {incidentQuery.data && (
+                        <View style={styles.incidentBox}>
+                            <Text style={styles.incidentTitle}>
+                                Đang áp dụng chế độ in miễn phí do sự cố
+                            </Text>
+                            <Text style={styles.incidentText}>
+                                {incidentQuery.data.reason} · Tối đa{" "}
+                                {incidentQuery.data.per_user_sheet_limit}{" "}
+                                tờ/người.
+                            </Text>
+                        </View>
+                    )}
+
+                    <View style={styles.previewCard}>
+                        <View style={styles.fileTopRow}>
+                            <FileDocBadge fileName={file.original_name} />
+
+                            <View style={{ flex: 1, gap: 2 }}>
+                                <Text style={styles.fileName} numberOfLines={1}>
+                                    {file.original_name}
+                                </Text>
+                                <Text style={styles.fileSub}>
+                                    {file.page_count ?? 0} trang · {sizeLabel}{" "}
+                                    MB
+                                </Text>
+                            </View>
+
+                            <Pressable
+                                onPress={handlePreview}
+                                disabled={previewLoading}
+                                style={styles.previewLinkBtn}
+                            >
+                                <Text style={styles.previewLinkText}>
+                                    {previewLoading ? "Đang mở..." : "Xem trước"}
+                                </Text>
+                            </Pressable>
+                        </View>
+
+                        <Pressable
+                            onPress={handlePreview}
+                            style={styles.previewStage}
+                        >
+                            <View style={styles.pageStackWrap}>
+                                <View style={styles.pageBackLeft} />
+                                <View style={styles.pageBackRight} />
+                                <View style={styles.mockDocPage}>
+                                    <View style={styles.docLineShort} />
+                                    <View style={styles.docLineFull} />
+                                    <View style={styles.docLineFull} />
+                                    <View style={styles.docLineMed} />
+                                    <View style={styles.docGap} />
+                                    <View style={styles.docLineFull} />
+                                    <View style={styles.docLineFull} />
+                                    <View style={styles.docLineMed} />
+                                    <View style={styles.docLineFull} />
+                                    <View style={styles.docLineShort} />
+                                </View>
+                            </View>
+                            <View style={styles.dotsRow}>
+                                <View style={styles.dotActive} />
+                                <View style={styles.dotInactive} />
+                            </View>
+                        </Pressable>
+
+                        {previewInfo && (
+                            <Text style={styles.previewNote}>
+                                {previewInfo}
+                            </Text>
+                        )}
+                    </View>
+
+                    <View style={styles.optionsList}>
+                        <View style={[styles.optRow, styles.rowDivider]}>
+                            <View style={styles.optLabelWrap}>
+                                <Ionicons
+                                    name="document-outline"
+                                    size={18}
+                                    color={colors.text}
+                                />
+                                <Text style={styles.optLabel}>Khổ giấy</Text>
+                            </View>
+                            <View style={styles.segGroup}>
+                                {(["A4", "A3"] as PaperSize[]).map((sz) => {
+                                    const active = paperSize === sz;
+                                    return (
+                                        <Pressable
+                                            key={sz}
+                                            onPress={() => setPaperSize(sz)}
+                                            style={[
+                                                styles.segBtn,
+                                                active && styles.segBtnActive,
+                                            ]}
+                                        >
+                                            <Text
+                                                style={[
+                                                    styles.segText,
+                                                    active &&
+                                                        styles.segTextActive,
+                                                ]}
+                                            >
+                                                {sz}
+                                            </Text>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+                        </View>
+
+                        <View style={[styles.optRow, styles.rowDivider]}>
+                            <View style={styles.optLabelWrap}>
+                                <Ionicons
+                                    name="water-outline"
+                                    size={18}
+                                    color={colors.text}
+                                />
+                                <Text style={styles.optLabel}>Màu</Text>
+                            </View>
+                            <View style={styles.segGroup}>
+                                <Pressable
+                                    onPress={() => setColor("BW")}
+                                    style={[
+                                        styles.segBtn,
+                                        color === "BW" && styles.segBtnActive,
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.segText,
+                                            color === "BW" &&
+                                                styles.segTextActive,
+                                        ]}
+                                    >
+                                        Đen trắng
+                                    </Text>
+                                </Pressable>
+                                <Pressable
+                                    onPress={() => setColor("COLOR")}
+                                    style={[
+                                        styles.segBtn,
+                                        color === "COLOR" &&
+                                            styles.segBtnActive,
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.segText,
+                                            color === "COLOR" &&
+                                                styles.segTextActive,
+                                        ]}
+                                    >
+                                        In màu
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        </View>
+
+                        <View style={[styles.optRow, styles.rowDivider]}>
+                            <View style={styles.optLabelWrap}>
+                                <Ionicons
+                                    name="layers-outline"
+                                    size={18}
+                                    color={colors.text}
+                                />
+                                <Text style={styles.optLabel}>Mặt giấy</Text>
+                            </View>
+                            <View style={styles.segGroup}>
+                                <Pressable
+                                    onPress={() => setDuplex(false)}
+                                    style={[
+                                        styles.segBtn,
+                                        !duplex && styles.segBtnActive,
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.segText,
+                                            !duplex && styles.segTextActive,
+                                        ]}
+                                    >
+                                        Một mặt
+                                    </Text>
+                                </Pressable>
+                                <Pressable
+                                    onPress={() => setDuplex(true)}
+                                    style={[
+                                        styles.segBtn,
+                                        duplex && styles.segBtnActive,
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.segText,
+                                            duplex && styles.segTextActive,
+                                        ]}
+                                    >
+                                        Hai mặt
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        </View>
+
+                        <View style={[styles.optRow, styles.rowDivider]}>
+                            <View style={styles.optLabelWrap}>
+                                <Ionicons
+                                    name="copy-outline"
+                                    size={18}
+                                    color={colors.text}
+                                />
+                                <Text style={styles.optLabel}>Số bản</Text>
+                            </View>
+                            <View style={styles.stepperBox}>
+                                <Pressable
+                                    onPress={() =>
+                                        setCopies((v) => Math.max(1, v - 1))
+                                    }
+                                    style={styles.stepBtn}
+                                >
+                                    <Ionicons
+                                        name="remove"
+                                        size={16}
+                                        color={colors.text}
+                                    />
+                                </Pressable>
+                                <Text style={styles.copiesNum}>{copies}</Text>
+                                <Pressable
+                                    onPress={() =>
+                                        setCopies((v) => Math.min(100, v + 1))
+                                    }
+                                    style={styles.stepBtn}
+                                >
+                                    <Ionicons
+                                        name="add"
+                                        size={16}
+                                        color={colors.text}
+                                    />
+                                </Pressable>
+                            </View>
+                        </View>
+
+                        <Pressable
+                            onPress={() => setEditingRange((v) => !v)}
+                            style={[
+                                styles.optRow,
+                                campuses.length > 0 && styles.rowDivider,
+                            ]}
+                        >
+                            <View style={styles.optLabelWrap}>
+                                <Ionicons
+                                    name="scan-outline"
+                                    size={18}
+                                    color={colors.text}
+                                />
+                                <Text style={styles.optLabel}>
+                                    Phạm vi trang
+                                </Text>
+                            </View>
+                            <View style={styles.rangeValueWrap}>
+                                <Text style={styles.rangeValueText}>
+                                    {pageRange.trim()
+                                        ? pageRange.trim()
+                                        : `Tất cả (1–${file.page_count ?? 1})`}
+                                </Text>
+                                <Ionicons
+                                    name={
+                                        editingRange
+                                            ? "chevron-down"
+                                            : "chevron-forward"
+                                    }
+                                    size={16}
+                                    color={colors.textSecondary}
+                                />
+                            </View>
+                        </Pressable>
+
+                        {editingRange && (
+                            <View style={styles.rangeInputWrap}>
+                                <TextInput
+                                    value={pageRange}
+                                    onChangeText={setPageRange}
+                                    placeholder={`Ví dụ: 1-3, 5 (để trống = tất cả ${
+                                        file.page_count ?? 1
+                                    } trang)`}
+                                    placeholderTextColor={colors.textSecondary}
+                                    style={styles.rangeInput}
+                                />
+                            </View>
+                        )}
+
+                        {campuses.length > 0 && (
+                            <View style={styles.optRow}>
+                                <View style={styles.optLabelWrap}>
+                                    <Ionicons
+                                        name="location-outline"
+                                        size={18}
+                                        color={colors.text}
+                                    />
+                                    <Text style={styles.optLabel}>Cơ sở</Text>
+                                </View>
+                                <View style={styles.segGroup}>
+                                    {campuses.map((c) => {
+                                        const active =
+                                            c.id === selectedCampusId;
+                                        return (
+                                            <Pressable
+                                                key={c.id}
+                                                onPress={() =>
+                                                    setCampusId(c.id)
+                                                }
+                                                style={[
+                                                    styles.segBtnSmall,
+                                                    active &&
+                                                        styles.segBtnActive,
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.segText,
+                                                        active &&
+                                                            styles.segTextActive,
+                                                    ]}
+                                                >
+                                                    {c.code}
+                                                </Text>
+                                            </Pressable>
+                                        );
+                                    })}
+                                </View>
+                            </View>
+                        )}
+                    </View>
+
+                    <View style={styles.costCard}>
+                        <View style={styles.costHeader}>
+                            <Text style={styles.costTitle}>Chi phí in</Text>
+                            {quoteMutation.isPending && (
+                                <ActivityIndicator
+                                    size="small"
+                                    color={colors.primary}
+                                />
+                            )}
+                        </View>
+
+                        {quoteError ? (
+                            <View style={{ gap: 6 }}>
+                                <Text style={styles.errorText}>
+                                    {quoteError}
+                                </Text>
+                                <Pressable
+                                    onPress={() =>
+                                        setQuoteRefreshTick((t) => t + 1)
+                                    }
+                                >
+                                    <Text style={styles.retryText}>
+                                        Tính lại báo giá
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        ) : quote ? (
+                            <>
+                                <View style={styles.costRow}>
+                                    <Text style={styles.costLabel}>
+                                        Tổng số tờ
+                                    </Text>
+                                    <Text style={styles.costVal}>
+                                        {quote.sheets}
+                                    </Text>
+                                </View>
+                                <View style={styles.costRow}>
+                                    <Text style={styles.costLabel}>
+                                        Miễn phí
+                                    </Text>
+                                    <Text style={styles.costVal}>
+                                        {quote.free_sheets} tờ
+                                    </Text>
+                                </View>
+                                <View style={styles.costRow}>
+                                    <Text style={styles.costLabel}>
+                                        Tính tiền
+                                    </Text>
+                                    <Text style={styles.costVal}>
+                                        {quote.paid_sheets} tờ ×{" "}
+                                        {formatMoney(quote.unit_price)}
+                                    </Text>
+                                </View>
+
+                                <View style={styles.costDivider} />
+
+                                <View style={styles.costRow}>
+                                    <Text style={styles.totalLabel}>
+                                        Cần thanh toán
+                                    </Text>
+                                    <Text style={styles.totalValue}>
+                                        {quote.total === 0
+                                            ? "0đ"
+                                            : formatMoney(quote.total)}
+                                    </Text>
+                                </View>
+                            </>
+                        ) : (
+                            <Text style={styles.fileSub}>
+                                Đang tính chi phí theo tùy chọn…
+                            </Text>
+                        )}
+                    </View>
+
+                    <View style={styles.validityRow}>
+                        <Ionicons
+                            name="information-circle-outline"
+                            size={16}
+                            color={
+                                isQuoteExpired
+                                    ? colors.error
+                                    : colors.textSecondary
+                            }
+                        />
+                        <Text
+                            style={[
+                                styles.validityText,
+                                isQuoteExpired && { color: colors.error },
+                            ]}
+                        >
+                            {isQuoteExpired
+                                ? "Báo giá đã hết hạn 15 phút."
+                                : "Báo giá có hiệu lực 15 phút"}
+                        </Text>
+                        {isQuoteExpired && (
+                            <Pressable
+                                onPress={() =>
+                                    setQuoteRefreshTick((t) => t + 1)
+                                }
+                            >
+                                <Text style={styles.retryText}>Cập nhật</Text>
+                            </Pressable>
+                        )}
+                    </View>
+
+                    {submitError && (
+                        <Text style={styles.errorText}>{submitError}</Text>
+                    )}
 
                     <Pressable
-                        onPress={handlePreview}
-                        disabled={previewLoading}
-                        style={styles.outlineBtn}
+                        onPress={handleSubmitJob}
+                        disabled={
+                            !quote ||
+                            isQuoteExpired ||
+                            quoteMutation.isPending ||
+                            createJobMutation.isPending
+                        }
+                        style={({ pressed }) => [
+                            styles.submitBtn,
+                            (!quote ||
+                                isQuoteExpired ||
+                                quoteMutation.isPending ||
+                                createJobMutation.isPending ||
+                                pressed) && { opacity: 0.6 },
+                        ]}
                     >
-                        <Ionicons
-                            name="eye-outline"
-                            size={16}
-                            color={colors.primary}
-                        />
-                        <Text style={styles.outlineBtnText}>
-                            {previewLoading
-                                ? "Đang mở xem trước..."
-                                : "Xem trước bản PDF"}
-                        </Text>
-                    </Pressable>
-
-                    {previewInfo && (
-                        <Text style={styles.previewText}>{previewInfo}</Text>
-                    )}
-                </View>
-
-                <View style={styles.card}>
-                    <Text style={styles.sectionLabel}>Cơ sở nhận bản in</Text>
-                    <View style={styles.rowWrap}>
-                        {campuses.map((c) => {
-                            const active = c.id === selectedCampusId;
-                            return (
-                                <Pressable
-                                    key={c.id}
-                                    onPress={() => setCampusId(c.id)}
-                                    style={[
-                                        styles.chip,
-                                        active && styles.chipActive,
-                                    ]}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.chipText,
-                                            active && styles.chipTextActive,
-                                        ]}
-                                    >
-                                        {c.code}
-                                    </Text>
-                                </Pressable>
-                            );
-                        })}
-                    </View>
-
-                    <View style={styles.optRow}>
-                        <Text style={styles.optLabel}>Số bản</Text>
-                        <View style={styles.stepper}>
-                            <Pressable
-                                onPress={() =>
-                                    setCopies((v) => Math.max(1, v - 1))
-                                }
-                                style={styles.stepBtn}
-                            >
-                                <Text style={styles.stepBtnText}>-</Text>
-                            </Pressable>
-                            <Text style={styles.copiesText}>{copies}</Text>
-                            <Pressable
-                                onPress={() =>
-                                    setCopies((v) => Math.min(100, v + 1))
-                                }
-                                style={styles.stepBtn}
-                            >
-                                <Text style={styles.stepBtnText}>+</Text>
-                            </Pressable>
-                        </View>
-                    </View>
-
-                    <View style={styles.optRow}>
-                        <Text style={styles.optLabel}>Khổ giấy</Text>
-                        <View style={styles.rowWrap}>
-                            {(["A4", "A3"] as PaperSize[]).map((sz) => (
-                                <Pressable
-                                    key={sz}
-                                    onPress={() => setPaperSize(sz)}
-                                    style={[
-                                        styles.chip,
-                                        paperSize === sz && styles.chipActive,
-                                    ]}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.chipText,
-                                            paperSize === sz &&
-                                                styles.chipTextActive,
-                                        ]}
-                                    >
-                                        {sz}
-                                    </Text>
-                                </Pressable>
-                            ))}
-                        </View>
-                    </View>
-
-                    <View style={styles.optRow}>
-                        <Text style={styles.optLabel}>Màu in</Text>
-                        <View style={styles.rowWrap}>
-                            <Pressable
-                                onPress={() => setColor("BW")}
-                                style={[
-                                    styles.chip,
-                                    color === "BW" && styles.chipActive,
-                                ]}
-                            >
-                                <Text
-                                    style={[
-                                        styles.chipText,
-                                        color === "BW" && styles.chipTextActive,
-                                    ]}
-                                >
-                                    Đen trắng
-                                </Text>
-                            </Pressable>
-                            <Pressable
-                                onPress={() => setColor("COLOR")}
-                                style={[
-                                    styles.chip,
-                                    color === "COLOR" && styles.chipActive,
-                                ]}
-                            >
-                                <Text
-                                    style={[
-                                        styles.chipText,
-                                        color === "COLOR" &&
-                                            styles.chipTextActive,
-                                    ]}
-                                >
-                                    In màu
-                                </Text>
-                            </Pressable>
-                        </View>
-                    </View>
-
-                    <View style={styles.optRow}>
-                        <Text style={styles.optLabel}>Số mặt</Text>
-                        <View style={styles.rowWrap}>
-                            <Pressable
-                                onPress={() => setDuplex(false)}
-                                style={[
-                                    styles.chip,
-                                    !duplex && styles.chipActive,
-                                ]}
-                            >
-                                <Text
-                                    style={[
-                                        styles.chipText,
-                                        !duplex && styles.chipTextActive,
-                                    ]}
-                                >
-                                    1 mặt
-                                </Text>
-                            </Pressable>
-                            <Pressable
-                                onPress={() => setDuplex(true)}
-                                style={[
-                                    styles.chip,
-                                    duplex && styles.chipActive,
-                                ]}
-                            >
-                                <Text
-                                    style={[
-                                        styles.chipText,
-                                        duplex && styles.chipTextActive,
-                                    ]}
-                                >
-                                    2 mặt
-                                </Text>
-                            </Pressable>
-                        </View>
-                    </View>
-
-                    <View style={{ gap: 6, marginTop: 6 }}>
-                        <Text style={styles.optLabel}>
-                            Khoảng trang (để trống = in hết {file.page_count}{" "}
-                            trang)
-                        </Text>
-                        <TextInput
-                            value={pageRange}
-                            onChangeText={setPageRange}
-                            placeholder="Ví dụ: 1-3, 5"
-                            style={styles.input}
-                        />
-                    </View>
-                </View>
-
-                <AppButton
-                    title="Xem báo giá"
-                    onPress={handleGetQuote}
-                    loading={quoteMutation.isPending}
-                />
-
-                {quoteError && (
-                    <Text style={styles.errorText}>{quoteError}</Text>
-                )}
-
-                {quoteMutation.isPending && <ActivityIndicator />}
-
-                {quote && (
-                    <View style={styles.card}>
-                        <Text style={styles.sectionLabel}>
-                            Báo giá (có hiệu lực 15 phút)
-                        </Text>
-
-                        <View style={styles.quoteRow}>
-                            <Text style={styles.subText}>Số trang chọn</Text>
-                            <Text style={styles.valText}>
-                                {quote.pages_selected} trang
-                            </Text>
-                        </View>
-                        <View style={styles.quoteRow}>
-                            <Text style={styles.subText}>Tổng số tờ giấy</Text>
-                            <Text style={styles.valText}>
-                                {quote.sheets} tờ
-                            </Text>
-                        </View>
-                        <View style={styles.quoteRow}>
-                            <Text style={styles.subText}>Tờ miễn phí</Text>
-                            <Text
-                                style={[
-                                    styles.valText,
-                                    { color: colors.accent },
-                                ]}
-                            >
-                                {quote.free_sheets} tờ
-                            </Text>
-                        </View>
-                        <View style={styles.quoteRow}>
-                            <Text style={styles.subText}>Tờ tính tiền</Text>
-                            <Text style={styles.valText}>
-                                {quote.paid_sheets} tờ ×{" "}
-                                {formatMoney(quote.unit_price)}
-                            </Text>
-                        </View>
-
-                        <View style={styles.divider} />
-
-                        <View style={styles.quoteRow}>
-                            <Text style={styles.totalLabel}>Tổng cần trả</Text>
-                            <Text style={styles.totalValue}>
-                                {quote.total === 0
-                                    ? "Miễn phí (0đ)"
-                                    : formatMoney(quote.total)}
-                            </Text>
-                        </View>
-
-                        <Text style={styles.subText}>
-                            Hết hạn báo giá:{" "}
-                            {new Date(quote.expires_at).toLocaleTimeString()}
-                        </Text>
-
-                        {isQuoteExpired && (
-                            <Text style={styles.errorText}>
-                                Báo giá này đã hết hạn, bấm "Xem báo giá" để lấy
-                                báo giá mới.
-                            </Text>
-                        )}
-
-                        {env.dataMode === "mock" && !isQuoteExpired && (
-                            <Pressable
-                                onPress={() => {
-                                    expireMockQuote(quote.quote_id);
-                                    setQuote({
-                                        ...quote,
-                                        expires_at: new Date(
-                                            Date.now() - 1000
-                                        ).toISOString(),
-                                    });
-                                }}
-                                style={styles.mockLinkBtn}
-                            >
-                                <Text style={styles.mockLinkText}>
-                                    [Mock] Giả lập báo giá hết hạn
-                                </Text>
-                            </Pressable>
-                        )}
-
-                        {submitError && (
-                            <Text style={styles.errorText}>{submitError}</Text>
-                        )}
-
-                        <View style={{ marginTop: 8 }}>
-                            <AppButton
-                                title={
-                                    quote.total === 0
+                        {createJobMutation.isPending ? (
+                            <ActivityIndicator color={colors.surface} />
+                        ) : (
+                            <>
+                                <Text style={styles.submitBtnText}>
+                                    {quote && quote.total === 0
                                         ? "Gửi lệnh in miễn phí"
-                                        : `Gửi lệnh & thanh toán ${formatMoney(
-                                              quote.total
-                                          )}`
-                                }
-                                onPress={handleSubmitJob}
-                                loading={createJobMutation.isPending}
-                                disabled={isQuoteExpired}
-                            />
-                        </View>
-                    </View>
-                )}
+                                        : "Tiếp tục thanh toán"}
+                                </Text>
+                                <Ionicons
+                                    name="arrow-forward"
+                                    size={18}
+                                    color={colors.surface}
+                                />
+                            </>
+                        )}
+                    </Pressable>
+                </View>
             </ScrollView>
         </SafeAreaView>
     );
@@ -493,169 +669,306 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.background,
     },
+    scrollContent: {
+        padding: spacing.md,
+        paddingBottom: spacing.xl,
+        alignItems: "center",
+    },
+    frame: {
+        width: "100%",
+        maxWidth: 440,
+        gap: 14,
+    },
     header: {
         flexDirection: "row",
         alignItems: "center",
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
         gap: spacing.sm,
+        paddingVertical: 4,
     },
     backBtn: {
-        padding: spacing.xs,
+        padding: 4,
     },
     title: {
         fontSize: fontSize.xl,
-        fontWeight: "bold",
-        color: colors.primary,
-    },
-    body: {
-        padding: spacing.md,
-        gap: spacing.md,
-        paddingBottom: spacing.xl,
-    },
-    card: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        padding: spacing.md,
-        gap: spacing.sm,
-    },
-    incidentBox: {
-        backgroundColor: "#FEF3C7",
-        borderRadius: radius.md,
-        padding: spacing.md,
-        gap: 4,
-    },
-    incidentTitle: {
-        fontWeight: "700",
-        color: colors.warning,
-        fontSize: fontSize.sm,
-    },
-    incidentText: {
-        color: colors.warning,
-        fontSize: fontSize.xs,
-    },
-    fileName: {
-        fontSize: fontSize.md,
         fontWeight: "700",
         color: colors.text,
     },
-    subText: {
+    incidentBox: {
+        backgroundColor: `${colors.warning}1A`,
+        borderWidth: 1,
+        borderColor: `${colors.warning}40`,
+        borderRadius: radius.md,
+        padding: spacing.md,
+        gap: 2,
+    },
+    incidentTitle: {
+        fontSize: fontSize.sm,
+        fontWeight: "700",
+        color: colors.warning,
+    },
+    incidentText: {
+        fontSize: fontSize.xs,
+        color: colors.warning,
+    },
+    previewCard: {
+        backgroundColor: colors.surface,
+        borderRadius: radius.lg + 2,
+        overflow: "hidden",
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    fileTopRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        padding: 12,
+        gap: 10,
+    },
+    fileName: {
+        fontSize: fontSize.sm,
+        fontWeight: "700",
+        color: colors.text,
+    },
+    fileSub: {
         fontSize: fontSize.xs,
         color: colors.textSecondary,
     },
-    outlineBtn: {
-        flexDirection: "row",
+    previewLinkBtn: {
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+    },
+    previewLinkText: {
+        fontSize: fontSize.sm,
+        fontWeight: "700",
+        color: colors.primary,
+    },
+    previewStage: {
+        backgroundColor: `${colors.primary}12`,
+        paddingVertical: 20,
+        alignItems: "center",
+        gap: 12,
+    },
+    pageStackWrap: {
+        position: "relative",
         alignItems: "center",
         justifyContent: "center",
-        gap: 6,
+        paddingHorizontal: 8,
+    },
+    pageBackLeft: {
+        position: "absolute",
+        left: 2,
+        top: 6,
+        width: 112,
+        height: 142,
+        backgroundColor: `${colors.surface}99`,
+        borderRadius: 6,
         borderWidth: 1,
-        borderColor: colors.primary,
-        borderRadius: radius.sm,
-        paddingVertical: spacing.sm,
-        marginTop: 4,
+        borderColor: colors.border,
     },
-    outlineBtnText: {
-        color: colors.primary,
-        fontWeight: "600",
-        fontSize: fontSize.sm,
+    pageBackRight: {
+        position: "absolute",
+        right: 2,
+        top: 6,
+        width: 112,
+        height: 142,
+        backgroundColor: `${colors.surface}99`,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
-    previewText: {
+    mockDocPage: {
+        width: 116,
+        height: 148,
+        backgroundColor: colors.surface,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 13,
+        gap: 6,
+    },
+    docLineShort: {
+        height: 4,
+        width: "48%",
+        backgroundColor: colors.border,
+        borderRadius: 2,
+    },
+    docLineMed: {
+        height: 4,
+        width: "75%",
+        backgroundColor: colors.border,
+        borderRadius: 2,
+    },
+    docLineFull: {
+        height: 4,
+        width: "100%",
+        backgroundColor: colors.border,
+        borderRadius: 2,
+    },
+    docGap: {
+        height: 4,
+    },
+    dotsRow: {
+        flexDirection: "row",
+        gap: 6,
+    },
+    dotActive: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+        backgroundColor: colors.primary,
+    },
+    dotInactive: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+        backgroundColor: `${colors.primary}35`,
+    },
+    previewNote: {
         fontSize: fontSize.xs,
-        color: colors.info,
-        marginTop: 4,
+        color: colors.primary,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
     },
-    sectionLabel: {
-        fontSize: fontSize.md,
-        fontWeight: "700",
-        color: colors.text,
+    optionsList: {
+        paddingHorizontal: 2,
     },
     optRow: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingVertical: 4,
+        paddingVertical: 12,
+        gap: spacing.sm,
+    },
+    rowDivider: {
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+    },
+    optLabelWrap: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
     },
     optLabel: {
         fontSize: fontSize.sm,
+        fontWeight: "600",
         color: colors.text,
-        fontWeight: "500",
     },
-    rowWrap: {
+    segGroup: {
         flexDirection: "row",
-        flexWrap: "wrap",
-        gap: spacing.sm,
-    },
-    chip: {
-        paddingHorizontal: 12,
-        paddingVertical: 7,
-        borderRadius: radius.sm,
+        backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surfaceSecondary,
+        borderRadius: radius.full,
+        padding: 3,
+        gap: 2,
     },
-    chipActive: {
+    segBtn: {
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: radius.full,
+        minWidth: 78,
+        alignItems: "center",
+    },
+    segBtnSmall: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: radius.full,
+        alignItems: "center",
+    },
+    segBtnActive: {
         backgroundColor: colors.primary,
-        borderColor: colors.primary,
     },
-    chipText: {
+    segText: {
         fontSize: fontSize.xs,
-        color: colors.text,
         fontWeight: "600",
+        color: colors.textSecondary,
     },
-    chipTextActive: {
+    segTextActive: {
         color: colors.surface,
     },
-    stepper: {
+    stepperBox: {
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.sm,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.full,
+        backgroundColor: colors.surface,
+        paddingHorizontal: 5,
+        paddingVertical: 3,
+        gap: 18,
     },
     stepBtn: {
-        width: 34,
-        height: 34,
-        borderRadius: radius.sm,
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: colors.surfaceSecondary,
         borderWidth: 1,
         borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.surfaceSecondary,
     },
-    stepBtnText: {
-        fontSize: fontSize.lg,
-        fontWeight: "700",
-        color: colors.primary,
-    },
-    copiesText: {
+    copiesNum: {
         fontSize: fontSize.md,
         fontWeight: "700",
-        minWidth: 26,
+        color: colors.text,
+        minWidth: 20,
         textAlign: "center",
     },
-    input: {
+    rangeValueWrap: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+    },
+    rangeValueText: {
+        fontSize: fontSize.sm,
+        color: colors.text,
+        fontWeight: "500",
+    },
+    rangeInputWrap: {
+        paddingBottom: 12,
+    },
+    rangeInput: {
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: radius.sm,
-        paddingHorizontal: spacing.sm,
-        paddingVertical: 10,
-        backgroundColor: colors.surface,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
         fontSize: fontSize.sm,
         color: colors.text,
+        backgroundColor: colors.surface,
     },
-    quoteRow: {
+    costCard: {
+        backgroundColor: `${colors.primary}12`,
+        borderRadius: radius.lg + 2,
+        padding: 18,
+        gap: 8,
+    },
+    costHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    costTitle: {
+        fontSize: fontSize.md,
+        fontWeight: "700",
+        color: colors.text,
+    },
+    costRow: {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
     },
-    valText: {
+    costLabel: {
+        fontSize: fontSize.sm,
+        color: colors.textSecondary,
+    },
+    costVal: {
         fontSize: fontSize.sm,
         fontWeight: "600",
         color: colors.text,
     },
-    divider: {
+    costDivider: {
         height: 1,
-        backgroundColor: colors.border,
+        backgroundColor: `${colors.primary}20`,
         marginVertical: 4,
     },
     totalLabel: {
@@ -664,21 +977,40 @@ const styles = StyleSheet.create({
         color: colors.text,
     },
     totalValue: {
-        fontSize: fontSize.lg,
+        fontSize: 24,
+        fontWeight: "800",
+        color: colors.primary,
+    },
+    validityRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    validityText: {
+        fontSize: fontSize.xs,
+        color: colors.textSecondary,
+    },
+    retryText: {
+        fontSize: fontSize.xs,
         fontWeight: "700",
         color: colors.primary,
     },
     errorText: {
+        fontSize: fontSize.xs,
         color: colors.error,
-        fontSize: fontSize.xs,
     },
-    mockLinkBtn: {
-        alignSelf: "flex-start",
-        paddingVertical: 4,
+    submitBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        backgroundColor: colors.primary,
+        borderRadius: radius.lg,
+        paddingVertical: 16,
     },
-    mockLinkText: {
-        fontSize: fontSize.xs,
-        color: colors.accent,
-        textDecorationLine: "underline",
+    submitBtnText: {
+        fontSize: fontSize.md,
+        fontWeight: "700",
+        color: colors.surface,
     },
 });

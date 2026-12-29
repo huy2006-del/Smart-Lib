@@ -6,9 +6,11 @@ import { thanhToanThu } from './thanh-toan-thu/plugin.ts'
 export default defineConfig(({ mode }) => {
   // Đọc .env ở gốc repo. Chỉ dùng trong tiến trình Node của Vite, không đưa giá trị nào vào mã chạy trên trình duyệt.
   const env = { ...loadEnv(mode, '..', ''), ...process.env }
-  const be1 = env.BE1_URL ?? 'http://localhost:8000'
+  const be1 = env.BE1_URL ?? 'http://127.0.0.1:8000'
+  const testPayment = env.VITE_TEST_PAYMENT === 'true'
   return {
-    plugins: [react(), thanhToanThu({ be1, token: env.SERVICE_TOKEN ?? 'dev-service-token' })],
+    plugins: [react(), testPayment && thanhToanThu({ be1, token: env.SERVICE_TOKEN ?? 'dev-service-token' })],
+    define: { 'import.meta.env.VITE_TEST_PAYMENT': JSON.stringify(testPayment) },
     server: {
       port: 5174,
       proxy: { '/api': { target: be1, rewrite: (p: string) => p.replace(/^\/api/, '') } },

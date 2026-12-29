@@ -5,6 +5,7 @@ import { DatTruocCuaToi } from './screens/DatTruocCuaToi'
 import { DatTruocSach } from './screens/DatTruocSach'
 import { DongYDuLieu } from './screens/DongYDuLieu'
 import { PhiPhat } from './screens/PhiPhat'
+import { LenhIn } from './screens/LenhIn'
 import { layHoSo } from './services/tai-khoan'
 import './tai-khoan.css'
 
@@ -12,6 +13,7 @@ const MUC = [
   { id: 'dang-muon', ten: 'Đang mượn', icon: 'book' },
   { id: 'dat-truoc', ten: 'Đặt trước', icon: 'lich' },
   { id: 'phi-phat', ten: 'Phí phạt', icon: 'vi' },
+  { id: 'in-an', ten: 'Lệnh in', icon: 'mayIn' },
   { id: 'du-lieu', ten: 'Dữ liệu cá nhân', icon: 'khien' },
 ] as const
 
@@ -105,6 +107,8 @@ export function TaiKhoan() {
           <DatTruocCuaToi />
         ) : muc === 'phi-phat' ? (
           <PhiPhat taiLaiHoSo={hoSo.taiLai} />
+        ) : muc === 'in-an' ? (
+          <LenhIn />
         ) : muc === 'du-lieu' ? (
           <DongYDuLieu hoSo={h} taiLaiHoSo={hoSo.taiLai} />
         ) : (

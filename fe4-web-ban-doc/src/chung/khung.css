@@ -9,7 +9,9 @@
 .portal { color: var(--c-muted); font-size: 13px; font-weight: 600; border-left: 1px solid var(--c-border); padding-left: 16px; }
 html { scroll-padding-top: 84px; }
 @media (max-width: 720px) {
-  .portal, .hdr .ten { display: none; }
+  .portal { display: none; }
+  .hdr .right { flex-direction: column; align-items: flex-end; gap: 2px; }
+  .hdr .ten { max-width: 100%; font-size: 12px; }
   .hdr .wrap { gap: 8px; }
 }
 

@@ -4,8 +4,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { getApiErrorMessage } from "../../../src/shared/api/error";
+import AppButton from "../../../src/shared/components/AppButton";
 import { fontSize, radius, spacing } from "../../../src/shared/theme";
-import { colors } from "./palette";
+import { colors } from "../../../src/shared/theme";
 import type { Transaction, TxStatus } from "../types/payment";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
@@ -14,10 +15,10 @@ export const money = (n: number) => `${n.toLocaleString("vi-VN")} ₫`;
 export const dateTime = (iso: string) => new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 export const methodName = { VIETQR: "VietQR", MOMO: "MoMo" };
 export const statusInfo: Record<TxStatus, { label: string; color: string; bg: string; icon: IconName }> = {
-    PENDING: { label: "Đang chờ", color: colors.warning, bg: colors.warningBg, icon: "time-outline" },
-    SUCCESS: { label: "Thành công", color: colors.success, bg: colors.successBg, icon: "checkmark-circle-outline" },
-    FAILED: { label: "Thất bại", color: colors.error, bg: colors.errorBg, icon: "close-circle-outline" },
-    EXPIRED: { label: "Hết hạn", color: colors.error, bg: colors.errorBg, icon: "alert-circle-outline" },
+    PENDING: { label: "Đang chờ", color: colors.warning, bg: colors.surfaceSecondary, icon: "time-outline" },
+    SUCCESS: { label: "Thành công", color: colors.success, bg: colors.surfaceSecondary, icon: "checkmark-circle-outline" },
+    FAILED: { label: "Thất bại", color: colors.error, bg: colors.surfaceSecondary, icon: "close-circle-outline" },
+    EXPIRED: { label: "Hết hạn", color: colors.error, bg: colors.surfaceSecondary, icon: "alert-circle-outline" },
 };
 
 export function IconButton({ icon, label, onPress, badge }: { icon: IconName; label: string; onPress: () => void; badge?: number }) {
@@ -44,6 +45,10 @@ export function Page({ title, onBack, right, children }: { title: string; onBack
 }
 
 export function Button({ title, onPress, outline, loading, disabled }: { title: string; onPress: () => void; outline?: boolean; loading?: boolean; disabled?: boolean }) {
+    if (!outline) {
+        return <AppButton title={title} onPress={onPress} loading={loading} disabled={disabled} />;
+    }
+
     return (
         <Pressable
             accessibilityRole="button"
@@ -114,7 +119,7 @@ export const styles = StyleSheet.create({
     header: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, minHeight: 60, width: "100%", maxWidth: 480, alignSelf: "center" },
     title: { flex: 1, fontSize: fontSize.xl, fontWeight: "800", color: colors.text },
     content: { padding: spacing.md, gap: 12, paddingBottom: spacing.xl, width: "100%", maxWidth: 480, alignSelf: "center" },
-    card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.sm, shadowColor: "#0B2E2A", shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+    card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.sm, shadowColor: "#0F172A", shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
     row: { flexDirection: "row", alignItems: "center", gap: 12 },
     between: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm },
     center: { alignItems: "center" },

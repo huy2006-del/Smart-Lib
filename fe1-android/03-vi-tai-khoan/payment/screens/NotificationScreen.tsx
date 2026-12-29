@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 
-import { colors } from "../components/palette";
+import { colors } from "../../../src/shared/theme";
 import { dateTime, ErrorCard, IconCircle, Loading, Page, styles } from "../components/ui";
 import { useMarkRead, useNotices } from "../hooks/usePayment";
 

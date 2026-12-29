@@ -2,6 +2,7 @@ import { Bang } from '../../chung/Bang'
 import { Fragment, useState } from 'react'
 import { goi } from '../../chung/api'
 import { Nhan, ThongBao, tien, useThaoTac } from '../../chung/dung-chung'
+import '../components/thu-vien.css'
 import { NHOM } from './ChinhSachMuon'
 import type { BanDoc as BanDocDong } from './QuayMuonTra'
 
@@ -22,7 +23,7 @@ export function BanDoc() {
   }
 
   return (
-    <section>
+    <section className="tv-man">
       <h2>Bạn đọc</h2>
       <form
         className="hang"
@@ -77,66 +78,69 @@ export function BanDoc() {
                 {mo === b.id && (
                   <tr>
                     <td colSpan={8}>
-                      <form
-                        className="hang"
-                        onSubmit={async (e) => {
-                          e.preventDefault()
-                          const khoa = b.status === 'ACTIVE'
-                          const r = await t.lam(
-                            () =>
-                              goi(`/admin/readers/${b.id}/${khoa ? 'lock' : 'unlock'}`, {
-                                method: 'POST',
-                                body: { reason: lyDo },
-                              }),
-                            () => `Đã ${khoa ? 'khóa' : 'mở khóa'} ${b.full_name}`,
-                          )
-                          if (r) {
-                            setLyDo('')
-                            await tim()
-                          }
-                        }}
-                      >
-                        <input
-                          aria-label="Lý do khóa / mở khóa"
-                          placeholder="Lý do (ghi vào nhật ký)"
-                          value={lyDo}
-                          onChange={(e) => setLyDo(e.target.value)}
-                          minLength={3}
-                          required
-                        />
-                        <button type="submit">{b.status === 'ACTIVE' ? 'Khóa bạn đọc' : 'Mở khóa bạn đọc'}</button>
-                      </form>
-                      <form
-                        className="hang"
-                        onSubmit={async (e) => {
-                          e.preventDefault()
-                          const r = await t.lam(
-                            () => goi(`/admin/readers/${b.id}/cards`, { method: 'POST', body: the }),
-                            () => `Đã gắn ${LOAI_THE[the.card_type]} ${the.card_value} cho ${b.full_name}`,
-                          )
-                          if (r) setThe({ ...the, card_value: '' })
-                        }}
-                      >
-                        <select
-                          aria-label="Loại thẻ"
-                          value={the.card_type}
-                          onChange={(e) => setThe({ ...the, card_type: e.target.value })}
+                      <div className="tv-thao-tac-mo">
+                        <form
+                          className="hang"
+                          onSubmit={async (e) => {
+                            e.preventDefault()
+                            const khoa = b.status === 'ACTIVE'
+                            const r = await t.lam(
+                              () =>
+                                goi(`/admin/readers/${b.id}/${khoa ? 'lock' : 'unlock'}`, {
+                                  method: 'POST',
+                                  body: { reason: lyDo },
+                                }),
+                              () => `Đã ${khoa ? 'khóa' : 'mở khóa'} ${b.full_name}`,
+                            )
+                            if (r) {
+                              setLyDo('')
+                              await tim()
+                            }
+                          }}
                         >
-                          {Object.entries(LOAI_THE).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          aria-label="Mã thẻ"
-                          placeholder="Quét thẻ"
-                          value={the.card_value}
-                          onChange={(e) => setThe({ ...the, card_value: e.target.value })}
-                          required
-                        />
-                        <button type="submit">Gắn thẻ</button>
-                      </form>
+                          <input
+                            aria-label="Lý do khóa / mở khóa"
+                            placeholder="Lý do (ghi vào nhật ký)"
+                            value={lyDo}
+                            onChange={(e) => setLyDo(e.target.value)}
+                            minLength={3}
+                            required
+                          />
+                          <button type="submit">{b.status === 'ACTIVE' ? 'Khóa bạn đọc' : 'Mở khóa bạn đọc'}</button>
+                        </form>
+                        <form
+                          className="hang"
+                          style={{ marginBottom: 0 }}
+                          onSubmit={async (e) => {
+                            e.preventDefault()
+                            const r = await t.lam(
+                              () => goi(`/admin/readers/${b.id}/cards`, { method: 'POST', body: the }),
+                              () => `Đã gắn ${LOAI_THE[the.card_type]} ${the.card_value} cho ${b.full_name}`,
+                            )
+                            if (r) setThe({ ...the, card_value: '' })
+                          }}
+                        >
+                          <select
+                            aria-label="Loại thẻ"
+                            value={the.card_type}
+                            onChange={(e) => setThe({ ...the, card_type: e.target.value })}
+                          >
+                            {Object.entries(LOAI_THE).map(([k, v]) => (
+                              <option key={k} value={k}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            aria-label="Mã thẻ"
+                            placeholder="Quét thẻ"
+                            value={the.card_value}
+                            onChange={(e) => setThe({ ...the, card_value: e.target.value })}
+                            required
+                          />
+                          <button type="submit">Gắn thẻ</button>
+                        </form>
+                      </div>
                     </td>
                   </tr>
                 )}

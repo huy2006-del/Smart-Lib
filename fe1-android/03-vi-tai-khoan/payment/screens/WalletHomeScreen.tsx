@@ -1,39 +1,35 @@
 import { Pressable, Text, View } from "react-native";
 
 import { useFreeQuota } from "../../../02-in-an/hooks/usePrinting";
-import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { radius, spacing } from "../../../src/shared/theme";
-import { colors } from "../components/palette";
+import { colors } from "../../../src/shared/theme";
 import { ErrorCard, IconButton, IconCircle, Loading, money, Page, styles, TxRow } from "../components/ui";
-import { useBills, useHistory, useNotices } from "../hooks/usePayment";
+import { useBills, useHistory } from "../hooks/usePayment";
 import type { Bill } from "../types/payment";
 
-type Props = { onPay: (bill: Bill) => void; onHistory: () => void; onNotices: () => void };
+type Props = { onPay: (bill: Bill) => void; onHistory: () => void };
 
-export default function WalletHomeScreen({ onPay, onHistory, onNotices }: Props) {
-    const router = useRouter();
+export default function WalletHomeScreen({ onPay, onHistory }: Props) {
     const quota = useFreeQuota();
     const bills = useBills();
     const history = useHistory();
-    const notices = useNotices();
-    const unread = notices.data?.filter((n) => !n.read).length;
     const percent = quota.data?.granted ? Math.round((quota.data.remaining / quota.data.granted) * 100) : 0;
     const total = bills.data?.reduce((sum, b) => sum + b.amount, 0) ?? 0;
     const white = { color: colors.surface };
 
     return (
         <Page
-            title="Smart-Lib UTH"
-            right={
-                <>
-                    <IconButton icon="notifications-outline" label="Thông báo" badge={unread} onPress={onNotices} />
-                    <IconButton icon="time-outline" label="Lịch sử giao dịch" onPress={onHistory} />
-                </>
-            }
+            title="Ví"
+            right={<IconButton icon="time-outline" label="Lịch sử giao dịch" onPress={onHistory} />}
         >
-            {quota.isPending ? <Loading /> : quota.isError ? <ErrorCard error={quota.error} onRetry={quota.refetch} /> : (
+            {quota.isPending ? <Loading /> : quota.isError ? <ErrorCard error={quota.error} onRetry={quota.refetch} /> : !quota.data.eligible || !quota.data.granted ? (
+                <View style={styles.card}>
+                    <Text style={styles.bold}>Tờ in miễn phí</Text>
+                    <Text style={styles.muted}>Tài khoản này không được hưởng ưu đãi in miễn phí.</Text>
+                </View>
+            ) : (
                 <View style={{ borderRadius: radius.xl, backgroundColor: colors.primary, padding: spacing.md, gap: spacing.sm, overflow: "hidden" }}>
                     <View style={{ position: "absolute", right: -50, bottom: -70, width: 220, height: 140, borderRadius: radius.full, backgroundColor: colors.primaryDark }} />
                     <View style={{ position: "absolute", right: 20, top: 16, opacity: 0.35 }}>
@@ -43,7 +39,7 @@ export default function WalletHomeScreen({ onPay, onHistory, onNotices }: Props)
                     <Text style={[styles.amount, white]}>{quota.data.remaining} <Text style={{ fontSize: 20 }}>/ {quota.data.granted} tờ</Text></Text>
                     <View style={styles.row}>
                         <View style={[styles.flex, { height: 10, borderRadius: radius.full, backgroundColor: "rgba(255,255,255,0.28)" }]}>
-                            <View style={{ height: 10, borderRadius: radius.full, width: `${percent}%`, backgroundColor: colors.mint }} />
+                            <View style={{ height: 10, borderRadius: radius.full, width: `${percent}%`, backgroundColor: colors.primaryLight }} />
                         </View>
                         <Text style={[white, { fontWeight: "700" }]}>{percent}%</Text>
                     </View>
@@ -53,19 +49,14 @@ export default function WalletHomeScreen({ onPay, onHistory, onNotices }: Props)
 
             {bills.isPending ? <Loading /> : bills.isError ? <ErrorCard error={bills.error} onRetry={bills.refetch} /> : (
                 <>
-                    <Pressable
-                        accessibilityRole="button"
-                        disabled={!bills.data.length}
-                        onPress={() => onPay(bills.data[0])}
-                        style={[styles.card, styles.row, { backgroundColor: colors.cream, borderColor: colors.cream }]}
-                    >
+                    <View style={[styles.card, styles.row, { backgroundColor: colors.surfaceSecondary }]}>
                         <Ionicons name="cash-outline" size={34} color={colors.accent} />
                         <View style={styles.flex}>
-                            <Text style={styles.bold}>Cần thanh toán</Text>
+                            <Text style={styles.bold}>Tổng cần thanh toán ({bills.data.length} khoản)</Text>
                             <Text style={[styles.heading, { fontSize: 24 }]}>{money(total)}</Text>
+                            <Text style={styles.muted}>Chọn khoản bên dưới để trả.</Text>
                         </View>
-                        <Ionicons name="chevron-forward" size={22} color={colors.text} />
-                    </Pressable>
+                    </View>
                     {bills.data.length === 0 && <Text style={styles.muted}>Bạn không còn khoản nào cần trả.</Text>}
                     {bills.data.map((bill) => (
                         <View key={bill.id} style={[styles.card, styles.row]}>
@@ -90,15 +81,6 @@ export default function WalletHomeScreen({ onPay, onHistory, onNotices }: Props)
                 </Pressable>
             </View>
             {history.isError ? <ErrorCard error={history.error} onRetry={history.refetch} /> : history.data?.slice(0, 3).map((tx) => <TxRow key={tx.id} tx={tx} />)}
-
-            <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Mở trợ lý AI"
-                onPress={() => router.push("/assistant")}
-                style={{ alignSelf: "flex-end", width: 56, height: 56, borderRadius: radius.full, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}
-            >
-                <Ionicons name="chatbubble-ellipses" size={28} color={colors.surface} />
-            </Pressable>
         </Page>
     );
 }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { radius, spacing } from "../../../src/shared/theme";
-import { colors } from "../components/palette";
+import { colors } from "../../../src/shared/theme";
 import { ErrorCard, Loading, Page, statusInfo, styles, TxRow } from "../components/ui";
 import { useHistory } from "../hooks/usePayment";
 import type { TxStatus } from "../types/payment";

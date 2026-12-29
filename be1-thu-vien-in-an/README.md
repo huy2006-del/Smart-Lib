@@ -26,6 +26,23 @@ khi phản hồi bị mất sau commit. Không chuyển sang fake khi còn yêu 
 
 ## Chạy nhanh
 
+### Demo FE3 và FE4 dùng chung dữ liệu trên máy
+
+Mở Docker Desktop. Cài Node, uv và chạy `npm ci` trong từng thư mục web nếu chưa có `node_modules`.
+Từ thư mục `be1-thu-vien-in-an`, chạy `uv run python scripts/demo_web.py`.
+Script dùng Python của BE1 để chạy cả hai API, tự migrate và seed hai DB riêng trên PostgreSQL 16
+(container `smartlib-web-demo`, cổng 55438). Dữ liệu PostgreSQL nằm trong volume `smartlib-web-demo-data`.
+Giữ file khóa `.demo/.env` để đăng nhập lại cùng DB. Không commit hay chia sẻ file này.
+
+- FE3 tại http://localhost:5173 dùng `thuthu.cs1@truong.edu.vn` và thiết lập 2FA lần đầu.
+- FE4 tại http://localhost:5174 dùng `anh.nm22@truong.edu.vn`. Mở **Khám phá** để tìm tên sách vừa thêm ở FE3.
+- BE1 tại http://127.0.0.1:18301/docs gọi BE2 tại http://127.0.0.1:18302/docs qua HTTP.
+
+Ctrl+C dừng các web và API. Dùng `docker stop smartlib-web-demo` nếu muốn dừng cả DB.
+Chỉ dùng trên máy cá nhân. Đăng nhập thử và bỏ giới hạn mạng được bật, file in lưu tạm trong RAM.
+Để dùng DB của một môi trường khác, chạy riêng hai web bằng `npm run dev` với cùng biến `BE1_URL`
+trỏ đến BE1 của môi trường đó, không kèm `/api`. Không chạy Playwright với DB đang sử dụng.
+
 Cách 1, cả cụm bằng Docker (khuyên dùng, máy nào cũng giống nhau), ở thư mục gốc repo:
 
 ```bash

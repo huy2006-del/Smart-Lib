@@ -11,8 +11,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useQueryClient } from "@tanstack/react-query";
-import AppButton from "../../src/shared/components/AppButton";
 import { env } from "../../src/shared/config/env";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
 import JobCard from "../components/JobCard";
@@ -23,20 +21,10 @@ import {
     useMyPrintJobs,
     useUploadPrintFile,
 } from "../hooks/usePrinting";
-import {
-    mockIncidentEnabled,
-    mockWifiOk,
-    sampleFiles,
-    setMockIncidentEnabled,
-    setMockWifiOk,
-} from "../mocks/printing.mock";
+import { sampleFiles } from "../mocks/printing.mock";
 import { getPrintError } from "../services/printing.service";
 import { usePrintState } from "../state/usePrintState";
-import type {
-    LocalPickFile,
-    PrintFile,
-    PrintFileSource,
-} from "../types/printing";
+import type { LocalPickFile, PrintFileSource } from "../types/printing";
 import PrintJobDetailScreen from "./PrintJobDetailScreen";
 import PrintOptionsScreen from "./PrintOptionsScreen";
 import QrReleaseScreen from "./QrReleaseScreen";
@@ -44,23 +32,58 @@ import ReportIncidentScreen from "./ReportIncidentScreen";
 
 const FILTER_TABS = [
     { key: "ALL", label: "Tất cả" },
-    { key: "AWAITING_PAYMENT", label: "Chờ trả tiền" },
-    { key: "HELD", label: "Chờ nhả" },
+    { key: "AWAITING_PAYMENT", label: "Chờ thanh toán" },
+    { key: "HELD", label: "Chờ in" },
     { key: "COMPLETED", label: "Đã in" },
 ];
 
+function formatQuotaMonth(yearMonth: string) {
+    const parts = yearMonth.split("-");
+    if (parts.length === 2) {
+        return `${parts[1]}/${parts[0]}`;
+    }
+    return yearMonth;
+}
+
+function PrinterIllustration() {
+    return (
+        <View style={styles.artWrap}>
+            <View style={styles.artHalo} />
+            <Ionicons
+                name="sparkles"
+                size={14}
+                color={colors.primary}
+                style={styles.artSparkle}
+            />
+            <View style={styles.artPaperTop}>
+                <View style={styles.artLine} />
+                <View style={styles.artLineShort} />
+                <View style={styles.artLine} />
+            </View>
+            <View style={styles.artPrinterBody}>
+                <View style={styles.artPrinterTop} />
+                <View style={styles.artPrinterFront}>
+                    <View style={styles.artLed} />
+                    <View style={styles.artSlot} />
+                </View>
+            </View>
+            <View style={styles.artPaperBottom}>
+                <View style={styles.artLine} />
+                <View style={styles.artLineShort} />
+            </View>
+        </View>
+    );
+}
+
 export default function PrintingScreen() {
-    const queryClient = useQueryClient();
     const nav = usePrintState();
 
     const [filterStatus, setFilterStatus] = useState("ALL");
-    const [showSamples, setShowSamples] = useState(false);
+    const [pickerSource, setPickerSource] = useState<PrintFileSource | null>(
+        null
+    );
     const [uploadStep, setUploadStep] = useState("");
     const [uploadErr, setUploadErr] = useState<string | null>(null);
-    const [uploadedFile, setUploadedFile] = useState<PrintFile | null>(null);
-
-    const [mockIncident, setMockIncident] = useState(mockIncidentEnabled);
-    const [mockWifi, setMockWifi] = useState(mockWifiOk);
 
     const campusesQuery = useCampuses();
     const defaultCampusId = campusesQuery.data?.[0]?.id ?? "";
@@ -71,7 +94,6 @@ export default function PrintingScreen() {
     );
     const uploadMutation = useUploadPrintFile();
 
-    // nut back tren android khi dang o man con
     useEffect(() => {
         const sub = BackHandler.addEventListener("hardwareBackPress", () => {
             if (nav.screen !== "home") {
@@ -86,15 +108,18 @@ export default function PrintingScreen() {
     async function handleUploadSelected(file: LocalPickFile) {
         if (uploadMutation.isPending) return;
         setUploadErr(null);
-        setUploadedFile(null);
-        setUploadStep("Đang kiểm tra file...");
+        setUploadStep("Đang kiểm tra tài liệu...");
         try {
             const res = await uploadMutation.mutateAsync({
                 file,
                 onStep: (text) => setUploadStep(text),
             });
-            setUploadedFile(res);
-            setShowSamples(false);
+            setPickerSource(null);
+            if (res.status === "READY") {
+                nav.openOptions(res);
+            } else {
+                setUploadErr("Tài liệu không hợp lệ, vui lòng chọn tệp khác.");
+            }
         } catch (err) {
             setUploadErr(getPrintError(err));
         } finally {
@@ -105,8 +130,11 @@ export default function PrintingScreen() {
     function handlePickSource(source: PrintFileSource) {
         setUploadErr(null);
 
-        // tren web cho phep mo file input that
-        if (Platform.OS === "web" && source !== "GOOGLE_DRIVE" && env.dataMode === "api") {
+        if (
+            Platform.OS === "web" &&
+            source !== "GOOGLE_DRIVE" &&
+            env.dataMode === "api"
+        ) {
             const input = document.createElement("input");
             input.type = "file";
             input.accept =
@@ -129,38 +157,16 @@ export default function PrintingScreen() {
         }
 
         if (env.dataMode === "mock") {
-            setShowSamples((prev) => !prev);
+            setPickerSource((prev) => (prev === source ? null : source));
             return;
         }
 
         if (source === "GOOGLE_DRIVE") {
-            setUploadErr(
-                "Tích hợp Google Drive đang chờ cấu hình OAuth từ BE1."
-            );
+            setUploadErr("Tính năng chọn tệp từ Google Drive đang được cập nhật.");
             return;
         }
 
-        setUploadErr(
-            "Chưa cài expo-document-picker trên Expo Go (chờ nhóm trưởng duyệt dependency)."
-        );
-    }
-
-    async function toggleMockIncident() {
-        const next = !mockIncident;
-        setMockIncident(next);
-        setMockIncidentEnabled(next);
-        await queryClient.invalidateQueries({
-            queryKey: ["printing", "incident"],
-        });
-    }
-
-    async function toggleMockWifi() {
-        const next = !mockWifi;
-        setMockWifi(next);
-        setMockWifiOk(next);
-        await queryClient.invalidateQueries({
-            queryKey: ["printing", "wifi-campus"],
-        });
+        setUploadErr("Tính năng chọn tệp trên thiết bị đang chờ bản cập nhật mới.");
     }
 
     if (nav.screen === "options" && nav.selectedFile) {
@@ -168,10 +174,7 @@ export default function PrintingScreen() {
             <PrintOptionsScreen
                 file={nav.selectedFile}
                 onBack={nav.goHome}
-                onJobCreated={(job) => {
-                    setUploadedFile(null);
-                    nav.openJobDetail(job);
-                }}
+                onJobCreated={(job) => nav.openJobDetail(job)}
             />
         );
     }
@@ -208,266 +211,342 @@ export default function PrintingScreen() {
         );
     }
 
+    const quota = quotaQuery.data;
+    const quotaPercent =
+        quota && quota.granted > 0
+            ? Math.min(100, Math.round((quota.remaining / quota.granted) * 100))
+            : 0;
+
+    const pickerFiles = sampleFiles.filter((sf) => {
+        if (
+            sf.mockReject ||
+            sf.size > 50 * 1024 * 1024 ||
+            sf.type === "application/zip"
+        ) {
+            return false;
+        }
+        return pickerSource ? sf.source === pickerSource : true;
+    });
+
+    const jobs = jobsQuery.data ?? [];
+
     return (
         <SafeAreaView style={styles.container}>
-            <ScrollView contentContainerStyle={styles.body}>
-                <View style={styles.topHeader}>
-                    <Text style={styles.title}>In ấn</Text>
-                    <Pressable
-                        onPress={() => nav.openQr()}
-                        style={styles.qrTopBtn}
-                    >
-                        <Ionicons
-                            name="qr-code-outline"
-                            size={18}
-                            color={colors.surface}
-                        />
-                        <Text style={styles.qrTopBtnText}>Quét QR máy</Text>
-                    </Pressable>
-                </View>
-
-                {incidentQuery.data && (
-                    <View style={styles.incidentBanner}>
-                        <Ionicons
-                            name="warning-outline"
-                            size={18}
-                            color={colors.warning}
-                        />
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.incidentTitle}>
-                                Đang bật chế độ in miễn phí sự cố
-                            </Text>
-                            <Text style={styles.incidentDesc}>
-                                {incidentQuery.data.reason} (tối đa{" "}
-                                {incidentQuery.data.per_user_sheet_limit} tờ).
-                            </Text>
-                        </View>
+            <ScrollView
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+            >
+                <View style={styles.frame}>
+                    <View style={styles.brandRow}>
+                        <Text style={styles.brandText}>Smart-Lib UTH</Text>
+                        <Pressable
+                            onPress={() => nav.openQr()}
+                            style={({ pressed }) => [
+                                styles.qrIconBtn,
+                                pressed && { opacity: 0.7 },
+                            ]}
+                        >
+                            <Ionicons
+                                name="scan-outline"
+                                size={24}
+                                color={colors.primary}
+                            />
+                            <Text style={styles.qrIconLabel}>Quét QR</Text>
+                        </Pressable>
                     </View>
-                )}
 
-                {quotaQuery.data && (
-                    <View style={styles.quotaCard}>
-                        <View>
-                            <Text style={styles.quotaTitle}>
-                                Tờ miễn phí tháng {quotaQuery.data.year_month}
-                            </Text>
-                            <Text style={styles.subText}>
-                                Đã dùng {quotaQuery.data.used} · Đang giữ{" "}
-                                {quotaQuery.data.held}
-                            </Text>
-                        </View>
-                        <Text style={styles.quotaNum}>
-                            {quotaQuery.data.remaining}/{quotaQuery.data.granted}{" "}
-                            tờ
+                    <View style={styles.titleWrap}>
+                        <Text style={styles.title}>In ấn</Text>
+                        <Text style={styles.subtitle}>
+                            In tài liệu tại thư viện, nhanh chóng và tiện lợi.
                         </Text>
                     </View>
-                )}
 
-                <View style={styles.card}>
-                    <Text style={styles.sectionTitle}>
-                        Tải tài liệu lên (UC-11)
-                    </Text>
-                    <Text style={styles.subText}>
-                        Hỗ trợ PDF, Word (.doc/.docx), JPG/PNG · Tối đa 50 MB
-                    </Text>
+                    {incidentQuery.data && (
+                        <View style={styles.incidentBanner}>
+                            <Ionicons
+                                name="warning-outline"
+                                size={18}
+                                color={colors.warning}
+                            />
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.incidentTitle}>
+                                    Đang bật chế độ in miễn phí do sự cố
+                                </Text>
+                                <Text style={styles.incidentDesc}>
+                                    {incidentQuery.data.reason} (tối đa{" "}
+                                    {incidentQuery.data.per_user_sheet_limit}{" "}
+                                    tờ).
+                                </Text>
+                            </View>
+                        </View>
+                    )}
 
-                    <View style={styles.sourceRow}>
+                    {quota && (
+                        <View style={styles.quotaCard}>
+                            <View style={styles.quotaLeft}>
+                                <View style={styles.quotaTopRow}>
+                                    <Text style={styles.quotaLabel}>
+                                        Tờ miễn phí còn lại
+                                    </Text>
+                                    <View style={styles.monthPill}>
+                                        <Text style={styles.monthPillText}>
+                                            {formatQuotaMonth(quota.year_month)}
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                <View style={styles.quotaCountRow}>
+                                    <Text style={styles.quotaBigNum}>
+                                        {quota.remaining}
+                                    </Text>
+                                    <Text style={styles.quotaTotalNum}>
+                                        /{quota.granted}
+                                    </Text>
+                                </View>
+
+                                <View style={styles.progressTrack}>
+                                    <View
+                                        style={[
+                                            styles.progressFill,
+                                            { width: `${quotaPercent}%` },
+                                        ]}
+                                    />
+                                </View>
+
+                                <Text style={styles.quotaSub}>
+                                    Đã dùng {quota.used} · Đang giữ {quota.held}
+                                </Text>
+                            </View>
+
+                            <PrinterIllustration />
+                        </View>
+                    )}
+
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>Tạo lệnh in</Text>
+
                         <Pressable
                             onPress={() => handlePickSource("UPLOAD")}
                             disabled={uploadMutation.isPending}
-                            style={styles.sourceBtn}
+                            style={({ pressed }) => [
+                                styles.primaryUploadBtn,
+                                (pressed || uploadMutation.isPending) && {
+                                    opacity: 0.85,
+                                },
+                            ]}
                         >
                             <Ionicons
-                                name="document-outline"
-                                size={22}
-                                color={colors.primary}
+                                name="share-outline"
+                                size={20}
+                                color={colors.surface}
                             />
-                            <Text style={styles.sourceText}>Tệp trên máy</Text>
+                            <Text style={styles.primaryUploadText}>
+                                Chọn tệp trên máy
+                            </Text>
                         </Pressable>
 
-                        <Pressable
-                            onPress={() => handlePickSource("CAMERA")}
-                            disabled={uploadMutation.isPending}
-                            style={styles.sourceBtn}
-                        >
-                            <Ionicons
-                                name="image-outline"
-                                size={22}
-                                color={colors.success}
-                            />
-                            <Text style={styles.sourceText}>Ảnh</Text>
-                        </Pressable>
-
-                        <Pressable
-                            onPress={() => handlePickSource("GOOGLE_DRIVE")}
-                            disabled={uploadMutation.isPending}
-                            style={styles.sourceBtn}
-                        >
-                            <Ionicons
-                                name="cloud-outline"
-                                size={22}
-                                color={colors.info}
-                            />
-                            <Text style={styles.sourceText}>Google Drive</Text>
-                        </Pressable>
-                    </View>
-
-                    {env.dataMode === "mock" && showSamples && (
-                        <View style={styles.sampleBox}>
-                            <Text style={styles.sampleHeader}>
-                                Chọn file mẫu để test (gồm cả file lỗi):
-                            </Text>
-                            {sampleFiles.map((sf) => (
-                                <Pressable
-                                    key={sf.name}
-                                    onPress={() => handleUploadSelected(sf)}
-                                    style={styles.sampleItem}
-                                >
-                                    <Text style={styles.sampleName}>
-                                        {sf.name}
-                                    </Text>
-                                    <Text style={styles.subText}>
-                                        {(sf.size / (1024 * 1024)).toFixed(1)}{" "}
-                                        MB · {sf.source}
-                                    </Text>
-                                </Pressable>
-                            ))}
-                        </View>
-                    )}
-
-                    {uploadMutation.isPending && (
-                        <View style={styles.loadingRow}>
-                            <ActivityIndicator size="small" />
-                            <Text style={styles.subText}>{uploadStep}</Text>
-                        </View>
-                    )}
-
-                    {uploadErr && (
-                        <Text style={styles.errorText}>{uploadErr}</Text>
-                    )}
-
-                    {uploadedFile && (
-                        <View style={styles.uploadedBox}>
-                            <Text style={styles.uploadedName}>
-                                {uploadedFile.original_name}
-                            </Text>
-                            {uploadedFile.status === "READY" ? (
-                                <>
-                                    <Text
-                                        style={{
-                                            color: colors.success,
-                                            fontSize: fontSize.xs,
-                                        }}
-                                    >
-                                        Sẵn sàng in · {uploadedFile.page_count}{" "}
-                                        trang · Quét: {uploadedFile.scan_status}
-                                    </Text>
-                                    <View style={{ marginTop: 8 }}>
-                                        <AppButton
-                                            title="Tiếp tục chọn thông số in"
-                                            onPress={() =>
-                                                nav.openOptions(uploadedFile)
-                                            }
-                                        />
-                                    </View>
-                                </>
-                            ) : (
-                                <Text style={styles.errorText}>
-                                    File bị từ chối ({uploadedFile.reject_reason ?? "Lỗi xử lý"}). Vui lòng chọn file khác.
-                                </Text>
-                            )}
-                        </View>
-                    )}
-                </View>
-
-                <View style={{ gap: spacing.sm }}>
-                    <Text style={styles.sectionTitle}>Lệnh in của tôi</Text>
-
-                    <View style={styles.filterRow}>
-                        {FILTER_TABS.map((tab) => {
-                            const active = filterStatus === tab.key;
-                            return (
-                                <Pressable
-                                    key={tab.key}
-                                    onPress={() => setFilterStatus(tab.key)}
-                                    style={[
-                                        styles.filterChip,
-                                        active && styles.filterChipActive,
-                                    ]}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.filterText,
-                                            active && styles.filterTextActive,
-                                        ]}
-                                    >
-                                        {tab.label}
-                                    </Text>
-                                </Pressable>
-                            );
-                        })}
-                    </View>
-
-                    {jobsQuery.isPending && <ActivityIndicator />}
-
-                    {jobsQuery.error && (
-                        <View style={styles.card}>
-                            <Text style={styles.errorText}>
-                                {getPrintError(jobsQuery.error)}
-                            </Text>
+                        <View style={styles.secondaryUploadRow}>
                             <Pressable
-                                onPress={() => jobsQuery.refetch()}
-                                style={styles.retryBtn}
+                                onPress={() => handlePickSource("CAMERA")}
+                                disabled={uploadMutation.isPending}
+                                style={({ pressed }) => [
+                                    styles.secondaryUploadBtn,
+                                    pressed && styles.pressedSurface,
+                                ]}
                             >
-                                <Text style={styles.retryText}>Thử lại</Text>
+                                <Ionicons
+                                    name="image-outline"
+                                    size={20}
+                                    color={colors.primary}
+                                />
+                                <Text style={styles.secondaryUploadText}>
+                                    Ảnh
+                                </Text>
+                            </Pressable>
+
+                            <Pressable
+                                onPress={() => handlePickSource("GOOGLE_DRIVE")}
+                                disabled={uploadMutation.isPending}
+                                style={({ pressed }) => [
+                                    styles.secondaryUploadBtn,
+                                    pressed && styles.pressedSurface,
+                                ]}
+                            >
+                                <Ionicons
+                                    name="logo-google"
+                                    size={18}
+                                    color={colors.primary}
+                                />
+                                <Text style={styles.secondaryUploadText}>
+                                    Google Drive
+                                </Text>
                             </Pressable>
                         </View>
-                    )}
 
-                    {!jobsQuery.isPending &&
-                        !jobsQuery.error &&
-                        (jobsQuery.data?.length ?? 0) === 0 && (
-                            <View style={styles.card}>
-                                <Text style={styles.subText}>
-                                    Chưa có lệnh in nào trong mục này.
+                        <Text style={styles.uploadNote}>
+                            PDF, Word, JPG, PNG · Tối đa 50 MB
+                        </Text>
+
+                        {pickerSource && pickerFiles.length > 0 && (
+                            <View style={styles.pickerCard}>
+                                <View style={styles.pickerHeader}>
+                                    <Text style={styles.pickerTitle}>
+                                        {pickerSource === "CAMERA"
+                                            ? "Chọn ảnh để in"
+                                            : pickerSource === "GOOGLE_DRIVE"
+                                            ? "Chọn tệp từ Google Drive"
+                                            : "Chọn tài liệu trên máy"}
+                                    </Text>
+                                    <Pressable
+                                        onPress={() => setPickerSource(null)}
+                                    >
+                                        <Ionicons
+                                            name="close"
+                                            size={18}
+                                            color={colors.textSecondary}
+                                        />
+                                    </Pressable>
+                                </View>
+
+                                {pickerFiles.map((sf) => (
+                                    <Pressable
+                                        key={sf.name}
+                                        onPress={() => handleUploadSelected(sf)}
+                                        style={({ pressed }) => [
+                                            styles.pickerItem,
+                                            pressed && styles.pressedSurface,
+                                        ]}
+                                    >
+                                        <Ionicons
+                                            name="document-text-outline"
+                                            size={18}
+                                            color={colors.primary}
+                                        />
+                                        <View style={{ flex: 1 }}>
+                                            <Text
+                                                style={styles.pickerItemName}
+                                                numberOfLines={1}
+                                            >
+                                                {sf.name}
+                                            </Text>
+                                            <Text style={styles.pickerItemSub}>
+                                                {(sf.size / (1024 * 1024))
+                                                    .toFixed(1)
+                                                    .replace(".", ",")}{" "}
+                                                MB
+                                                {sf.mockPages
+                                                    ? ` · ${sf.mockPages} trang`
+                                                    : ""}
+                                            </Text>
+                                        </View>
+                                        <Ionicons
+                                            name="chevron-forward"
+                                            size={16}
+                                            color={colors.textSecondary}
+                                        />
+                                    </Pressable>
+                                ))}
+                            </View>
+                        )}
+
+                        {uploadMutation.isPending && (
+                            <View style={styles.statusRow}>
+                                <ActivityIndicator
+                                    size="small"
+                                    color={colors.primary}
+                                />
+                                <Text style={styles.statusText}>
+                                    {uploadStep}
                                 </Text>
                             </View>
                         )}
 
-                    {jobsQuery.data?.map((job) => (
-                        <JobCard
-                            key={job.id}
-                            job={job}
-                            onPress={() => nav.openJobDetail(job)}
-                        />
-                    ))}
-                </View>
-
-                {env.dataMode === "mock" && (
-                    <View style={styles.mockTools}>
-                        <Text style={styles.subText}>
-                            Nút test nhanh (chế độ mock):
-                        </Text>
-                        <View style={styles.filterRow}>
-                            <Pressable
-                                onPress={toggleMockIncident}
-                                style={styles.mockToggle}
-                            >
-                                <Text style={styles.mockToggleText}>
-                                    Sự cố: {mockIncident ? "BẬT" : "TẮT"}
-                                </Text>
-                            </Pressable>
-                            <Pressable
-                                onPress={toggleMockWifi}
-                                style={styles.mockToggle}
-                            >
-                                <Text style={styles.mockToggleText}>
-                                    Wi-Fi thư viện: {mockWifi ? "CÓ" : "KHÔNG"}
-                                </Text>
-                            </Pressable>
-                        </View>
+                        {uploadErr && (
+                            <Text style={styles.errorText}>{uploadErr}</Text>
+                        )}
                     </View>
-                )}
+
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>Lệnh in của tôi</Text>
+
+                        <View style={styles.filterBar}>
+                            {FILTER_TABS.map((tab) => {
+                                const active = filterStatus === tab.key;
+                                return (
+                                    <Pressable
+                                        key={tab.key}
+                                        onPress={() => setFilterStatus(tab.key)}
+                                        style={[
+                                            styles.filterPill,
+                                            active && styles.filterPillActive,
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.filterPillText,
+                                                active &&
+                                                    styles.filterPillTextActive,
+                                            ]}
+                                            numberOfLines={1}
+                                        >
+                                            {tab.label}
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+
+                        {jobsQuery.isPending && (
+                            <View style={styles.centerBox}>
+                                <ActivityIndicator color={colors.primary} />
+                            </View>
+                        )}
+
+                        {jobsQuery.error && (
+                            <View style={styles.emptyCard}>
+                                <Text style={styles.errorText}>
+                                    {getPrintError(jobsQuery.error)}
+                                </Text>
+                                <Pressable
+                                    onPress={() => jobsQuery.refetch()}
+                                    style={styles.retryLink}
+                                >
+                                    <Text style={styles.retryLinkText}>
+                                        Thử lại
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        )}
+
+                        {!jobsQuery.isPending &&
+                            !jobsQuery.error &&
+                            jobs.length === 0 && (
+                                <View style={styles.emptyCard}>
+                                    <Text style={styles.emptyText}>
+                                        Chưa có lệnh in nào trong mục này.
+                                    </Text>
+                                </View>
+                            )}
+
+                        {!jobsQuery.isPending &&
+                            !jobsQuery.error &&
+                            jobs.length > 0 && (
+                                <View style={styles.listWrap}>
+                                    {jobs.map((job, index) => (
+                                        <JobCard
+                                            key={job.id}
+                                            job={job}
+                                            isLast={index === jobs.length - 1}
+                                            onPress={() =>
+                                                nav.openJobDetail(job)
+                                            }
+                                        />
+                                    ))}
+                                </View>
+                            )}
+                    </View>
+                </View>
             </ScrollView>
         </SafeAreaView>
     );
@@ -478,39 +557,54 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.background,
     },
-    body: {
+    scrollContent: {
         padding: spacing.md,
-        gap: spacing.md,
         paddingBottom: spacing.xl,
-    },
-    topHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
     },
-    title: {
-        fontSize: fontSize.title,
-        fontWeight: "bold",
+    frame: {
+        width: "100%",
+        maxWidth: 440,
+        gap: 18,
+    },
+    brandRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    brandText: {
+        fontSize: fontSize.md,
+        fontWeight: "700",
         color: colors.primary,
     },
-    qrTopBtn: {
-        flexDirection: "row",
+    qrIconBtn: {
         alignItems: "center",
-        gap: 6,
-        backgroundColor: colors.primary,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: radius.md,
+        gap: 2,
     },
-    qrTopBtnText: {
-        color: colors.surface,
-        fontSize: fontSize.xs,
+    qrIconLabel: {
+        fontSize: 11,
         fontWeight: "600",
+        color: colors.text,
+    },
+    titleWrap: {
+        gap: 4,
+        marginTop: -8,
+    },
+    title: {
+        fontSize: fontSize.hero - 2,
+        fontWeight: "800",
+        color: colors.text,
+    },
+    subtitle: {
+        fontSize: fontSize.sm,
+        color: colors.textSecondary,
     },
     incidentBanner: {
         flexDirection: "row",
         gap: spacing.sm,
-        backgroundColor: "#FEF3C7",
+        backgroundColor: `${colors.warning}1A`,
+        borderWidth: 1,
+        borderColor: `${colors.warning}40`,
         borderRadius: radius.md,
         padding: spacing.md,
     },
@@ -522,161 +616,318 @@ const styles = StyleSheet.create({
     incidentDesc: {
         fontSize: fontSize.xs,
         color: colors.warning,
+        marginTop: 2,
     },
     quotaCard: {
         flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        padding: spacing.md,
+        backgroundColor: `${colors.primary}14`,
+        borderRadius: radius.xl - 4,
+        padding: 18,
+        gap: 12,
+        overflow: "hidden",
     },
-    quotaTitle: {
-        fontSize: fontSize.sm,
-        fontWeight: "700",
-        color: colors.text,
+    quotaLeft: {
+        flex: 1,
+        gap: 8,
     },
-    quotaNum: {
-        fontSize: fontSize.lg,
-        fontWeight: "700",
-        color: colors.accent,
-    },
-    card: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        padding: spacing.md,
+    quotaTopRow: {
+        flexDirection: "row",
+        alignItems: "center",
         gap: spacing.sm,
+        flexWrap: "wrap",
     },
-    sectionTitle: {
+    quotaLabel: {
         fontSize: fontSize.md,
         fontWeight: "700",
         color: colors.text,
     },
-    subText: {
+    monthPill: {
+        backgroundColor: colors.surface,
+        paddingHorizontal: 9,
+        paddingVertical: 3,
+        borderRadius: radius.full,
+    },
+    monthPillText: {
+        fontSize: 11,
+        fontWeight: "600",
+        color: colors.textSecondary,
+    },
+    quotaCountRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+    },
+    quotaBigNum: {
+        fontSize: 44,
+        fontWeight: "800",
+        color: colors.primary,
+        lineHeight: 48,
+    },
+    quotaTotalNum: {
+        fontSize: 32,
+        fontWeight: "500",
+        color: colors.text,
+    },
+    progressTrack: {
+        height: 9,
+        borderRadius: radius.full,
+        backgroundColor: `${colors.primary}20`,
+        overflow: "hidden",
+        maxWidth: 190,
+    },
+    progressFill: {
+        height: "100%",
+        borderRadius: radius.full,
+        backgroundColor: colors.primary,
+    },
+    quotaSub: {
         fontSize: fontSize.xs,
         color: colors.textSecondary,
     },
-    sourceRow: {
-        flexDirection: "row",
-        gap: spacing.sm,
-        marginTop: 4,
-    },
-    sourceBtn: {
-        flex: 1,
+    // hinh may in toi gian dung mau theme chung
+    artWrap: {
+        width: 108,
+        height: 112,
         alignItems: "center",
         justifyContent: "center",
-        gap: 6,
-        paddingVertical: 12,
+        position: "relative",
+    },
+    artHalo: {
+        position: "absolute",
+        width: 96,
+        height: 96,
+        borderRadius: 48,
+        backgroundColor: `${colors.primary}16`,
+    },
+    artSparkle: {
+        position: "absolute",
+        top: 2,
+        right: 4,
+    },
+    artPaperTop: {
+        width: 44,
+        height: 26,
+        backgroundColor: colors.surface,
+        borderTopLeftRadius: 4,
+        borderTopRightRadius: 4,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radius.md,
-        backgroundColor: colors.surfaceSecondary,
-    },
-    sourceText: {
-        fontSize: fontSize.xs,
-        fontWeight: "600",
-        color: colors.text,
-    },
-    sampleBox: {
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        paddingTop: spacing.sm,
-        gap: 6,
-    },
-    sampleHeader: {
-        fontSize: fontSize.xs,
-        fontWeight: "600",
-        color: colors.primary,
-    },
-    sampleItem: {
-        padding: spacing.sm,
-        borderRadius: radius.sm,
-        backgroundColor: colors.surfaceSecondary,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    sampleName: {
-        fontSize: fontSize.xs,
-        fontWeight: "600",
-        color: colors.text,
-    },
-    loadingRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.sm,
-    },
-    uploadedBox: {
-        backgroundColor: colors.surfaceSecondary,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.sm,
-        padding: spacing.sm,
+        padding: 5,
         gap: 4,
+        marginBottom: -4,
+        zIndex: 1,
     },
-    uploadedName: {
-        fontSize: fontSize.sm,
+    artPrinterBody: {
+        width: 82,
+        height: 44,
+        borderRadius: 10,
+        backgroundColor: colors.surface,
+        borderWidth: 1.5,
+        borderColor: colors.primary,
+        overflow: "hidden",
+        zIndex: 2,
+    },
+    artPrinterTop: {
+        height: 12,
+        backgroundColor: colors.primary,
+    },
+    artPrinterFront: {
+        flex: 1,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        justifyContent: "space-between",
+    },
+    artLed: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        backgroundColor: colors.success,
+        alignSelf: "flex-end",
+    },
+    artSlot: {
+        height: 5,
+        borderRadius: 3,
+        backgroundColor: colors.primaryDark,
+        marginHorizontal: 6,
+    },
+    artPaperBottom: {
+        width: 50,
+        height: 22,
+        backgroundColor: colors.surface,
+        borderBottomLeftRadius: 4,
+        borderBottomRightRadius: 4,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 5,
+        gap: 4,
+        marginTop: -6,
+        zIndex: 3,
+    },
+    artLine: {
+        height: 2.5,
+        width: "100%",
+        backgroundColor: colors.border,
+        borderRadius: 2,
+    },
+    artLineShort: {
+        height: 2.5,
+        width: "65%",
+        backgroundColor: colors.border,
+        borderRadius: 2,
+    },
+    section: {
+        gap: 11,
+    },
+    sectionTitle: {
+        fontSize: fontSize.lg,
         fontWeight: "700",
         color: colors.text,
     },
-    filterRow: {
+    primaryUploadBtn: {
         flexDirection: "row",
-        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "center",
         gap: spacing.sm,
-    },
-    filterChip: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: radius.full,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    filterChipActive: {
         backgroundColor: colors.primary,
-        borderColor: colors.primary,
+        borderRadius: radius.lg,
+        paddingVertical: 15,
     },
-    filterText: {
-        fontSize: fontSize.xs,
-        color: colors.text,
-        fontWeight: "600",
-    },
-    filterTextActive: {
+    primaryUploadText: {
+        fontSize: fontSize.md,
+        fontWeight: "700",
         color: colors.surface,
     },
-    errorText: {
-        color: colors.error,
-        fontSize: fontSize.xs,
+    secondaryUploadRow: {
+        flexDirection: "row",
+        gap: 10,
     },
-    retryBtn: {
+    secondaryUploadBtn: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md + 2,
+        paddingVertical: 13,
+    },
+    secondaryUploadText: {
+        fontSize: fontSize.sm,
+        fontWeight: "600",
+        color: colors.text,
+    },
+    pressedSurface: {
+        backgroundColor: colors.surfaceSecondary,
+    },
+    uploadNote: {
+        fontSize: fontSize.xs,
+        color: colors.textSecondary,
+        textAlign: "center",
+    },
+    pickerCard: {
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md,
+        padding: spacing.sm,
+        gap: 6,
+    },
+    pickerHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 4,
+        paddingBottom: 4,
+    },
+    pickerTitle: {
+        fontSize: fontSize.xs,
+        fontWeight: "700",
+        color: colors.primary,
+    },
+    pickerItem: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        padding: 10,
+        borderRadius: radius.sm,
+        backgroundColor: colors.surfaceSecondary,
+    },
+    pickerItemName: {
+        fontSize: fontSize.sm,
+        fontWeight: "600",
+        color: colors.text,
+    },
+    pickerItemSub: {
+        fontSize: fontSize.xs,
+        color: colors.textSecondary,
+    },
+    statusRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+    },
+    statusText: {
+        fontSize: fontSize.xs,
+        color: colors.textSecondary,
+    },
+    filterBar: {
+        flexDirection: "row",
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md + 2,
+        padding: 4,
+        gap: 4,
+    },
+    filterPill: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingVertical: 8,
+        paddingHorizontal: 4,
+        borderRadius: radius.md,
+    },
+    filterPillActive: {
+        backgroundColor: `${colors.primary}1C`,
+    },
+    filterPillText: {
+        fontSize: fontSize.xs,
+        fontWeight: "600",
+        color: colors.textSecondary,
+    },
+    filterPillTextActive: {
+        color: colors.primary,
+        fontWeight: "700",
+    },
+    listWrap: {
+        paddingHorizontal: 2,
+    },
+    centerBox: {
+        paddingVertical: spacing.lg,
+        alignItems: "center",
+    },
+    emptyCard: {
+        paddingVertical: spacing.md,
+        gap: spacing.xs,
+    },
+    emptyText: {
+        fontSize: fontSize.sm,
+        color: colors.textSecondary,
+        textAlign: "center",
+    },
+    errorText: {
+        fontSize: fontSize.xs,
+        color: colors.error,
+    },
+    retryLink: {
         alignSelf: "flex-start",
         paddingVertical: 4,
     },
-    retryText: {
-        color: colors.primary,
-        fontWeight: "600",
+    retryLinkText: {
         fontSize: fontSize.sm,
-    },
-    mockTools: {
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        paddingTop: spacing.sm,
-        gap: 6,
-    },
-    mockToggle: {
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: radius.sm,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    mockToggleText: {
-        fontSize: fontSize.xs,
-        color: colors.textSecondary,
         fontWeight: "600",
+        color: colors.primary,
     },
 });

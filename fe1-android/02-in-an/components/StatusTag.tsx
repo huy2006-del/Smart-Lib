@@ -1,6 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
+import { colors, fontSize, radius } from "../../src/shared/theme";
 import type { PrintJobStatus } from "../types/printing";
 
 type Props = {
@@ -9,65 +8,60 @@ type Props = {
 
 export default function StatusTag({ status }: Props) {
     let label: string = status;
-    let bg = "#EEF0F3";
+    let bg = `${colors.textSecondary}18`;
     let fg = colors.textSecondary;
-    let icon: "time-outline" | "checkmark-circle-outline" | "alert-circle-outline" | "card-outline" | "print-outline" | "close-circle-outline" =
-        "time-outline";
 
     switch (status) {
+        case "HELD":
+            label = "Chờ in";
+            bg = `${colors.primary}18`;
+            fg = colors.primary;
+            break;
         case "AWAITING_PAYMENT":
             label = "Chờ thanh toán";
-            bg = "#FEF6EA";
+            bg = `${colors.accent}22`;
             fg = colors.accent;
-            icon = "card-outline";
-            break;
-        case "HELD":
-            label = "Chờ nhả lệnh";
-            bg = "#FEF3C7";
-            fg = colors.warning;
-            icon = "time-outline";
             break;
         case "RELEASED":
-        case "PRINTING":
-            label = status === "RELEASED" ? "Đã gửi máy" : "Đang in";
-            bg = "#E8EEFD";
+            label = "Đã gửi máy";
+            bg = `${colors.info}1A`;
             fg = colors.info;
-            icon = "print-outline";
+            break;
+        case "PRINTING":
+            label = "Đang in";
+            bg = `${colors.info}1A`;
+            fg = colors.info;
             break;
         case "COMPLETED":
-            label = "Đã in xong";
-            bg = "#E7F5EC";
+            label = "Đã in";
+            bg = `${colors.success}1A`;
             fg = colors.success;
-            icon = "checkmark-circle-outline";
             break;
         case "PARTIAL":
-            label = "In dở · hoàn tiền";
-            bg = "#FDECEC";
+            label = "In dở";
+            bg = `${colors.error}18`;
             fg = colors.error;
-            icon = "alert-circle-outline";
             break;
         case "HOLD_FAILED":
             label = "Giữ tiền lỗi";
-            bg = "#FDECEC";
+            bg = `${colors.error}18`;
             fg = colors.error;
-            icon = "alert-circle-outline";
             break;
         case "EXPIRED":
             label = "Hết hạn";
-            icon = "close-circle-outline";
             break;
         case "CANCELLED":
             label = "Đã hủy";
-            icon = "close-circle-outline";
             break;
         default:
             label = "Đang xử lý";
+            bg = `${colors.primary}18`;
+            fg = colors.primary;
             break;
     }
 
     return (
         <View style={[styles.tag, { backgroundColor: bg }]}>
-            <Ionicons name={icon} size={13} color={fg} />
             <Text style={[styles.text, { color: fg }]}>{label}</Text>
         </View>
     );
@@ -75,11 +69,8 @@ export default function StatusTag({ status }: Props) {
 
 const styles = StyleSheet.create({
     tag: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingHorizontal: spacing.sm,
-        paddingVertical: 4,
+        paddingHorizontal: 11,
+        paddingVertical: 5,
         borderRadius: radius.full,
         alignSelf: "flex-start",
     },

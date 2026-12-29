@@ -94,7 +94,7 @@ def ds_co_so(_: NguoiDung) -> list[dict[str, Any]]:
 # ----- Dữ liệu cá nhân (UC-22, 23, 24) -----
 
 
-@router.get("/me/data-export", summary="UC-22 Xem và tải toàn bộ dữ liệu cá nhân BE 1 đang giữ")
+@router.get("/me/data-export", summary="UC-22 Xem và tải toàn bộ dữ liệu cá nhân của BE 1 và BE 2")
 def xuat(u: NguoiDung) -> dict[str, Any]:
     return du_lieu_ca_nhan.xuat(u)
 
@@ -146,8 +146,13 @@ def ds_yeu_cau(_: AuthUser = can_vai_tro("ADMIN")) -> list[dict[str, Any]]:
     "/data-requests/{id}/process",
     summary="UC-49 Duyệt hoặc từ chối. Duyệt xóa chỉ khi không còn sách mượn, phạt, lệnh in",
 )
-def xu_ly(id: uuid.UUID, d: s.XuLyYeuCau, ip: IpClient, u: AuthUser = can_vai_tro("ADMIN")) -> Any:
-    return du_lieu_ca_nhan.xu_ly(u, str(id), d.approve, d.note, ip)
+def xu_ly(
+    tasks: BackgroundTasks, id: uuid.UUID, d: s.XuLyYeuCau, ip: IpClient, u: AuthUser = can_vai_tro("ADMIN")
+) -> Any:
+    result = du_lieu_ca_nhan.xu_ly(u, str(id), d.approve, d.note, ip)
+    if d.approve and result and result["kind"] == "DELETE":
+        tasks.add_task(du_lieu_ca_nhan.gui_an_danh)
+    return result
 
 
 @quan_tri.post("/readers/{id}/lock", summary="UC-38 Khóa bạn đọc thủ công (ghi lý do vào audit)")

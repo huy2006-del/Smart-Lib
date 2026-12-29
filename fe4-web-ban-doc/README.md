@@ -35,7 +35,9 @@ Playwright vào DB bằng `PLAYWRIGHT_DATABASE_URL` (mặc định `postgres://s
 
 ## Thanh toán thử
 
-BE 2 chưa có nên BE 1 trả mã QR và liên kết MoMo giả. Khi chạy `npm run dev`, hộp thanh toán có nút **Giả lập đã trả tiền**: máy chủ dev đóng vai BE 2, gọi `POST /internal/payments/fines/{id}/succeeded` của BE 1 (`thanh-toan-thu/plugin.ts`). Mã dịch vụ đọc từ `SERVICE_TOKEN` trong `.env` ở gốc repo và không gửi xuống trình duyệt. Bản build không có nút này.
+FE4 dùng cùng `BE1_URL` với FE3 (mặc định `http://127.0.0.1:8000`). BE1 gọi BE2 qua `BE2_MODE=http`. Đăng nhập rồi mở **Khám phá** để tra cứu theo tên, tác giả, ISBN hoặc chủ đề. Trang chi tiết lấy số bản và vị trí kệ theo cơ sở. Kệ đã lưu nằm trên trình duyệt theo từng tài khoản.
+
+Nút **Giả lập đã trả tiền** và callback thử chỉ hoạt động trên Vite dev khi đặt `VITE_TEST_PAYMENT=true`. Chỉ bật với database kiểm thử riêng. Playwright bật cờ này khi tự khởi động Vite. Tắt phiên dev đang chạy trước khi chạy bộ test. Không dùng database đang sử dụng vì bài test tạo và dọn các giao dịch mẫu.
 
 ## Còn chờ
 

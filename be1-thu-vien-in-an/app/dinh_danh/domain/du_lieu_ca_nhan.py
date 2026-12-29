@@ -11,8 +11,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app.chung.be2.client import Be2Error
 from app.chung.phu_thuoc import ctx
-from app.core.audit import ghi_audit
+from app.core.audit import cung_giao_dich, ghi_audit
 from app.core.bao_mat import AuthUser
 from app.core.config import settings
 from app.core.db import db
@@ -33,13 +34,18 @@ def _retention() -> dict[str, int]:
 
 
 def xuat(u: AuthUser) -> dict[str, Any]:
-    """UC-22: xuất toàn bộ dữ liệu cá nhân BE 1 đang giữ (không gồm nội dung và khóa lưu trữ file in)."""
+    """UC-22: xuất toàn bộ dữ liệu cá nhân của BE 1 và BE 2 (không gồm nội dung và khóa lưu trữ file in)."""
     p = {"u": u.id}
 
     def q(sql: str) -> list[dict[str, Any]]:
         return db.many(sql, p)
 
+    try:
+        be2 = ctx.be2.xuat_du_lieu(str(u.id))
+    except Be2Error as exc:
+        raise AppError(503, "BE2_UNAVAILABLE", "Chưa thể xuất đầy đủ dữ liệu cá nhân từ BE 2") from exc
     data = {
+        "be2": be2,
         "generated_at": bay_gio(),
         "profile": db.one(
             "SELECT id, student_code, email, full_name, user_group, status, home_campus_id, created_at, last_synced_at "
@@ -154,9 +160,10 @@ def _con_nghia_vu(nv: dict[str, int]) -> bool:
     return bool(nv["loans"] or nv["fines"] or nv["jobs"] or nv["pending_refunds"])
 
 
+@cung_giao_dich
 def xu_ly(admin: AuthUser, id: str, approve: bool, note: str | None, ip: str | None) -> dict[str, Any] | None:
     """UC-49: chỉ quản trị xử lý. Duyệt xóa chỉ khi không còn nghĩa vụ."""
-    r = db.one("SELECT * FROM data_request WHERE id = :id", {"id": id})
+    r = db.one("SELECT * FROM data_request WHERE id = :id FOR UPDATE", {"id": id})
     if not r:
         raise khong_tim_thay("yêu cầu")
     if r["status"] != "PENDING":
@@ -170,12 +177,12 @@ def xu_ly(admin: AuthUser, id: str, approve: bool, note: str | None, ip: str | N
                 "Bạn đọc còn sách đang mượn, phạt chưa trả, lệnh in hoặc khoản hoàn tiền đang chờ xử lý",
                 nv,
             )
-        an_danh(r["user_id"])
+        an_danh(r["user_id"], admin.id, "UC-49 approved deletion")
     out = db.one(
         "UPDATE data_request SET status = :s, note = :n, processed_by = :a, processed_at = now() WHERE id = :id RETURNING *",
         {"id": id, "s": "DONE" if approve else "REJECTED", "n": note, "a": admin.id},
     )
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=admin.id,
         action="DATA_REQUEST_APPROVE" if approve else "DATA_REQUEST_REJECT",
         targetType="DATA_REQUEST",
@@ -185,7 +192,7 @@ def xu_ly(admin: AuthUser, id: str, approve: bool, note: str | None, ip: str | N
     return out
 
 
-def an_danh(user_id: Any) -> None:
+def an_danh(user_id: Any, actor_id: str | None = None, reason: str = "Retention policy") -> None:
     """Ẩn danh hóa triệt để: xóa thông tin định danh, dọn sạch các bảng liên kết, chuyển sách giữ cho người kế tiếp, thu hồi token."""
     p = {"u": user_id}
     with db.tx() as c:
@@ -230,6 +237,39 @@ def an_danh(user_id: Any) -> None:
                WHERE id = :u""",
         ):
             db.exec(sql, p, c)
+        db.exec(
+            """INSERT INTO anonymize_outbox(user_id,actor_id,reason) VALUES (:u,:a,:r)
+               ON CONFLICT (user_id) DO NOTHING""",
+            {"u": user_id, "a": actor_id, "r": reason},
+            c,
+        )
+
+
+def gui_an_danh() -> None:
+    """Chỉ đọc việc đã commit. Không giới hạn số lần thử như audit_outbox."""
+
+    def chay() -> None:
+        rows = db.many(
+            """SELECT * FROM anonymize_outbox WHERE next_attempt_at <= now()
+               ORDER BY next_attempt_at, user_id LIMIT :size""",
+            {"size": settings.AUDIT_BATCH_SIZE},
+        )
+        for row in rows:
+            uid = row["user_id"]
+            try:
+                ctx.be2.an_danh(str(uid), str(row["actor_id"]) if row["actor_id"] else None, row["reason"])
+            except Exception as exc:
+                delay = min(3600, 30 * 2 ** min(row["attempts"], 7))
+                db.exec(
+                    """UPDATE anonymize_outbox SET attempts=attempts+1,
+                       next_attempt_at=now()+make_interval(secs=>:delay) WHERE user_id=:u""",
+                    {"u": uid, "delay": delay},
+                )
+                log.warning("Chưa gửi được yêu cầu ẩn danh BE 2 (%s)", type(exc).__name__)
+            else:
+                db.exec("DELETE FROM anonymize_outbox WHERE user_id=:u", {"u": uid})
+
+    db.with_job_lock("anonymize-outbox", chay)
 
 
 def chay_dinh_ky() -> None:

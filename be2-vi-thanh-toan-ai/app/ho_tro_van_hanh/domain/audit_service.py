@@ -216,8 +216,13 @@ def danh_sach_nhat_ky(
     }
 
 
-def canh_bao_bat_thuong(window_hours: int = 24) -> dict[str, Any]:
-    """UC-48: Quét 4 nhóm bất thường (hoàn tiền đột biến, tự duyệt/tự hoàn, sai MFA, callback lỗi)."""
+def canh_bao_bat_thuong(
+    window_hours: int = 24,
+    *,
+    severity: str | None = None,
+    alert_type: str | None = None,
+) -> dict[str, Any]:
+    """UC-48: Quét 6 nhóm bất thường (hoàn tiền đột biến, tự duyệt/tự hoàn, sai MFA, callback lỗi, Agent/máy in)."""
     refund_spikes = db.many(
         """SELECT staff_id::text AS staff_id, COUNT(*)::int AS count, MAX(created_at) AS last_at
            FROM audit_log
@@ -255,6 +260,22 @@ def canh_bao_bat_thuong(window_hours: int = 24) -> dict[str, Any]:
            FROM approval_request
            WHERE status = 'APPROVED' AND execution_status = 'FAILED'
            ORDER BY decided_at DESC NULLS LAST
+           LIMIT 50"""
+    )
+    offline_agents = db.many(
+        """SELECT id::text AS id, campus_id::text AS campus_id, version, last_seen
+           FROM site_agent
+           WHERE online = false
+           ORDER BY last_seen DESC NULLS LAST
+           LIMIT 50"""
+    )
+    error_printers = db.many(
+        """SELECT p.id::text AS id, p.agent_id::text AS agent_id, a.campus_id::text AS campus_id,
+                  p.qr_code, COALESCE(p.name, p.qr_code) AS name, p.status
+           FROM printer p
+           JOIN site_agent a ON a.id = p.agent_id
+           WHERE p.status = 'ERROR'
+           ORDER BY p.qr_code
            LIMIT 50"""
     )
 
@@ -308,5 +329,42 @@ def canh_bao_bat_thuong(window_hours: int = 24) -> dict[str, Any]:
                 },
             }
         )
+    for r in offline_agents:
+        items.append(
+            {
+                "type": "AGENT_OFFLINE",
+                "severity": "HIGH",
+                "message": f"Site Agent {r['id']} (cơ sở {r['campus_id']}) đang mất kết nối (offline)",
+                "data": {
+                    "agentId": r["id"],
+                    "campusId": r["campus_id"],
+                    "version": r["version"],
+                    "lastSeen": r["last_seen"],
+                },
+            }
+        )
+    for r in error_printers:
+        items.append(
+            {
+                "type": "PRINTER_ERROR",
+                "severity": "MEDIUM",
+                "message": f"Máy in {r['name']} ({r['qr_code']}) đang ở trạng thái ERROR",
+                "data": {
+                    "printerId": r["id"],
+                    "agentId": r["agent_id"],
+                    "campusId": r["campus_id"],
+                    "qrCode": r["qr_code"],
+                    "name": r["name"],
+                    "status": r["status"],
+                },
+            }
+        )
+
+    if severity:
+        sev = severity.strip().upper()
+        items = [it for it in items if it["severity"] == sev]
+    if alert_type:
+        at = alert_type.strip().upper()
+        items = [it for it in items if it["type"].upper() == at]
 
     return {"windowHours": window_hours, "total": len(items), "items": items}

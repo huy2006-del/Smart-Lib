@@ -28,6 +28,7 @@ def bat_lich() -> None:
 
 def _jobs_khac() -> list[dict]:
     from app.core.audit import gui_bu
+    from app.dinh_danh.domain.du_lieu_ca_nhan import gui_an_danh
     from app.dinh_danh.domain.xac_thuc import job_05
     from app.in_an.domain import hoan_tien, lenh_in, tep_in
     from app.may_in_su_co.domain import su_co
@@ -51,6 +52,7 @@ def _jobs_khac() -> list[dict]:
         db.with_job_lock("don-file-in", chay)
 
     return [
+        {"func": gui_an_danh, "trigger": "interval", "seconds": 30, "id": "anonymize-outbox"},
         {"func": gui_bu, "trigger": "interval", "seconds": 30, "id": "audit-outbox"},
         {"func": job_05, "trigger": "interval", "minutes": settings.GOOGLE_SYNC_INTERVAL_MINUTES, "id": "JOB-05"},
         {"func": nhac_han.hang_ngay, "trigger": "cron", "hour": 7, "minute": 0, "id": "nhac-han"},

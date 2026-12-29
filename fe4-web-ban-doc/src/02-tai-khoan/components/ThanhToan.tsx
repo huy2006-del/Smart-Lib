@@ -99,7 +99,7 @@ export function ThanhToan({ phat, phieu, onXong }: { phat: KhoanPhat; phieu: Phi
           <p className="sm muted" role="status">
             Đang chờ thanh toán. Hết hạn lúc {ngayGio(phieu.expires_at)}.
           </p>
-          {import.meta.env.DEV && (
+          {import.meta.env.DEV && import.meta.env.VITE_TEST_PAYMENT && (
             <div className="thu">
               <p className="sm">Bản thử: mã QR và liên kết MoMo là dữ liệu giả, không chuyển tiền thật.</p>
               <button className="btn btn-sm btn-secondary" disabled={dangThu} onClick={() => void traThu()}>

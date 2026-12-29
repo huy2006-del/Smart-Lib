@@ -1,0 +1,103 @@
+/* Tinh chỉnh bố cục cho nhóm màn hình 01-thu-vien (đặc biệt trên màn hình nhỏ) */
+
+.tv-ten-va-sua {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tv-form-dau-sach-hanh-dong {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tv-bao-cao-loc {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.tv-bao-cao-loc label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.tv-nhom-nut {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tv-form-gon input {
+  min-width: 96px;
+}
+
+.tv-form-gon-rong input {
+  min-width: 170px;
+}
+
+.tv-uuid {
+  display: inline-block;
+  max-width: 180px;
+  word-break: break-all;
+}
+
+@media (max-width: 600px) {
+  .tv-man .tieu-de {
+    align-items: stretch;
+  }
+
+  .tv-man .tv-nhom-nut {
+    width: 100%;
+  }
+
+  .tv-man .tv-nhom-nut > select {
+    flex: 1 1 180px;
+  }
+
+  .tv-man .tv-bao-cao-loc > * {
+    flex: 1 1 140px;
+  }
+
+  .tv-man th,
+  .tv-man td {
+    padding: 10px 12px;
+  }
+
+  .tv-man .tv-thao-tac-mo {
+    max-width: calc(100vw - 68px);
+  }
+
+  .tv-man table.tv-tong-hop,
+  .tv-man table.tv-tong-hop tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .tv-man table.tv-tong-hop tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tv-man table.tv-tong-hop th {
+    width: auto;
+    white-space: normal;
+  }
+
+  .tv-man table.tv-tong-hop td {
+    border-bottom: 1px solid var(--vien);
+  }
+
+  .tv-man table.tv-tong-hop tr:last-child td:last-child {
+    border-bottom: 0;
+  }
+}

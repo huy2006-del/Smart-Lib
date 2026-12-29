@@ -2,6 +2,7 @@ import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { goi, LoiApi } from '../../chung/api'
 import { ChonCoSo, ngayGio, Nhan, ThongBao, useCoSo, useThaoTac } from '../../chung/dung-chung'
+import '../components/thu-vien.css'
 
 export interface XungDotOfflineItem {
   id: string
@@ -129,10 +130,10 @@ function XungDotOfflineNoiDung({
   }
 
   return (
-    <section>
+    <section className="tv-man">
       <div className="tieu-de">
         <h2>Giao dịch offline bị xung đột</h2>
-        <div className="hang" style={{ marginBottom: 0 }}>
+        <div className="tv-nhom-nut">
           <ChonCoSo coSo={coSo} />
           <button type="button" className="phu" onClick={taiLai} disabled={dangTai}>
             {dangTai ? 'Đang tải…' : 'Tải lại'}
@@ -191,13 +192,13 @@ function XungDotOfflineNoiDung({
                   <div className="nho phu">{item.reason}</div>
                 </td>
                 <td>
-                  <code className="nho" title={item.client_txn_id}>
+                  <code className="nho tv-uuid" title={item.client_txn_id}>
                     {item.client_txn_id}
                   </code>
                 </td>
                 <td>
                   <form
-                    className="gon"
+                    className="gon tv-form-gon-rong"
                     onSubmit={(e) => {
                       e.preventDefault()
                       danhDauDaXuLy(item)

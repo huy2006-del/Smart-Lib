@@ -1,82 +1,89 @@
 # Smart-Lib
-Thư viện thông minh UTH
 
-## Chạy cả dự án bằng Docker (mọi máy như nhau)
+Hệ thống thư viện thông minh tích hợp in ấn của UTH. Thủ thư quản lý sách và giao dịch trên FE3. Bạn đọc dùng FE4 để tra cứu, đặt trước, theo dõi mượn trả, phí phạt và lệnh in.
 
-Cần [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) hoặc Docker Engine (Linux). Không cần cài Python, Node hay PostgreSQL trên máy.
-
-```bash
-cp .env.example .env          # Windows: copy .env.example .env
-docker compose up -d --build
-```
-
-| Địa chỉ | Là gì |
+| Mục đích | Cách chạy |
 | --- | --- |
-| http://localhost | Web quản trị (đăng nhập thử: `thuthu.cs1@truong.edu.vn`, `quantri@truong.edu.vn`) |
-| http://localhost/api/docs | Tài liệu API BE 1 (Swagger) |
-| http://adminer.localhost | Xem cơ sở dữ liệu (máy chủ `db`, tài khoản trong `.env`) |
-| http://localhost:8090 | Bảng điều khiển Traefik |
+| Dùng cả hai web và hai API, kiểm tra dữ liệu giữa FE3 và FE4 | [Demo tích hợp](#demo-tích-hợp) |
+| Chạy web quản trị và BE1 sau Traefik | [Docker Compose](#docker-compose) |
 
-Traefik là cổng vào duy nhất: `/api/*` chuyển sang BE 1, còn lại sang web. `compose.override.yml` chỉ dùng khi dev (mở cổng DB 5432, BE 1 cổng 8000 tự nạp lại khi sửa code, Adminer). Chạy thật: `docker compose -f compose.yml up -d` và đổi các giá trị `doi-...` trong `.env`.
+## Demo tích hợp
 
-Lệnh hay dùng:
+Cần Docker Desktop đang chạy hoặc Docker Engine, [uv](https://docs.astral.sh/uv/), Python 3.13 và Node.js kèm npm (khuyến nghị Node.js 22.12 trở lên).
 
-```bash
-docker compose logs -f be1                       # xem log BE 1
-docker compose --profile test run --rm playwright # kiểm thử giao diện trong container Playwright
-docker compose down                               # tắt (thêm -v để xóa luôn dữ liệu DB)
+Từ thư mục gốc của repo, cài thư viện cho hai web lần đầu và khi `package-lock.json` thay đổi.
+
+```sh
+npm ci --prefix fe3-web-quan-tri
+npm ci --prefix fe4-web-ban-doc
 ```
+
+Chạy lệnh sau từ thư mục gốc mỗi lần mở demo. Giữ terminal này mở trong khi sử dụng.
+
+```sh
+uv run --project be1-thu-vien-in-an python be1-thu-vien-in-an/scripts/demo_web.py
+```
+
+[Script demo](be1-thu-vien-in-an/scripts/demo_web.py) khởi động PostgreSQL 16 trong Docker, chạy migration và nạp dữ liệu mẫu cho từng backend. Hai API FastAPI chạy bằng môi trường Python của BE1. Hai web Vite chuyển yêu cầu `/api` đến cùng BE1. BE1 gọi BE2 qua HTTP với `BE2_MODE=http`.
+
+| Dịch vụ | Địa chỉ | Tài khoản thử hoặc chức năng |
+| --- | --- | --- |
+| FE3 · Quản trị | [localhost:5173](http://localhost:5173) | Thủ thư `thuthu.cs1@truong.edu.vn` hoặc quản trị viên `quantri@truong.edu.vn` |
+| FE4 · Bạn đọc | [localhost:5174](http://localhost:5174) | Sinh viên `anh.nm22@truong.edu.vn` hoặc `binh.tv23@truong.edu.vn` |
+| BE1 · Swagger | [127.0.0.1:18301/docs](http://127.0.0.1:18301/docs) | Định danh, thư viện, in ấn và sự cố |
+| BE2 · Swagger | [127.0.0.1:18302/docs](http://127.0.0.1:18302/docs) | Bảng giá, thanh toán, hỗ trợ vận hành và trợ lý AI |
+
+### Kiểm tra dữ liệu giữa hai web
+
+1. Mở FE3, đăng nhập bằng email thủ thư và thiết lập xác thực hai lớp theo hướng dẫn lần đầu.
+2. Trong **Danh mục sách**, chọn **Thêm đầu sách**, nhập tên dễ tìm rồi lưu. Chọn cơ sở, nhập mã vạch chưa dùng và mã kệ, ví dụ `LM28`, rồi chọn **Thêm bản sách**.
+3. Mở FE4 ở tab khác và đăng nhập bằng email sinh viên. Chọn **Khám phá**, tìm tên vừa nhập và mở chi tiết sách.
+4. Với đầu sách mới có một bản đang sẵn sàng, FE4 sẽ hiện **Còn 1/1** và kệ **LM28** tại cơ sở đã chọn. Chọn **Xem và đặt trước** để kiểm tra điều kiện đặt trước.
+
+Danh mục và tồn kho lấy từ BE1 sau khi đăng nhập. Kệ sách yêu thích lưu riêng theo tài khoản trên trình duyệt. Trong FE4, mục **Lệnh in** hiển thị hạn mức tháng và lịch sử in. Mục **Dữ liệu cá nhân** cho phép tải tệp JSON tổng hợp từ cả hai backend.
+
+### Dừng và chạy lại
+
+- Nhấn **Ctrl+C** để dừng hai web và hai API. Muốn dừng cả PostgreSQL, chạy `docker stop smartlib-web-demo`. Lệnh demo sẽ khởi động lại container khi cần.
+- Hai database `demo1` và `demo2` dùng cổng `127.0.0.1:55438` và volume `smartlib-web-demo-data`. Dữ liệu vẫn còn sau khi dừng. Giữ kín tệp `be1-thu-vien-in-an/.demo/.env` do script tạo vì tệp chứa mật khẩu DB và khóa xác thực.
+- Nếu cổng bị chiếm, dừng phiên cũ trước khi chạy lại. Kiểm tra [BE1](http://127.0.0.1:18301/health) và [kết nối DB của BE2](http://127.0.0.1:18302/health/ready) khi web không tải được dữ liệu.
+
+**Chỉ dùng demo trên máy cá nhân.** Chế độ này bật đăng nhập thử, cho phép truy cập ngoài mạng thư viện, lưu file in trong RAM và giả lập thông báo đẩy. Nút giả lập trả phạt bị tắt. Không dùng thông tin cá nhân thật để thử.
+
+## Docker Compose
+
+[Compose ở gốc repo](compose.yml) chạy Traefik, PostgreSQL 18, BE1 và FE3. FE4 và BE2 chạy riêng. Với `.env.example` mặc định, BE1 dùng `BE2_MODE=fake`.
+
+Nếu chưa có `.env`, sao chép `.env.example` thành `.env` bằng `Copy-Item .env.example .env` trong PowerShell hoặc `cp .env.example .env` trên Linux/macOS. Giữ nguyên cấu hình hiện có nếu đã tạo tệp này.
+
+```sh
+docker compose up -d --build
+docker compose logs -f be1
+```
+
+| Địa chỉ mặc định | Dịch vụ |
+| --- | --- |
+| [localhost](http://localhost) | Web quản trị FE3 |
+| [localhost/api/docs](http://localhost/api/docs) | Swagger BE1 qua Traefik |
+| [adminer.localhost](http://adminer.localhost) | Adminer, máy chủ `db`, tài khoản trong `.env` |
+| [localhost:8090](http://localhost:8090) | Bảng điều khiển Traefik |
+
+[compose.override.yml](compose.override.yml) tự nạp khi phát triển, mở cổng DB 5432, BE1 cổng 8000, Adminer và bảng điều khiển Traefik. Dùng `docker compose down` để dừng cụm và giữ volume dữ liệu.
 
 ## Kiểm thử và CI
 
-| Phần | Công cụ | Chạy tay | CI (GitHub Actions) |
-| --- | --- | --- | --- |
-| BE 1 | pytest + Ruff | `cd be1-thu-vien-in-an && uv run pytest` | `.github/workflows/be1.yml`: lint, kiểm migration khớp model, pytest trên PostgreSQL |
-| Cả cụm + giao diện | Docker Compose + Playwright | `docker compose --profile test run --rm playwright` | `.github/workflows/compose-playwright.yml`: build image, dựng cụm sau Traefik, chạy Playwright |
+**Dùng database kiểm thử riêng.** Bộ test backend có thể dựng lại schema. Playwright tạo và dọn dữ liệu mượn trả, thanh toán và 2FA. Kiểm tra `TEST_DATABASE_URL` cho backend và `PLAYWRIGHT_DATABASE_URL` cho web trước khi chạy. Không trỏ vào DB demo cần giữ hoặc DB đang sử dụng.
 
-Phiên bản thư viện được khóa (`uv.lock`, `package-lock.json`, tag image) nên máy này chạy được thì máy khác và CI cũng chạy được.
+| Thành phần | Lệnh trong thư mục tương ứng | GitHub Actions |
+| --- | --- | --- |
+| BE1 | `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run alembic check` | [be1.yml](.github/workflows/be1.yml) |
+| BE2 | `uv run pytest` | [be2.yml](.github/workflows/be2.yml) |
+| FE3 và FE4 | `npm run build`, `npm run test:e2e` | Xem README từng web để chuẩn bị môi trường |
+| FE3 qua Compose | `docker compose --profile test run --rm playwright` tại gốc repo | [compose-playwright.yml](.github/workflows/compose-playwright.yml) |
 
-## Khung thư mục dự án
+## Tài liệu từng thành phần
 
-Mỗi khối chia đúng 4 phần. Mã UC-xx khớp tài liệu Phân tích yêu cầu theo actor.
-BE 1 và FE 3 đã có code (FastAPI, React); các khối còn lại vẫn là khung, team tự chọn công nghệ.
-
-```
-be1-thu-vien-in-an/   BE 1 – Thư viện lõi và In ấn (FastAPI, chi tiết trong README của thư mục)
-  app/dinh_danh/     01 Định danh, phân quyền, 2FA nhân sự
-  app/thu_vien/      02 Thư viện
-  app/in_an/         03 In ấn
-  app/may_in_su_co/  04 Máy in, sự cố
-  tests/             pytest (unit + e2e)
-be2-vi-thanh-toan-ai/   BE 2 – Ví, Thanh toán và Trợ lý AI
-  01-bang-gia-vi-so-cai/
-    api/  domain/  data/  tests/
-  02-cong-thanh-toan/
-    api/  domain/  data/  tests/
-  03-tro-ly-ai/
-    api/  domain/  data/  tests/
-  04-ho-tro-van-hanh/
-    api/  domain/  data/  tests/
-fe1-android/   FE 1 – App Android (bạn đọc)
-  01-thu-vien/
-    screens/  components/  state/  services/
-  02-in-an/
-    screens/  components/  state/  services/
-  03-vi-tai-khoan/
-    screens/  components/  state/  services/
-  04-tro-ly-ai/
-    screens/  components/  state/  services/
-fe2-ios/   FE 2 – App iOS (bạn đọc)
-  01-thu-vien/
-    screens/  components/  state/  services/
-  02-in-an/
-    screens/  components/  state/  services/
-  03-vi-tai-khoan/
-    screens/  components/  state/  services/
-  04-tro-ly-ai/
-    screens/  components/  state/  services/
-fe3-web-quan-tri/   FE 3 – Web quản trị (React + Vite + TypeScript)
-  src/01-thu-vien/  src/02-in-an/  src/03-vi-tai-khoan/  src/04-tro-ly-ai/
-    screens/  components/  state/  services/
-  tests-e2e/        Playwright
-```
+| Backend | Web | Ứng dụng di động |
+| --- | --- | --- |
+| [BE1 · Thư viện và in ấn](be1-thu-vien-in-an/README.md) | [FE3 · Quản trị](fe3-web-quan-tri/README.md) | [FE1 · Android](fe1-android/README.md) |
+| [BE2 · Thanh toán và AI](be2-vi-thanh-toan-ai/README.md) | [FE4 · Bạn đọc](fe4-web-ban-doc/README.md) | [FE2 · iOS](fe2-ios/README.md) |

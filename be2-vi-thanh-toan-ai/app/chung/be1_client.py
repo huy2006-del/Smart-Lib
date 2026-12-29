@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -9,6 +10,8 @@ import httpx
 
 from app.core.config import settings
 from app.core.loi import AppError
+
+_TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
 
 
 class Be1Client:
@@ -36,24 +39,48 @@ class Be1Client:
             headers["Idempotency-Key"] = idempotency_key
         if request_id:
             headers["X-Request-Id"] = request_id
+
+        can_retry = method.upper() == "GET" or bool(idempotency_key)
+        max_attempts = 2 if can_retry else 1
+        r: httpx.Response | None = None
+
+        for attempt in range(max_attempts):
+            try:
+                r = httpx.request(
+                    method,
+                    self.base_url + path,
+                    json=body,
+                    params=params,
+                    headers=headers,
+                    timeout=self.timeout,
+                )
+            except httpx.TransportError as exc:
+                if attempt + 1 < max_attempts:
+                    if settings.ENVIRONMENT != "test":
+                        time.sleep(0.05)
+                    continue
+                raise AppError(503, "BE1_UNAVAILABLE", f"Không kết nối được BE 1: {exc}")
+            except httpx.HTTPError as exc:
+                raise AppError(503, "BE1_UNAVAILABLE", f"Không kết nối được BE 1: {exc}")
+
+            if r.status_code in _TRANSIENT_STATUS_CODES and attempt + 1 < max_attempts:
+                if settings.ENVIRONMENT != "test":
+                    time.sleep(0.05)
+                continue
+            break
+
+        assert r is not None
         try:
-            r = httpx.request(
-                method,
-                self.base_url + path,
-                json=body,
-                params=params,
-                headers=headers,
-                timeout=self.timeout,
-            )
-        except httpx.HTTPError as exc:
-            raise AppError(503, "BE1_UNAVAILABLE", f"Không kết nối được BE 1: {exc}")
-        data = r.json() if r.content else {}
+            data = r.json() if r.content else {}
+        except ValueError:
+            data = {}
         if r.status_code >= 400:
+            err_data = data if isinstance(data, dict) else {}
             raise AppError(
                 r.status_code,
-                str(data.get("code", "BE1_ERROR")),
-                str(data.get("message", f"BE 1 trả lỗi {r.status_code}")),
-                data.get("details"),
+                str(err_data.get("code", "BE1_ERROR")),
+                str(err_data.get("message", f"BE 1 trả lỗi {r.status_code}")),
+                err_data.get("details"),
             )
         return data
 

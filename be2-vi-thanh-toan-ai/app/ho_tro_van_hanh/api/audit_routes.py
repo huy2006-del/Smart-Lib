@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.encoders import jsonable_encoder
@@ -90,12 +90,21 @@ def tra_cuu_audit(
     )
 
 
-@router.get("/alerts", summary="UC-48 Cảnh báo bất thường (hoàn tiền đột biến, tự duyệt, sai MFA, callback lỗi)")
+@router.get(
+    "/alerts",
+    summary="UC-48 Cảnh báo bất thường (hoàn tiền, tự duyệt, sai MFA, callback lỗi, Agent/máy in)",
+)
 def canh_bao(
     _: AuthUser = can_vai_tro("ADMIN"),
     windowHours: int = Query(default=24, ge=1, le=720),
+    severity: Literal["HIGH", "MEDIUM", "LOW"] | None = None,
+    alertType: str | None = None,
 ) -> dict[str, Any]:
-    return audit_service.canh_bao_bat_thuong(window_hours=windowHours)
+    return audit_service.canh_bao_bat_thuong(
+        window_hours=windowHours,
+        severity=severity,
+        alert_type=alertType,
+    )
 
 
 @router.get("/{audit_id}", summary="Chi tiết một bản ghi audit_log (ADMIN + 2FA)")

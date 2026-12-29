@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { ArrowRight, ArrowUpRight, Bookmark, ArrowLeft, ChevronLeft, ChevronRight, Search, X, Orbit, LayoutGrid, Pause, Play, MousePointer2 } from 'lucide-react'
-import { books, categories, normalize, type Book } from './books'
+import { normalize, pageSize, useCatalog, useAvailability, type Book } from './books'
+import { phienHienTai } from '../chung/api'
 import { animate } from './orbit'
 import './folio.css'
 
 const admin = true
-const shelfKey = admin ? 'smartlib.folio.staff' : 'smartlib.folio.reader'
-
-function savedBooks(): number[] {
+function savedBooks(key: string): string[] {
   try {
-    const ids = JSON.parse(localStorage.getItem(shelfKey) ?? '[]')
-    return books.filter(b => Array.isArray(ids) && ids.includes(b.id)).map(b => b.id)
+    const ids = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(ids) ? ids.filter(id => typeof id === 'string' && /^[a-f0-9-]{36}$/i.test(id)) : []
   } catch { return [] }
 }
 
 function Cover({ book }: { book: Book }) {
-  return <img src={`/folio/${book.id}.webp`} alt="" draggable={false} style={{ backgroundColor: book.cover }} />
+  if (book.illustration) return <img src={book.illustration} alt="" draggable={false} />
+  return <span className="fo-catalog-cover" style={{backgroundColor:book.cover}}>
+    <small>SMART-LIB</small><strong>{book.title}</strong><small>{book.author}</small>
+  </span>
 }
 
 function Hardcover({ book }: { book: Book }) {
@@ -23,8 +25,8 @@ function Hardcover({ book }: { book: Book }) {
     <span className="fo-back" /><span className="fo-spine" />
     <span className="fo-edge" /><span className="fo-top" /><span className="fo-bottom" />
     <span className="fo-page">
-      <small>{categories[book.category]}</small><strong>{book.title}</strong>
-      <span>{book.note}</span><small>{book.author} · {book.year}</small>
+      <small>{book.category}</small><strong>{book.title}</strong>
+      <span>{book.note}</span><small>{book.author}{book.year && ' · ' + book.year}</small>
     </span>
     <span className="fo-lid"><span className="fo-front"><Cover book={book} /></span><span className="fo-inside" /></span>
   </span>
@@ -51,16 +53,19 @@ interface Props { children?: ReactNode; onBack?: () => void; autoLogin?: boolean
 export function Folio({ children, onBack, autoLogin = false }: Props) {
   const [login, setLogin] = useState(autoLogin)
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('')
+  const active = !!onBack
+  const shelfKey = (admin ? 'smartlib.folio.staff.' : 'smartlib.folio.reader.') + phienHienTai()?.user.id
+  const [page, setPage] = useState(1)
+  const [refresh, setRefresh] = useState(0)
+  const [onShelf, setOnShelf] = useState(false)
   const [menu, setMenu] = useState('')
   const [cursor, setCursor] = useState(0)
   const [grid, setGrid] = useState(false)
   const [paused, setPaused] = useState(false)
   const [shuffle, setShuffle] = useState(0)
   const [mini, setMini] = useState(1)
-  const [saved, setSaved] = useState(savedBooks)
+  const [saved, setSaved] = useState(() => savedBooks(shelfKey))
   const [selected, setSelected] = useState<Book | null>(null)
-  const [fromShelf, setFromShelf] = useState(false)
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState('')
   const [tip, setTip] = useState({ text: '', x: 0, y: 0 })
@@ -69,12 +74,16 @@ export function Folio({ children, onBack, autoLogin = false }: Props) {
   const shelf = useRef<HTMLButtonElement>(null)
   const timer = useRef(0)
   const term = normalize(query.trim())
-  const matches = books.filter(b => (!category || category === b.category) &&
-    normalize([b.title,b.author,b.category,categories[b.category]].join(' ')).includes(term))
-  const list = menu === 'shelf' ? books.filter(b => saved.includes(b.id)) : matches
+  const { books, total, loading, error } = useCatalog(active, query, page, onShelf ? saved : null, refresh)
+  const stock = useAvailability(selected?.id)
+  useEffect(() => {
+    const reload = () => setRefresh(n => n + 1)
+    window.addEventListener('focus', reload)
+    return () => window.removeEventListener('focus', reload)
+  }, [])
   const scene = useRef({ ids: [] as number[], grid, paused, shuffle, hidden: false })
   useEffect(() => {
-    scene.current = { ids: matches.map(b => b.id), grid, paused, shuffle, hidden: !!selected || login }
+    scene.current = { ids: books.map((_, i) => i), grid, paused, shuffle, hidden: !!selected || login }
   })
   const message = useCallback((text: string) => {
     setToast(text)
@@ -82,14 +91,15 @@ export function Folio({ children, onBack, autoLogin = false }: Props) {
     timer.current = window.setTimeout(() => setToast(''), 1800)
   }, [])
   useEffect(() => {
+    if (!books.length) return
     const stop = animate(stage.current!, scene, () => message('Sách đã về kệ'))
     return () => { stop(); clearTimeout(timer.current) }
-  }, [message])
+  }, [message, books])
   useEffect(() => {
-    if (paused || grid || login || selected || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (books.length < 2 || paused || grid || login || selected || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const id = setInterval(() => setMini(m => (m + 1) % books.length), 2600)
     return () => clearInterval(id)
-  }, [paused, grid, login, selected])
+  }, [paused, grid, login, selected, books.length])
   useEffect(() => {
     setOpen(false)
     if (!selected) return
@@ -97,14 +107,15 @@ export function Folio({ children, onBack, autoLogin = false }: Props) {
     return () => clearTimeout(id)
   }, [selected])
 
-  function show(b: Book, shelfMode = false) {
-    setFromShelf(shelfMode)
+  function show(b: Book) {
+    if (!active) { setLogin(true); return }
     setMenu('')
     setTip({ text: '', x: 0, y: 0 })
     setSelected(b)
   }
   function step(delta: number) {
-    const group = fromShelf ? books : matches
+    const group = books
+    if (!group.length) return
     const index = group.findIndex(b => b.id === selected?.id)
     setSelected(group[(index + delta + group.length) % group.length])
   }
@@ -130,14 +141,15 @@ export function Folio({ children, onBack, autoLogin = false }: Props) {
   function save(b: Book) {
     const remove = saved.includes(b.id)
     const next = remove ? saved.filter(id => id !== b.id) : [...saved,b.id]
+    if (onShelf && next.length <= (page - 1) * pageSize) setPage(Math.max(1, page - 1))
     setSaved(next)
     try { localStorage.setItem(shelfKey, JSON.stringify(next)) }
     catch { message('Chỉ lưu được trong phiên này') }
-    const target = shelf.current, cover = document.querySelector<HTMLImageElement>('.fo-preview img')
+    const target = shelf.current, cover = document.querySelector<HTMLElement>('.fo-preview .fo-catalog-cover')
     if (remove || !target || !cover || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const a = cover.getBoundingClientRect(), z = target.getBoundingClientRect()
-    const clone = cover.cloneNode() as HTMLImageElement
-    clone.className = 'fo-fly'
+    const clone = cover.cloneNode(true) as HTMLElement
+    clone.classList.add('fo-fly')
     clone.style.left = a.left + 'px'
     clone.style.top = a.top + 'px'
     cover.closest('dialog')?.append(clone)
@@ -155,45 +167,46 @@ export function Folio({ children, onBack, autoLogin = false }: Props) {
     onPointerDown={e => { if (!(e.target as Element).closest('.fo-finder,.fo-shelf')) setMenu('') }}>
     <div className="fo-bar" aria-hidden={login || !!selected}>
       <div className="fo-brand"><img className="uth-logo" src="/uth.png" alt="UTH" /><span>Smart-Lib<small>{admin ? 'Quản trị' : 'Bạn đọc'}</small></span></div>
-      <div className="fo-finder">
+      <div className="fo-finder" style={{visibility: active ? undefined : 'hidden'}}>
         <Search size={19} />
         <input ref={input} placeholder="Tìm sách, tác giả, chủ đề…" aria-label="Tìm trong bộ sưu tập"
           role="combobox" aria-expanded={menu === 'search'} aria-controls="fo-results"
-          aria-activedescendant={menu === 'search' && list[cursor] ? 'fo-' + cursor : undefined}
+          aria-activedescendant={menu === 'search' && books[cursor] ? 'fo-' + cursor : undefined}
           value={query} onFocus={() => setMenu('search')} onClick={() => setMenu('search')}
-          onChange={e => { setQuery(e.target.value); setMenu('search'); setCursor(0) }}
+          onChange={e => { setOnShelf(false); setPage(1); setQuery(e.target.value); setMenu('search'); setCursor(0) }}
           onKeyDown={e => {
             if (e.key === 'Tab') setMenu('')
-            if (e.key === 'Enter' && matches[cursor]) {
+            if (e.key === 'Enter' && books[cursor]) {
               e.preventDefault()
-              show(matches[cursor])
+              show(books[cursor])
             }
-            if (['ArrowDown','ArrowUp'].includes(e.key) && matches.length) {
+            if (['ArrowDown','ArrowUp'].includes(e.key) && books.length) {
               e.preventDefault()
               setMenu('search')
-              const n = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length
+              const n = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + books.length) % books.length
               setCursor(n)
               document.getElementById('fo-'+n)?.scrollIntoView({block:'nearest'})
             }
           }} />
-        {query ? <button aria-label="Xóa tìm kiếm" onClick={() => {setQuery(''); setCursor(0); setMenu('')}}><X size={16}/></button> : <kbd>/</kbd>}
+        {query ? <button aria-label="Xóa tìm kiếm" onClick={() => {setPage(1); setQuery(''); setCursor(0); setMenu('')}}><X size={16}/></button> : <kbd>/</kbd>}
       </div>
       <div className="fo-actions">
-        <button ref={shelf} className="fo-shelf" aria-label={'Kệ sách, ' + saved.length + ' cuốn'} aria-expanded={menu === 'shelf'}
-          onClick={() => setMenu(menu === 'shelf' ? '' : 'shelf')}><Bookmark size={18}/><span>Kệ sách</span> {saved.length}</button>
+        {active && <button ref={shelf} className="fo-shelf" aria-label={'Kệ sách, ' + saved.length + ' cuốn'} aria-pressed={onShelf}
+          title="Kệ riêng lưu trên thiết bị này"
+          onClick={() => {setOnShelf(!onShelf); setPage(1); setQuery(''); setMenu(''); setCursor(0)}}><Bookmark size={18}/><span>{onShelf ? 'Tất cả sách' : 'Kệ sách'}</span> {saved.length}</button>}
         <button className="fo-dark" onClick={() => {setMenu(''); if (onBack) onBack(); else setLogin(true)}}>
           {onBack ? <><ArrowLeft size={17}/> Trở lại</> : <>Đăng nhập <ArrowUpRight size={17}/></>}
         </button>
       </div>
-      {menu && <div id="fo-results" className={'fo-list ' + menu} role="listbox" aria-label={menu === 'shelf' ? 'Kệ sách' : 'Kết quả'}
+      {menu && <div id="fo-results" className={'fo-list ' + menu} role="listbox" aria-label={onShelf ? 'Kệ sách' : 'Kết quả'}
         onPointerDown={e => e.stopPropagation()}>
-        {!list.length && <p>{menu === 'shelf' ? 'Mở một cuốn sách rồi chọn “Lưu vào kệ”.' : 'Không tìm thấy sách phù hợp.'}</p>}
-        {list.map((b,i) => {
+        {!books.length && <p>{loading ? 'Đang tìm…' : error || 'Không tìm thấy sách phù hợp.'}</p>}
+        {books.map((b,i) => {
           const pos = menu === 'search' && term ? normalize(b.title).indexOf(term) : -1
           return <button role="option" id={'fo-'+i} aria-selected={menu === 'search' && cursor === i} key={b.id}
-            onClick={() => show(b, menu === 'shelf')}>
+            onClick={() => show(b)}>
             <Cover book={b}/><span>{pos < 0 ? b.title : <>{b.title.slice(0,pos)}<mark>{b.title.slice(pos,pos+term.length)}</mark>{b.title.slice(pos+term.length)}</>}
-              <small>{b.author} · {categories[b.category]}</small></span>
+              <small>{b.author} · {b.category}</small></span>
           </button>
         })}
       </div>}
@@ -203,26 +216,30 @@ export function Folio({ children, onBack, autoLogin = false }: Props) {
         {!grid && <>
           <h1>{admin ? 'Một thư viện,' : 'Mỗi cuốn sách,'}<br/>{admin ? 'ngàn' : 'một'}{' '}
             <button className="fo-mini" aria-label="Đảo sách" onClick={() => { setShuffle(n=>n+1); message('Đã đảo sách') }}>
-              <span key={mini}><Cover book={books[mini]}/></span>
+              {books.length > 0 ? <span key={mini}><Cover book={books[mini % books.length]}/></span> : '·'}
             </button>{' '}{admin ? 'kết nối.' : 'thế giới.'}
           </h1>
-          <p>Khám phá 12 cuốn sách về nghệ thuật thiết kế.</p>
+          {!active && <p>Đăng nhập để tra cứu sách và xem số bản còn tại từng cơ sở.</p>}
         </>}
-        <button className="fo-dark fo-cta" onClick={() => setGrid(!grid)}>
-          {grid ? 'Trở về quỹ đạo' : 'Xem bộ sưu tập'}<ArrowRight size={19}/>
+        {active && <p role="status">{loading ? 'Đang tải…' : error || (onShelf ? 'Kệ trên thiết bị · ' : 'Thư viện · ') + total + ' đầu sách'}</p>}
+        <button className="fo-dark fo-cta" onClick={() => {
+          if (!active) setLogin(true)
+          else if (error) setRefresh(n => n+1)
+          else setGrid(!grid)
+        }}>
+          {!active ? 'Vào thư viện' : error ? 'Thử lại' : grid ? 'Trở về quỹ đạo' : 'Xem bộ sưu tập'}<ArrowRight size={19}/>
         </button>
-        <div className="fo-chips">
-          {Object.entries(categories).map(([id,name]) => <button key={id} aria-pressed={category === id}
-            onClick={() => {setCategory(category === id ? '' : id);setCursor(0)}}>
-            {name} <small>{books.filter(b=>b.category===id).length}</small>
-          </button>)}
-        </div>
-        {!matches.length && <button className="fo-reset" onClick={()=>{setQuery('');setCategory('');setCursor(0)}}>Không có kết quả · Xóa bộ lọc</button>}
+        {active && (total > pageSize || page > 1) && <div className="fo-chips fo-pages">
+          <button aria-label="Trang trước" disabled={page <= 1} onClick={()=>{setPage(page-1); setCursor(0); setMenu('')}}><ChevronLeft/></button>
+          {page} / {Math.max(page, Math.ceil(total/pageSize))}
+          <button aria-label="Trang sau" disabled={page * pageSize >= total} onClick={()=>{setPage(page+1); setCursor(0); setMenu('')}}><ChevronRight/></button>
+        </div>}
+        {active && !loading && !error && !books.length && <button className="fo-reset" onClick={()=>{setQuery(''); setOnShelf(false);setPage(1);setCursor(0)}}>{onShelf ? 'Kệ trống · Xem danh mục' : 'Không có kết quả · Xóa bộ lọc'}</button>}
       </div>
       <div className="fo-stage" ref={stage}>
-        {books.map(b => <button key={b.id} className="fo-book" aria-label={b.title + ' — ' + b.author}
-          disabled={!matches.includes(b)} onClick={() => show(b)}
-          onPointerMove={e => {if(e.pointerType === 'mouse')setTip({text:e.buttons ? '' : b.title+' · '+b.author,x:e.clientX,y:e.clientY})}}
+        {books.map(b => <button key={b.id} className="fo-book" aria-label={active ? b.title + ' — ' + b.author : 'Mở thư viện'}
+          tabIndex={active ? 0 : -1} onClick={() => show(b)}
+          onPointerMove={e => {if(active && e.pointerType === 'mouse')setTip({text:e.buttons ? '' : b.title+' · '+b.author,x:e.clientX,y:e.clientY})}}
           onPointerLeave={()=>setTip({text:'',x:0,y:0})}>
           <Hardcover book={b}/>
         </button>)}
@@ -245,12 +262,22 @@ export function Folio({ children, onBack, autoLogin = false }: Props) {
           <Hardcover book={selected}/>
         </button>
         <article aria-live="polite">
-          <small>{categories[selected.category]} · {selected.year}</small>
+          <small>{selected.category}{selected.year && ' · ' + selected.year}</small>
           <h2>{selected.title}</h2>
           <p>{selected.author}</p>
-          <div>{selected.pages} trang · {selected.score}/5 điểm</div>
-          <p>{selected.note}</p>
-          <button className="fo-dark" onClick={()=>setOpen(!open)}>{open?'Xem bìa':'Đọc thử'}</button>
+          <p>{[selected.publisher, selected.isbn && 'ISBN ' + selected.isbn].filter(Boolean).join(' · ')}</p>
+          <div className="fo-stock">
+            {!stock.data ? stock.error || 'Đang tải tồn kho…' : <>
+              {!stock.data.availability.length && 'Chưa có bản sách.'}
+              {stock.data.availability.map(a => {
+                const codes = stock.data!.shelves.filter(s=>s.campus_id===a.campus_id && s.status==='AVAILABLE').map(s=>s.shelf_code).filter(Boolean)
+                return <section key={a.campus_id}><b>{a.name}</b> · Còn {a.available}/{a.total}
+                  {codes.length > 0 && ' · Kệ ' + [...new Set(codes)].join(', ')}</section>
+              })}
+              <section>Đang chờ đặt trước · {stock.data.waiting_reservations}</section>
+            </>}
+          </div>
+          {!admin && <button className="fo-dark" onClick={()=>{location.hash='/dat-truoc/' + selected.id; onBack?.()}}>Xem và đặt trước</button>}
           <button aria-pressed={!!marked} onClick={()=>save(selected)}><Bookmark size={17}/>{marked?'Đã lưu trên kệ':'Lưu vào kệ'}</button>
         </article>
       </div>

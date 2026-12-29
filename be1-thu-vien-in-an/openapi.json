@@ -369,7 +369,7 @@
         "tags": [
           "01 Định danh"
         ],
-        "summary": "UC-22 Xem và tải toàn bộ dữ liệu cá nhân BE 1 đang giữ",
+        "summary": "UC-22 Xem và tải toàn bộ dữ liệu cá nhân của BE 1 và BE 2",
         "operationId": "01-xuat",
         "responses": {
           "200": {

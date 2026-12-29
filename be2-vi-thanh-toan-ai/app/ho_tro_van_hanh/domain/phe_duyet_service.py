@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 from typing import Any
@@ -208,6 +209,26 @@ def _cap_nhat_ket_qua_thuc_thi(approval_id: str, status: str, error: str | None 
     return _dinh_dang_approval(row)
 
 
+def _goi_local_handler(
+    handler: Any,
+    approval: dict[str, Any],
+    reviewer_id: str,
+    request_id: str | None,
+) -> Any:
+    """Hỗ trợ cả chữ ký 3 tham số `(approval, reviewer_id, request_id)` lẫn 1 tham số `(approval)`."""
+    try:
+        params = list(inspect.signature(handler).parameters.values())
+    except (TypeError, ValueError):
+        return handler(approval, reviewer_id, request_id)
+    has_varargs = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params)
+    positional = [
+        p for p in params if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    if not has_varargs and len(positional) == 1:
+        return handler(approval)
+    return handler(approval, reviewer_id, request_id)
+
+
 def _thuc_thi_callback(
     approval: dict[str, Any],
     *,
@@ -237,7 +258,7 @@ def _thuc_thi_callback(
     idem_key = f"approval:{approval['id']}"
     try:
         if local_handler is not None:
-            local_handler(approval, reviewer_id, request_id)
+            _goi_local_handler(local_handler, approval, reviewer_id, request_id)
         elif is_sq07_be1:
             be1.record_print_job_refund(
                 str(payload["jobId"]),
@@ -390,26 +411,49 @@ def quyet_dinh_de_xuat(
 def thu_lai_thuc_thi(
     approval_id: str,
     *,
-    user: AuthUser,
+    user: AuthUser | None = None,
+    is_internal_service: bool = False,
     request_id: str | None = None,
     ip: str | None = None,
     client: Be1Client | None = None,
 ) -> dict[str, Any]:
-    row = db.one("SELECT * FROM approval_request WHERE id = CAST(:id AS uuid)", {"id": approval_id})
-    if not row:
-        raise AppError(404, "APPROVAL_NOT_FOUND", "Không tìm thấy yêu cầu phê duyệt")
-    item = _dinh_dang_approval(row)
-    if item["status"] != "APPROVED":
-        raise AppError(409, "APPROVAL_NOT_APPROVED", "Chỉ được thử chạy lại callback cho đề xuất đã APPROVED")
-    if item["executionStatus"] == "SUCCEEDED":
-        raise AppError(409, "APPROVAL_ALREADY_EXECUTED", "Callback của đề xuất này đã thực thi thành công trước đó")
-    return _thuc_thi_callback(
-        item,
-        reviewer_id=item["reviewerId"] or user.id,
-        request_id=request_id,
-        ip=ip,
-        client=client,
-    )
+    with db.atomic():
+        row = db.one("SELECT * FROM approval_request WHERE id = CAST(:id AS uuid) FOR UPDATE", {"id": approval_id})
+        if not row:
+            raise AppError(404, "APPROVAL_NOT_FOUND", "Không tìm thấy yêu cầu phê duyệt")
+        item = _dinh_dang_approval(row)
+
+        if not is_internal_service:
+            if not user or not vai_tro_duoc_duyet(user.role, item["actionType"]):
+                role_label = user.role if user else "UNKNOWN"
+                raise AppError(
+                    403,
+                    "FORBIDDEN",
+                    f"Vai trò {role_label} không có quyền thực thi lại loại {item['actionType']}",
+                )
+
+        if item["status"] != "APPROVED":
+            raise AppError(409, "APPROVAL_NOT_APPROVED", "Chỉ được thử chạy lại callback cho đề xuất đã APPROVED")
+        if item["executionStatus"] == "SUCCEEDED":
+            raise AppError(409, "ALREADY_EXECUTED", "Callback của đề xuất này đã thực thi thành công trước đó")
+
+    reviewer_id = item["reviewerId"] or (user.id if user else item["proposerId"])
+    result: dict[str, Any] | None = None
+
+    def _run() -> None:
+        nonlocal result
+        result = _thuc_thi_callback(
+            item,
+            reviewer_id=reviewer_id,
+            request_id=request_id,
+            ip=ip,
+            client=client,
+        )
+
+    if not db.with_job_lock(f"approval-exec:{approval_id}", _run):
+        raise AppError(409, "EXECUTION_IN_PROGRESS", "Callback của đề xuất này đang được thực thi")
+    assert result is not None
+    return result
 
 
 def huy_de_xuat(

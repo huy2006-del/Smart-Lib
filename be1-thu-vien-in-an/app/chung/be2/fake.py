@@ -49,6 +49,7 @@ class Be2Fake:
         self.refunds: list[dict[str, Any]] = []
         self.dispatched: list[dict[str, Any]] = []
         self.idem: dict[str, Any] = {}
+        self.anonymized: dict[str, tuple[str | None, str]] = {}
         self.audits: list[dict[str, Any]] = []
         # mã cơ sở → id, nạp lúc khởi động để máy mẫu trả đúng campus_id
         self.campus_ids: dict[str, str] = {}
@@ -189,6 +190,21 @@ class Be2Fake:
         self.idem[k] = {"dispatchRef": _id("dsp")}
         return self.idem[k]
 
+    def xuat_du_lieu(self, user_id: str) -> dict[str, Any]:
+        self._check()
+        return {
+            "userId": user_id,
+            "payments": [],
+            "refunds": [],
+            "priceSnapshots": [],
+            "chatSessions": [],
+            "supportTickets": [],
+        }
+
+    def an_danh(self, user_id: str, actor_id: str | None, reason: str) -> None:
+        self._check()
+        self.anonymized[user_id] = (actor_id, reason)
+
     def ghi_audit(
         self,
         *,
@@ -200,6 +216,7 @@ class Be2Fake:
         after: Any = None,
         ip: str | None = None,
     ) -> None:
+        self._check()
         self.audits.append(
             {
                 "actorId": actorId,

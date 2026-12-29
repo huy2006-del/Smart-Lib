@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { goi } from '../../chung/api'
 import { BaoKetQua, type KetQua, loiThanhChu, Nhan } from '../../chung/dung-chung'
 import { NOI_DUNG_DONG_Y } from '../services/noi-dung-dong-y'
 import { dongY, type HoSo } from '../services/tai-khoan'
@@ -9,6 +10,23 @@ export function DongYDuLieu({ hoSo, taiLaiHoSo, onDeSau }: { hoSo: HoSo; taiLaiH
   const [dangGui, setDangGui] = useState(false)
   const phienBan = hoSo.consent_version
   const noiDung = NOI_DUNG_DONG_Y[phienBan]
+
+  async function taiDuLieu() {
+    setDangGui(true)
+    setKq(null)
+    try {
+      const data = await goi<object>('/me/data-export')
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+      link.download = 'smart-lib-du-lieu-ca-nhan.json'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    } catch (e) {
+      setKq({ ok: false, chu: loiThanhChu(e) })
+    } finally {
+      setDangGui(false)
+    }
+  }
 
   async function dongYNgay() {
     setDangGui(true)
@@ -31,6 +49,7 @@ export function DongYDuLieu({ hoSo, taiLaiHoSo, onDeSau }: { hoSo: HoSo; taiLaiH
         {!hoSo.consent_required && <Nhan loai="success">Đã đồng ý</Nhan>}
       </div>
       <p className="muted">Phiên bản {phienBan}</p>
+      {!onDeSau && <button className="btn btn-secondary" disabled={dangGui} onClick={taiDuLieu}>Tải dữ liệu cá nhân (JSON)</button>}
 
       {noiDung ? (
         <div className="card dong-y">

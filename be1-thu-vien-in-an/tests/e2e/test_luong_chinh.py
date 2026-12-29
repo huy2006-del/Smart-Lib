@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from app.core.audit import gui_bu
 from app.core.config import settings
 from app.core.db import db
 from app.dinh_danh.domain import du_lieu_ca_nhan
@@ -84,6 +85,7 @@ def test_quan_tri_dat_lai_2fa(mt: MoiTruong) -> None:
     id = str(mot("SELECT id FROM app_user WHERE email = 'ketoan@truong.edu.vn'")["id"])
     kiem(mt.api(S["thu_thu"]).delete(f"/admin/staff/{id}/mfa"), 403)
     kiem(mt.api(S["quan_tri"]).delete(f"/admin/staff/{id}/mfa"), 200)
+    gui_bu()
     assert any(a["action"] == "MFA_RESET" and a["targetId"] == id for a in mt.be2.audits)
 
 

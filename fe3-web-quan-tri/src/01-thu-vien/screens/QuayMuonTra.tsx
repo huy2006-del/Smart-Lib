@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { goi, LoiApi, phienHienTai } from '../../chung/api'
 import { ChonCoSo, ngay, ngayGio, Nhan, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
 import { LY_DO_XUNG_DOT, XungDotOffline, type XungDotOfflineItem } from './XungDotOffline'
+import '../components/thu-vien.css'
 
 export interface BanDoc {
   id: string
@@ -627,10 +628,10 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
   }
 
   return (
-    <section>
+    <section className="tv-man">
       <div className="tieu-de">
         <h2>Quầy mượn / trả</h2>
-        <div className="hang" style={{ marginBottom: 0 }}>
+        <div className="tv-nhom-nut">
           <button type="button" aria-pressed={true} onClick={() => setTab('quay')}>
             Tại quầy
           </button>
@@ -933,7 +934,7 @@ export function QuayMuonTra({ laQuanTri }: { laQuanTri: boolean }) {
                   </td>
                   <td>{g.barcode}</td>
                   <td>
-                    <code className="nho">{g.client_txn_id}</code>
+                    <code className="nho tv-uuid">{g.client_txn_id}</code>
                   </td>
                 </tr>
               ))}

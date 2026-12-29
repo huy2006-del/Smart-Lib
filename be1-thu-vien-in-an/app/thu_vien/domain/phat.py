@@ -11,7 +11,7 @@ from typing import Any
 
 from app.chung.be2.client import Be2Error
 from app.chung.phu_thuoc import ctx
-from app.core.audit import ghi_audit
+from app.core.audit import cung_giao_dich, ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
 from app.core.config import settings
 from app.core.db import db
@@ -211,6 +211,7 @@ def gui_lai_phi() -> None:
     db.with_job_lock("bao-phi-ils", chay)
 
 
+@cung_giao_dich
 def mien(staff: AuthUser, fine_id: str, ly_do: str, ip: str | None) -> dict[str, Any] | None:
     f = db.one("SELECT * FROM fine WHERE id = :id", {"id": fine_id})
     if not f:
@@ -223,12 +224,11 @@ def mien(staff: AuthUser, fine_id: str, ly_do: str, ip: str | None) -> dict[str,
         "UPDATE fine SET status = 'WAIVED', note = :n, updated_at = now() WHERE id = :id AND status = 'UNPAID' RETURNING *",
         {"id": fine_id, "n": ly_do},
     )
-    ctx.be2.ghi_audit(
-        actorId=staff.id, action="FINE_WAIVE", targetType="FINE", targetId=str(fine_id), before=f, after=r, ip=ip
-    )
+    ghi_audit(actorId=staff.id, action="FINE_WAIVE", targetType="FINE", targetId=str(fine_id), before=f, after=r, ip=ip)
     return r
 
 
+@cung_giao_dich
 def bao_mat(
     staff: AuthUser, copy_id: str, loai: str, so_tien: int, ghi_chu: str, ip: str | None
 ) -> dict[str, Any] | None:
@@ -253,5 +253,5 @@ def bao_mat(
             {"l": loan["id"], "u": loan["user_id"], "t": loai, "a": so_tien, "n": ghi_chu},
             c,
         )
-    ctx.be2.ghi_audit(actorId=staff.id, action=f"COPY_{loai}", targetType="COPY", targetId=str(copy_id), after=r, ip=ip)
+    ghi_audit(actorId=staff.id, action=f"COPY_{loai}", targetType="COPY", targetId=str(copy_id), after=r, ip=ip)
     return r

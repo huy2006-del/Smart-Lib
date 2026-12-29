@@ -5,11 +5,11 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import select
 
-from app.chung.phu_thuoc import ctx
+from app.core.audit import cung_giao_dich, ghi_audit
 from app.core.bao_mat import AuthUser, co_quyen_co_so
-from app.core.db import db, engine
+from app.core.db import db
 from app.core.loi import AppError, khong_co_quyen, khong_tim_thay
 from app.thu_vien.data.models import Copy, Title
 
@@ -93,21 +93,21 @@ def ds_ban_sach(staff: AuthUser, title_id: str | None, barcode: str | None) -> l
     )
 
 
+@cung_giao_dich
 def tao_dau_sach(staff: AuthUser, d: dict[str, Any], ip: str | None) -> dict[str, Any]:
-    with Session(engine) as s:
+    with db.session() as s:
         t = Title(**{k: d[k] for k in COT_DAU_SACH if d.get(k) is not None})
         s.add(t)
         s.commit()
         s.refresh(t)
         out = t.model_dump()
-    ctx.be2.ghi_audit(
-        actorId=staff.id, action="TITLE_CREATE", targetType="TITLE", targetId=str(out["id"]), after=out, ip=ip
-    )
+    ghi_audit(actorId=staff.id, action="TITLE_CREATE", targetType="TITLE", targetId=str(out["id"]), after=out, ip=ip)
     return out
 
 
+@cung_giao_dich
 def sua_dau_sach(staff: AuthUser, id: str, d: dict[str, Any], ip: str | None) -> dict[str, Any]:
-    with Session(engine) as s:
+    with db.session() as s:
         t = s.get(Title, uuid.UUID(id))
         if not t:
             raise khong_tim_thay("đầu sách")
@@ -121,18 +121,19 @@ def sua_dau_sach(staff: AuthUser, id: str, d: dict[str, Any], ip: str | None) ->
         s.commit()
         s.refresh(t)
         after = t.model_dump()
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=staff.id, action="TITLE_UPDATE", targetType="TITLE", targetId=id, before=before, after=after, ip=ip
     )
     return after
 
 
+@cung_giao_dich
 def tao_ban_sach(
     staff: AuthUser, title_id: str, barcode: str, campus_id: str, shelf_code: str | None, ip: str | None
 ) -> dict[str, Any]:
     if not co_quyen_co_so(staff, campus_id):
         raise khong_co_quyen("Bạn không phụ trách cơ sở này")
-    with Session(engine) as s:
+    with db.session() as s:
         if s.exec(select(Copy.id).where(Copy.barcode == barcode)).first():
             raise AppError(409, "BARCODE_EXISTS", "Mã vạch đã tồn tại, mỗi bản sách phải có mã vạch riêng")
         cp = Copy(title_id=uuid.UUID(title_id), barcode=barcode, campus_id=uuid.UUID(campus_id), shelf_code=shelf_code)
@@ -140,14 +141,13 @@ def tao_ban_sach(
         s.commit()
         s.refresh(cp)
         out = cp.model_dump()
-    ctx.be2.ghi_audit(
-        actorId=staff.id, action="COPY_CREATE", targetType="COPY", targetId=str(out["id"]), after=out, ip=ip
-    )
+    ghi_audit(actorId=staff.id, action="COPY_CREATE", targetType="COPY", targetId=str(out["id"]), after=out, ip=ip)
     return out
 
 
+@cung_giao_dich
 def chuyen_ke(staff: AuthUser, copy_id: str, shelf_code: str, ip: str | None = None) -> dict[str, Any]:
-    with Session(engine) as s:
+    with db.session() as s:
         cp = s.get(Copy, uuid.UUID(copy_id))
         if not cp:
             raise khong_tim_thay("bản sách")
@@ -159,7 +159,7 @@ def chuyen_ke(staff: AuthUser, copy_id: str, shelf_code: str, ip: str | None = N
         s.commit()
         s.refresh(cp)
         after = cp.model_dump()
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=staff.id,
         action="COPY_MOVE_SHELF",
         targetType="COPY",
@@ -171,6 +171,7 @@ def chuyen_ke(staff: AuthUser, copy_id: str, shelf_code: str, ip: str | None = N
     return after
 
 
+@cung_giao_dich
 def nhap_hang_loat(staff: AuthUser, items: list[dict[str, Any]], dry_run: bool, ip: str | None) -> dict[str, Any]:
     """Nhập hàng loạt từ dữ liệu chuyển đổi (BRD 4.2: kiểm tra chất lượng dữ liệu trước khi chạy thật).
     dry_run = True chỉ trả báo cáo lỗi: mã vạch trùng trong file, trùng trong DB, mã cơ sở sai, thiếu tên."""
@@ -200,7 +201,7 @@ def nhap_hang_loat(staff: AuthUser, items: list[dict[str, Any]], dry_run: bool, 
         raise khong_co_quyen("Bạn không phụ trách cơ sở này")
     if dry_run or errors:
         return report
-    with Session(engine) as s:
+    with db.session() as s:
         for t in items:
             title = Title(**{k: t[k] for k in COT_DAU_SACH if t.get(k) is not None})
             s.add(title)
@@ -215,7 +216,7 @@ def nhap_hang_loat(staff: AuthUser, items: list[dict[str, Any]], dry_run: bool, 
                     )
                 )
         s.commit()
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=staff.id,
         action="CATALOG_IMPORT",
         targetType="CATALOG",

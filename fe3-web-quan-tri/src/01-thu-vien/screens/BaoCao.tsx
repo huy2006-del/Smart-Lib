@@ -2,17 +2,10 @@ import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { goi } from '../../chung/api'
 import { ngay, ngayIso, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
+import { type DuLieuBaoCaoCsv, NutXuatCsvBaoCao } from '../components/NutXuatCsvBaoCao'
+import '../components/thu-vien.css'
 
-interface BaoCaoTv {
-  loans: number
-  returns: number
-  app_loans: number
-  overdue_now: number
-  app_loan_rate_pct: number
-  daily: { date: string; loans: number }[]
-  top_titles: { id: string; name: string; loans: number }[]
-  fines: { unpaid: number; paid: number; waived: number }
-}
+type BaoCaoTv = DuLieuBaoCaoCsv
 
 /** Báo cáo thư viện theo khoảng ngày (BRD 11, phần BE 1). Doanh thu in ấn và đối soát tiền thuộc BE 2. */
 export function BaoCao({ laQuanTri }: { laQuanTri: boolean }) {
@@ -38,18 +31,26 @@ export function BaoCao({ laQuanTri }: { laQuanTri: boolean }) {
     taiLai()
   }, [taiLai])
 
+  const tenCoSo = campus ? coSo.ten(campus) : 'Toàn hệ thống'
+
   return (
-    <section>
-      <h2>Báo cáo thư viện</h2>
-      <div className="hang">
-        <select aria-label="Cơ sở báo cáo" value={campus} onChange={(e) => setCs(e.target.value)}>
-          {laQuanTri && <option value="">Toàn hệ thống</option>}
-          {coSo.ds.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+    <section className="tv-man">
+      <div className="tieu-de">
+        <h2>Báo cáo thư viện</h2>
+        <NutXuatCsvBaoCao bc={bc} tenCoSo={tenCoSo} tu={tu} den={den} />
+      </div>
+      <div className="tv-bao-cao-loc">
+        <label>
+          Cơ sở
+          <select aria-label="Cơ sở báo cáo" value={campus} onChange={(e) => setCs(e.target.value)}>
+            {laQuanTri && <option value="">Toàn hệ thống</option>}
+            {coSo.ds.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           Từ ngày <input type="date" value={tu} onChange={(e) => setTu(e.target.value)} />
         </label>
@@ -61,7 +62,7 @@ export function BaoCao({ laQuanTri }: { laQuanTri: boolean }) {
 
       {bc && (
         <>
-          <Bang aria-label="Tổng hợp" className="tong-hop">
+          <Bang aria-label="Tổng hợp" className="tong-hop tv-tong-hop">
             <tbody>
               <tr>
                 <th>Lượt mượn</th>

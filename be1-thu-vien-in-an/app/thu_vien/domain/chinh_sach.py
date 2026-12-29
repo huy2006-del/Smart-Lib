@@ -6,7 +6,7 @@ from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 
-from app.chung.phu_thuoc import ctx
+from app.core.audit import cung_giao_dich, ghi_audit
 from app.core.bao_mat import AuthUser
 from app.core.db import db
 from app.core.loi import AppError, khong_tim_thay
@@ -21,6 +21,7 @@ def ds(con_hieu_luc: bool) -> list[dict[str, Any]]:
     )
 
 
+@cung_giao_dich
 def tao(admin: AuthUser, d: dict[str, Any], ip: str | None) -> dict[str, Any] | None:
     if d.get("effective_to") is not None and str(d["effective_to"]) <= str(d["effective_from"]):
         raise AppError(422, "INVALID_DATE_RANGE", "Ngày kết thúc phải sau ngày bắt đầu")
@@ -41,12 +42,13 @@ def tao(admin: AuthUser, d: dict[str, Any], ip: str | None) -> dict[str, Any] | 
             )
         raise
     assert r
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=admin.id, action="LOAN_POLICY_CREATE", targetType="LOAN_POLICY", targetId=str(r["id"]), after=r, ip=ip
     )
     return r
 
 
+@cung_giao_dich
 def ket_thuc(admin: AuthUser, id: str, ngay: str, ip: str | None) -> dict[str, Any] | None:
     before = db.one("SELECT * FROM loan_policy WHERE id = :id", {"id": id})
     if not before:
@@ -56,7 +58,7 @@ def ket_thuc(admin: AuthUser, id: str, ngay: str, ip: str | None) -> dict[str, A
     r = db.one(
         "UPDATE loan_policy SET effective_to = CAST(:d AS date) WHERE id = :id RETURNING *", {"id": id, "d": ngay}
     )
-    ctx.be2.ghi_audit(
+    ghi_audit(
         actorId=admin.id, action="LOAN_POLICY_END", targetType="LOAN_POLICY", targetId=id, before=before, after=r, ip=ip
     )
     return r

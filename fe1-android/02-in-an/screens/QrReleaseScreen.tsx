@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Linking,
+    Platform,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -10,13 +12,22 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import {
+    CameraView,
+    useCameraPermissions,
+    type BarcodeScanningResult,
+} from "expo-camera";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
 import {
     useCurrentWifiCampus,
     useMyPrintJobs,
     useReleasePrintJobs,
 } from "../hooks/usePrinting";
-import { getPrintError, makeIdemKey } from "../services/printing.service";
+import {
+    getPrintError,
+    getSkipReasonText,
+    makeIdemKey,
+} from "../services/printing.service";
 import type { ReleaseJobsResponse } from "../types/printing";
 
 type Props = {
@@ -28,6 +39,7 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
     const wifiQuery = useCurrentWifiCampus();
     const jobsQuery = useMyPrintJobs("HELD");
     const releaseMutation = useReleasePrintJobs();
+    const [permission, requestPermission] = useCameraPermissions();
 
     const [qrCode, setQrCode] = useState("");
     const [showManualInput, setShowManualInput] = useState(false);
@@ -38,6 +50,12 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
     const [idemKey, setIdemKey] = useState("");
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [result, setResult] = useState<ReleaseJobsResponse | null>(null);
+    const [scannerPaused, setScannerPaused] = useState(false);
+    const [cameraMountError, setCameraMountError] = useState(false);
+
+    // chan quet trung ma va gui trung lenh khi camera doc lien tuc
+    const scanLockRef = useRef(false);
+    const lastScanRef = useRef<{ code: string; at: number } | null>(null);
 
     const heldJobs = jobsQuery.data ?? [];
 
@@ -51,16 +69,62 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
         );
     }
 
-    async function handleRelease() {
+    const activeJobs =
+        selectedIds.length > 0
+            ? heldJobs.filter((j) => selectedIds.includes(j.id))
+            : heldJobs;
+    const primaryJob = activeJobs[0];
+    const totalSheets = activeJobs.reduce(
+        (sum, j) => sum + j.sheets_planned,
+        0
+    );
+
+    const wifiConnected = Boolean(wifiQuery.data?.in_library_network);
+    const wifiCampusId = wifiQuery.data?.campus?.id ?? null;
+    const rawCampus = wifiQuery.data?.campus?.name ?? "Chưa xác định";
+    const campusLabel = wifiConnected ? rawCampus.split(" - ")[0] : "Ngoài mạng";
+
+    const hasCampusMismatch =
+        wifiConnected &&
+        Boolean(wifiCampusId) &&
+        activeJobs.length > 0 &&
+        activeJobs.every((j) => j.campus_id !== wifiCampusId);
+
+    async function submitReleaseCode(rawCode: string, fromScanner: boolean) {
         if (releaseMutation.isPending) return;
-        const trimmed = qrCode.trim();
+        const trimmed = rawCode.trim();
+
         if (!trimmed) {
             setShowManualInput(true);
-            setErrorMsg("Vui lòng nhập mã QR dán trên máy in");
+            setErrorMsg("Vui lòng nhập hoặc quét mã QR dán trên máy in.");
             return;
         }
         if (!trimmed.startsWith("SLP1.")) {
-            setErrorMsg("Mã QR máy in thư viện phải bắt đầu bằng SLP1.");
+            setErrorMsg(
+                "Mã QR không đúng định dạng máy in thư viện (phải bắt đầu bằng SLP1.)."
+            );
+            if (fromScanner) setScannerPaused(true);
+            return;
+        }
+        if (!wifiQuery.isPending && !wifiConnected) {
+            setErrorMsg(
+                "Bạn chưa kết nối Wi-Fi thư viện. Hãy kết nối Wi-Fi cơ sở đang đứng rồi thử lại."
+            );
+            if (fromScanner) setScannerPaused(true);
+            return;
+        }
+        if (!jobsQuery.isPending && activeJobs.length === 0) {
+            setErrorMsg(
+                "Bạn chưa có lệnh in nào sẵn sàng in (đã thanh toán hoặc miễn phí)."
+            );
+            if (fromScanner) setScannerPaused(true);
+            return;
+        }
+        if (hasCampusMismatch) {
+            setErrorMsg(
+                "Lệnh in đang chọn thuộc cơ sở khác với Wi-Fi thư viện hiện tại."
+            );
+            if (fromScanner) setScannerPaused(true);
             return;
         }
 
@@ -81,24 +145,50 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
             setResult(res);
             setSelectedIds([]);
             setIdemKey("");
+            setScannerPaused(true);
         } catch (err) {
             setErrorMsg(getPrintError(err));
+            if (fromScanner) setScannerPaused(true);
         }
     }
 
-    const activeJobs =
-        selectedIds.length > 0
-            ? heldJobs.filter((j) => selectedIds.includes(j.id))
-            : heldJobs;
-    const primaryJob = activeJobs[0];
-    const totalSheets = activeJobs.reduce(
-        (sum, j) => sum + j.sheets_planned,
-        0
-    );
+    function handleBarcodeScanned(scan: BarcodeScanningResult) {
+        if (scanLockRef.current || scannerPaused || releaseMutation.isPending) {
+            return;
+        }
+        const scannedCode = (scan.data ?? "").trim();
+        if (!scannedCode) return;
 
-    const wifiConnected = Boolean(wifiQuery.data?.in_library_network);
-    const rawCampus = wifiQuery.data?.campus?.name ?? "Cơ sở 1";
-    const campusLabel = rawCampus.split(" - ")[0];
+        const now = Date.now();
+        if (
+            lastScanRef.current &&
+            lastScanRef.current.code === scannedCode &&
+            now - lastScanRef.current.at < 3500
+        ) {
+            return;
+        }
+
+        scanLockRef.current = true;
+        lastScanRef.current = { code: scannedCode, at: now };
+        setQrCode(scannedCode);
+        setScannerPaused(true);
+
+        submitReleaseCode(scannedCode, true).finally(() => {
+            scanLockRef.current = false;
+        });
+    }
+
+    function handleResetScanner() {
+        scanLockRef.current = false;
+        setScannerPaused(false);
+        setErrorMsg(null);
+        setResult(null);
+    }
+
+    const canUseLiveCamera =
+        Platform.OS !== "web" &&
+        Boolean(permission?.granted) &&
+        !cameraMountError;
 
     return (
         <SafeAreaView style={styles.container}>
@@ -118,51 +208,136 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
                         <Text style={styles.title}>Quét QR máy in</Text>
                     </View>
 
-                    <Pressable
-                        onPress={() => setShowManualInput(true)}
-                        style={styles.scannerCard}
-                    >
-                        <View style={styles.printerPanelBg}>
-                            <View style={styles.printerPanelTop} />
-                            <View style={styles.printerPanelFront} />
-                        </View>
+                    <View style={styles.scannerCard}>
+                        {canUseLiveCamera ? (
+                            <CameraView
+                                style={styles.liveCamera}
+                                facing="back"
+                                barcodeScannerSettings={{
+                                    barcodeTypes: ["qr"],
+                                }}
+                                onBarcodeScanned={
+                                    scannerPaused
+                                        ? undefined
+                                        : handleBarcodeScanned
+                                }
+                                onMountError={() => setCameraMountError(true)}
+                            />
+                        ) : (
+                            <View style={styles.printerPanelBg}>
+                                <View style={styles.printerPanelTop} />
+                                <View style={styles.printerPanelFront} />
+                            </View>
+                        )}
 
-                        <View style={styles.finderFrame}>
-                            <View style={[styles.corner, styles.cornerTL]} />
-                            <View style={[styles.corner, styles.cornerTR]} />
-                            <View style={[styles.corner, styles.cornerBL]} />
-                            <View style={[styles.corner, styles.cornerBR]} />
+                        <View
+                            style={styles.finderOverlay}
+                            pointerEvents="box-none"
+                        >
+                            <View style={styles.finderFrame}>
+                                <View style={[styles.corner, styles.cornerTL]} />
+                                <View style={[styles.corner, styles.cornerTR]} />
+                                <View style={[styles.corner, styles.cornerBL]} />
+                                <View style={[styles.corner, styles.cornerBR]} />
 
-                            <View style={styles.qrSticker}>
-                                <View style={styles.stickerTopRow}>
+                                {!canUseLiveCamera && Platform.OS === "web" && (
+                                    <Pressable
+                                        onPress={() =>
+                                            setShowManualInput(true)
+                                        }
+                                        style={styles.qrSticker}
+                                    >
+                                        <View style={styles.stickerTopRow}>
+                                            <Ionicons
+                                                name="paper-plane"
+                                                size={12}
+                                                color={colors.primary}
+                                            />
+                                            <Text style={styles.stickerBrand}>
+                                                Smart-Lib UTH
+                                            </Text>
+                                        </View>
+                                        <Ionicons
+                                            name="qr-code"
+                                            size={84}
+                                            color={colors.text}
+                                        />
+                                        <View style={styles.stickerBottomBand}>
+                                            <Text style={styles.stickerHint}>
+                                                Quét để in
+                                            </Text>
+                                        </View>
+                                    </Pressable>
+                                )}
+
+                                {!canUseLiveCamera && Platform.OS !== "web" && (
+                                    <View style={styles.permissionOverlay}>
+                                        <Ionicons
+                                            name="camera-outline"
+                                            size={30}
+                                            color={colors.surface}
+                                        />
+                                        <Text style={styles.permText}>
+                                            {cameraMountError
+                                                ? "Không mở được camera"
+                                                : permission?.canAskAgain ===
+                                                  false
+                                                ? "Quyền camera đang tắt"
+                                                : "Cần quyền camera để quét QR"}
+                                        </Text>
+                                        {permission?.canAskAgain === false ? (
+                                            <Pressable
+                                                onPress={() =>
+                                                    Linking.openSettings()
+                                                }
+                                                style={styles.permBtn}
+                                            >
+                                                <Text style={styles.permBtnText}>
+                                                    Mở cài đặt
+                                                </Text>
+                                            </Pressable>
+                                        ) : (
+                                            <Pressable
+                                                onPress={() =>
+                                                    requestPermission()
+                                                }
+                                                style={styles.permBtn}
+                                            >
+                                                <Text style={styles.permBtnText}>
+                                                    Cho phép camera
+                                                </Text>
+                                            </Pressable>
+                                        )}
+                                    </View>
+                                )}
+                            </View>
+
+                            {canUseLiveCamera && scannerPaused && (
+                                <Pressable
+                                    onPress={handleResetScanner}
+                                    style={styles.rescanPill}
+                                >
                                     <Ionicons
-                                        name="paper-plane"
-                                        size={12}
+                                        name="refresh"
+                                        size={14}
                                         color={colors.primary}
                                     />
-                                    <Text style={styles.stickerBrand}>
-                                        Smart-Lib UTH
+                                    <Text style={styles.rescanText}>
+                                        Quét mã khác
                                     </Text>
-                                </View>
-                                <Ionicons
-                                    name="qr-code"
-                                    size={84}
-                                    color={colors.text}
-                                />
-                                <View style={styles.stickerBottomBand}>
-                                    <Text style={styles.stickerHint}>
-                                        Quét để in
-                                    </Text>
-                                </View>
-                            </View>
+                                </Pressable>
+                            )}
                         </View>
-                    </Pressable>
+                    </View>
 
                     <Text style={styles.promptTitle}>
                         Đưa mã QR trên máy in vào khung
                     </Text>
 
-                    <View style={styles.wifiPill}>
+                    <Pressable
+                        onPress={() => wifiQuery.refetch()}
+                        style={styles.wifiPill}
+                    >
                         {wifiQuery.isPending ? (
                             <ActivityIndicator
                                 size="small"
@@ -203,7 +378,14 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
                                 </View>
                             </>
                         )}
-                    </View>
+                    </Pressable>
+
+                    {hasCampusMismatch && (
+                        <Text style={styles.warnText}>
+                            Lưu ý: Lệnh đang chọn thuộc cơ sở khác với Wi-Fi thư
+                            viện hiện tại.
+                        </Text>
+                    )}
 
                     <View style={styles.jobSelectCard}>
                         <Pressable
@@ -303,7 +485,9 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
                                 style={styles.manualInput}
                             />
                             <Pressable
-                                onPress={handleRelease}
+                                onPress={() =>
+                                    submitReleaseCode(qrCode, false)
+                                }
                                 disabled={releaseMutation.isPending}
                                 style={({ pressed }) => [
                                     styles.manualSubmitBtn,
@@ -327,7 +511,9 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
                     )}
 
                     {errorMsg ? (
-                        <Text style={styles.errorText}>{errorMsg}</Text>
+                        <View style={styles.errorWrap}>
+                            <Text style={styles.errorText}>{errorMsg}</Text>
+                        </View>
                     ) : result ? (
                         <View style={styles.resultBox}>
                             <Text style={styles.resultTitle}>
@@ -340,19 +526,20 @@ export default function QrReleaseScreen({ preselectedJobId, onBack }: Props) {
                             ))}
                             {result.skipped.map((item) => (
                                 <Text key={item.id} style={styles.errorText}>
-                                    • Bỏ qua #{item.code}: {item.reason}
+                                    • Bỏ qua #{item.code}:{" "}
+                                    {getSkipReasonText(item.reason)}
                                 </Text>
                             ))}
                         </View>
-                    ) : (
-                        <Pressable
-                            onPress={() => setShowManualInput((v) => !v)}
-                        >
-                            <Text style={styles.footerHint}>
-                                Quét mã để bắt đầu in
-                            </Text>
-                        </Pressable>
-                    )}
+                    ) : null}
+
+                    <Pressable onPress={() => setShowManualInput((v) => !v)}>
+                        <Text style={styles.footerHint}>
+                            {showManualInput
+                                ? "Ẩn nhập mã QR thủ công"
+                                : "Quét mã để bắt đầu in · Hoặc nhập mã thủ công"}
+                        </Text>
+                    </Pressable>
 
                     <Pressable
                         onPress={onBack}
@@ -407,6 +594,13 @@ const styles = StyleSheet.create({
         overflow: "hidden",
         position: "relative",
     },
+    liveCamera: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+    },
     printerPanelBg: {
         position: "absolute",
         top: 0,
@@ -429,6 +623,16 @@ const styles = StyleSheet.create({
         backgroundColor: `${colors.surface}22`,
         borderTopLeftRadius: 14,
         borderTopRightRadius: 14,
+    },
+    finderOverlay: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
     },
     finderFrame: {
         width: 210,
@@ -502,6 +706,43 @@ const styles = StyleSheet.create({
         fontWeight: "700",
         color: colors.primary,
     },
+    permissionOverlay: {
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 14,
+        gap: 8,
+    },
+    permText: {
+        fontSize: fontSize.xs,
+        color: colors.surface,
+        textAlign: "center",
+        fontWeight: "600",
+    },
+    permBtn: {
+        backgroundColor: colors.surface,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: radius.full,
+    },
+    permBtnText: {
+        fontSize: fontSize.xs,
+        fontWeight: "700",
+        color: colors.primary,
+    },
+    rescanPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        backgroundColor: colors.surface,
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        borderRadius: radius.full,
+    },
+    rescanText: {
+        fontSize: fontSize.xs,
+        fontWeight: "700",
+        color: colors.primary,
+    },
     promptTitle: {
         fontSize: fontSize.lg,
         fontWeight: "700",
@@ -549,6 +790,11 @@ const styles = StyleSheet.create({
         fontSize: fontSize.xs,
         fontWeight: "600",
         color: colors.primary,
+    },
+    warnText: {
+        fontSize: fontSize.xs,
+        color: colors.warning,
+        textAlign: "center",
     },
     jobSelectCard: {
         backgroundColor: colors.surface,
@@ -652,6 +898,11 @@ const styles = StyleSheet.create({
     resultOk: {
         fontSize: fontSize.xs,
         color: colors.success,
+    },
+    errorWrap: {
+        backgroundColor: `${colors.error}12`,
+        borderRadius: radius.sm,
+        padding: spacing.sm,
     },
     errorText: {
         fontSize: fontSize.xs,

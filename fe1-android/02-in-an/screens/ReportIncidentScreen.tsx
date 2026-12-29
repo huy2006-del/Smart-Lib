@@ -131,8 +131,18 @@ export default function ReportIncidentScreen({
                                 </Text>
                             </View>
                             <Text style={styles.successSub}>
-                                Mã phiếu: {receipt.ticket_code} · Đã chuyển tới
-                                bộ phận hỗ trợ thư viện.
+                                Mã phiếu: {receipt.ticket_code} · Trạng thái:{" "}
+                                {receipt.status === "OPEN"
+                                    ? "Đang tiếp nhận"
+                                    : receipt.status}{" "}
+                                (Hỗ trợ tầng {receipt.level})
+                            </Text>
+                            <Text style={styles.infoLabel}>
+                                Mã hệ thống: {receipt.ticket_id}
+                            </Text>
+                            <Text style={styles.infoLabel}>
+                                Thời gian tạo:{" "}
+                                {new Date(receipt.occurred_at).toLocaleString()}
                             </Text>
                             <Pressable
                                 onPress={onBack}

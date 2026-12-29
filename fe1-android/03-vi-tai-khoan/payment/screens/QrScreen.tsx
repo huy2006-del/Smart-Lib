@@ -6,9 +6,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { env } from "../../../src/shared/config/env";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
-import { colors } from "../components/palette";
+import { colors } from "../../../src/shared/theme";
 import { Button, ErrorCard, Loading, methodName, money, Page, styles } from "../components/ui";
-import { useRefreshPayment } from "../hooks/usePayment";
+import { usePaymentUser, useRefreshPayment } from "../hooks/usePayment";
 import { checkPaid, expirePayment, finishMockPayment, startPayment } from "../services/payment.service";
 import type { Bill, Method, TxStatus } from "../types/payment";
 
@@ -23,9 +23,10 @@ const corners = [
 
 export default function QrScreen({ bill, method, onBack, onDone }: Props) {
     const refresh = useRefreshPayment();
+    const userId = usePaymentUser();
     const [now, setNow] = useState(() => Date.now());
     const payment = useQuery({
-        queryKey: ["qr", bill.id, method],
+        queryKey: ["qr", userId, bill.id, method],
         queryFn: () => startPayment(bill, method),
         staleTime: 0,
         gcTime: 0,
@@ -43,7 +44,17 @@ export default function QrScreen({ bill, method, onBack, onDone }: Props) {
         refresh();
         if (status !== "PENDING") onDone(status);
     };
-    const check = useMutation({ mutationFn: () => checkPaid(bill), onSuccess: finish });
+    // Chỉ mode api mới hỏi server mỗi 5 giây; rời màn hình thì tự dừng
+    const check = useQuery({
+        queryKey: ["qr-status", userId, bill.id, info?.payment_ref],
+        queryFn: () => checkPaid(bill),
+        enabled: env.dataMode === "api" && !!info,
+        refetchInterval: 5000,
+        gcTime: 0,
+    });
+    useEffect(() => {
+        if (check.data === "SUCCESS") finish("SUCCESS");
+    }, [check.data]);
     const simulate = useMutation({
         mutationFn: (status: "SUCCESS" | "FAILED") => finishMockPayment(bill, info!.payment_ref, status),
         onSuccess: finish,
@@ -72,7 +83,7 @@ export default function QrScreen({ bill, method, onBack, onDone }: Props) {
             ) : (
                 <>
                     <View style={[styles.card, styles.center, { paddingVertical: 20, gap: 12 }]}>
-                        <View style={[styles.status, { backgroundColor: colors.warningBg, paddingHorizontal: 14, paddingVertical: 8 }]}>
+                        <View style={[styles.status, { backgroundColor: colors.surfaceSecondary, paddingHorizontal: 14, paddingVertical: 8 }]}>
                             <Ionicons name="time-outline" size={18} color={colors.warning} />
                             <Text style={{ color: colors.warning, fontWeight: "700" }}>Đang chờ thanh toán</Text>
                         </View>
@@ -87,14 +98,19 @@ export default function QrScreen({ bill, method, onBack, onDone }: Props) {
                             </View>
                         ) : null}
                         {env.dataMode === "mock" && <Text style={[styles.status, styles.muted, { backgroundColor: colors.border }]}>QR mẫu, không dùng để chuyển tiền</Text>}
-                        <View style={[styles.status, { backgroundColor: colors.cream, paddingHorizontal: 16, paddingVertical: 10 }]}>
+                        <View style={[styles.status, { backgroundColor: colors.surfaceSecondary, paddingHorizontal: 16, paddingVertical: 10 }]}>
                             <Text style={{ color: colors.accent, fontWeight: "700" }}>Mã hết hạn sau {clock}</Text>
                         </View>
                         <Text style={styles.muted}>{method === "VIETQR" ? "Mở ứng dụng ngân hàng để quét mã" : "Mở ví MoMo để quét mã"}</Text>
                     </View>
-                    {check.isError && <ErrorCard error={check.error} onRetry={() => check.mutate()} />}
+                    {check.isError && <ErrorCard error={check.error} onRetry={() => check.refetch()} />}
                     {url && <Button title="Mở trang thanh toán" onPress={() => Linking.openURL(url)} />}
-                    <Button title="Kiểm tra trạng thái" outline loading={check.isPending} onPress={() => check.mutate()} />
+                    {env.dataMode === "api" && (
+                        <>
+                            <Button title="Kiểm tra trạng thái" outline loading={check.isFetching} onPress={() => check.refetch()} />
+                            <Button title="Tải lại mã QR" outline loading={payment.isFetching} onPress={() => payment.refetch()} />
+                        </>
+                    )}
                     <Pressable accessibilityRole="button" onPress={onBack}>
                         <Text style={styles.link}>Hủy thanh toán</Text>
                     </Pressable>

@@ -1,5 +1,5 @@
 import { env } from "../../../src/shared/config/env";
-import { mockStore } from "../mocks/payment.mock";
+import { mockStore } from "./session";
 import type { Notice } from "../types/payment";
 
 function requireMock() {
@@ -10,10 +10,10 @@ function requireMock() {
 
 export async function getNotices(): Promise<Notice[]> {
     requireMock();
-    return [...mockStore.notices];
+    return [...mockStore().notices];
 }
 
 export async function markRead(id: string) {
     requireMock();
-    mockStore.notices = mockStore.notices.map((n) => (n.id === id ? { ...n, read: true } : n));
+    mockStore().notices = mockStore().notices.map((n) => (n.id === id ? { ...n, read: true } : n));
 }

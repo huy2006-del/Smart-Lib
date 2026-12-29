@@ -1,20 +1,10 @@
-import { Bang } from '../../chung/Bang'
+import { Pencil } from 'lucide-react'
 import { useState } from 'react'
-import { goi } from '../../chung/api'
+import { Bang } from '../../chung/Bang'
+import { goi, phienHienTai } from '../../chung/api'
 import { Nhan, ThongBao, tien, useCoSo, useThaoTac } from '../../chung/dung-chung'
-
-interface DauSach {
-  id: string
-  name: string
-  authors: string | null
-  isbn: string | null
-  publisher: string | null
-  pub_year: number | null
-  subject: string | null
-  material_type: string | null
-  available_copies: number
-  total_copies: number
-}
+import { type DauSach, FormDauSach, LOAI_TAI_LIEU } from '../components/FormDauSach'
+import '../components/thu-vien.css'
 
 interface BanSach {
   id: string
@@ -32,28 +22,30 @@ const TRANG_THAI_BAN: Record<BanSach['status'], [string, 'tot' | 'xau' | 'cho' |
   LOST: ['Mất', 'xau'],
 }
 
-const LOAI: Record<string, string> = { BOOK: 'Sách', THESIS: 'Luận văn', RARE: 'Sách quý' }
-
-const TRONG = { isbn: '', name: '', authors: '', publisher: '', pub_year: '', subject: '', material_type: 'BOOK' }
-
-/** UC-04, UC-30 Danh mục: tra cứu, thêm đầu sách, thêm bản sách (mã vạch), chuyển kệ, báo mất/hỏng; quản trị nhập hàng loạt. */
+/** UC-04, UC-30 Danh mục: tra cứu, thêm/sửa đầu sách, thêm bản sách (mã vạch), chuyển kệ, báo mất/hỏng; quản trị nhập hàng loạt. */
 export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
   const coSo = useCoSo()
   const t = useThaoTac()
+  const vaiTro = phienHienTai()?.role
+  const duocSua = laQuanTri || vaiTro === 'LIBRARIAN'
   const [q, setQ] = useState('')
   const [ds, setDs] = useState<DauSach[] | null>(null)
   const [mo, setMo] = useState<DauSach | null>(null)
   const [ban, setBan] = useState<BanSach[]>([])
-  const [moi, setMoi] = useState<typeof TRONG | null>(null)
+  const [moThem, setMoThem] = useState(false)
+  const [dangSua, setDangSua] = useState<DauSach | null>(null)
+  const [thongBaoDauSach, setThongBaoDauSach] = useState<string | null>(null)
   const [banMoi, setBanMoi] = useState({ barcode: '', shelf_code: '' })
 
   async function tim() {
+    setThongBaoDauSach(null)
     const r = await t.lam(() => goi<{ items: DauSach[] }>(`/titles?q=${encodeURIComponent(q)}&size=50`))
     if (r) setDs(r.items)
   }
 
   async function moBan(d: DauSach) {
     if (mo?.id === d.id) return setMo(null)
+    setThongBaoDauSach(null)
     const r = await t.lam(() => goi<BanSach[]>(`/admin/copies?title_id=${d.id}`))
     if (r) {
       setMo(d)
@@ -65,73 +57,57 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
     if (mo) setBan(await goi<BanSach[]>(`/admin/copies?title_id=${mo.id}`))
   }
 
+  function moFormSua(d: DauSach) {
+    setThongBaoDauSach(null)
+    setMoThem(false)
+    setDangSua((cu) => (cu?.id === d.id ? null : d))
+  }
+
   return (
-    <section>
+    <section className="tv-man">
       <div className="tieu-de">
         <h2>Danh mục sách</h2>
-        <button className="phu" onClick={() => setMoi(moi ? null : { ...TRONG })}>
+        <button
+          type="button"
+          className="phu"
+          onClick={() => {
+            setThongBaoDauSach(null)
+            setDangSua(null)
+            setMoThem((x) => !x)
+          }}
+        >
           Thêm đầu sách
         </button>
       </div>
 
-      {moi && (
-        <form
-          className="o luoi-form"
-          aria-label="Đầu sách mới"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            const body = {
-              ...Object.fromEntries(Object.entries(moi).filter(([, v]) => v !== '')),
-              pub_year: moi.pub_year ? Number(moi.pub_year) : undefined,
-            }
-            const r = await t.lam(
-              () => goi<DauSach>('/admin/titles', { method: 'POST', body }),
-              (x) => `Đã thêm đầu sách “${x.name}”. Thêm bản sách (mã vạch) để bạn đọc mượn được.`,
-            )
-            if (r) {
-              setMoi(null)
-              setQ(r.name)
-              const k = await goi<{ items: DauSach[] }>(`/titles?q=${encodeURIComponent(r.name)}`)
-              setDs(k.items)
-              const d = k.items.find((x) => x.id === r.id)
-              if (d) await moBan(d)
-            }
+      {moThem && (
+        <FormDauSach
+          cheDo="them"
+          onHuy={() => setMoThem(false)}
+          onThanhCong={async (r) => {
+            setMoThem(false)
+            setThongBaoDauSach(`Đã thêm đầu sách “${r.name}”. Thêm bản sách (mã vạch) để bạn đọc mượn được.`)
+            setQ(r.name)
+            const k = await goi<{ items: DauSach[] }>(`/titles?q=${encodeURIComponent(r.name)}`)
+            setDs(k.items)
+            const d = k.items.find((x) => x.id === r.id)
+            if (d) await moBan(d)
           }}
-        >
-          {(
-            [
-              ['name', 'Tên sách'],
-              ['authors', 'Tác giả'],
-              ['isbn', 'ISBN'],
-              ['publisher', 'Nhà xuất bản'],
-              ['pub_year', 'Năm xuất bản'],
-              ['subject', 'Chủ đề'],
-            ] as const
-          ).map(([k, nhan]) => (
-            <label key={k}>
-              {nhan}
-              <input
-                value={moi[k]}
-                onChange={(e) => setMoi({ ...moi, [k]: e.target.value })}
-                required={k === 'name'}
-                type={k === 'pub_year' ? 'number' : 'text'}
-              />
-            </label>
-          ))}
-          <label>
-            Loại tài liệu
-            <select value={moi.material_type} onChange={(e) => setMoi({ ...moi, material_type: e.target.value })}>
-              {Object.entries(LOAI).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div>
-            <button type="submit">Lưu đầu sách</button>
-          </div>
-        </form>
+        />
+      )}
+
+      {dangSua && (
+        <FormDauSach
+          cheDo="sua"
+          dauSach={dangSua}
+          onHuy={() => setDangSua(null)}
+          onThanhCong={(daSua) => {
+            setDangSua(null)
+            setDs((cu) => (cu ? cu.map((x) => (x.id === daSua.id ? { ...x, ...daSua } : x)) : cu))
+            setMo((cu) => (cu && cu.id === daSua.id ? { ...cu, ...daSua } : cu))
+            setThongBaoDauSach(`Đã cập nhật đầu sách “${daSua.name}”`)
+          }}
+        />
       )}
 
       <form
@@ -150,6 +126,11 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
         <button type="submit">Tìm</button>
       </form>
       <ThongBao t={t} />
+      {thongBaoDauSach && !t.loi && !t.xong && (
+        <p role="status" className="xong">
+          {thongBaoDauSach}
+        </p>
+      )}
 
       {ds && (
         <Bang aria-label="Đầu sách">
@@ -164,15 +145,23 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
           </thead>
           <tbody>
             {ds.map((d) => (
-              <tr key={d.id} aria-selected={mo?.id === d.id}>
+              <tr key={d.id} aria-selected={mo?.id === d.id || dangSua?.id === d.id}>
                 <td className="ten-sach">
-                  <button className="lien-ket" onClick={() => moBan(d)}>
-                    {d.name}
-                  </button>
+                  <div className="tv-ten-va-sua">
+                    <button type="button" className="lien-ket" onClick={() => moBan(d)}>
+                      {d.name}
+                    </button>
+                    {duocSua && (
+                      <button type="button" className="phu nho" onClick={() => moFormSua(d)}>
+                        <Pencil size={14} aria-hidden="true" />
+                        Sửa
+                      </button>
+                    )}
+                  </div>
                 </td>
                 <td>{d.authors}</td>
                 <td>{d.isbn}</td>
-                <td>{LOAI[d.material_type ?? ''] ?? d.material_type}</td>
+                <td>{LOAI_TAI_LIEU[d.material_type ?? ''] ?? d.material_type}</td>
                 <td className="so">
                   {d.available_copies} / {d.total_copies}
                 </td>
@@ -191,9 +180,17 @@ export function DanhMucSach({ laQuanTri }: { laQuanTri: boolean }) {
 
       {mo && (
         <div className="o" data-testid="ban-sach">
-          <h3>
-            Bản sách của <span className="ten-sach">{mo.name}</span>
-          </h3>
+          <div className="tieu-de">
+            <h3>
+              Bản sách của <span className="ten-sach">{mo.name}</span>
+            </h3>
+            {duocSua && (
+              <button type="button" className="phu" onClick={() => moFormSua(mo)}>
+                <Pencil size={14} aria-hidden="true" />
+                Sửa đầu sách
+              </button>
+            )}
+          </div>
           <form
             className="hang"
             onSubmit={async (e) => {
@@ -274,7 +271,7 @@ function DongBanSach({ b, t, onDoi }: { b: BanSach; t: ReturnType<typeof useThao
         <td>{b.campus_code}</td>
         <td>
           <form
-            className="gon"
+            className="gon tv-form-gon"
             onSubmit={async (e) => {
               e.preventDefault()
               const r = await t.lam(

@@ -2,6 +2,7 @@ import { Bang } from '../../chung/Bang'
 import { useCallback, useEffect, useState } from 'react'
 import { goi } from '../../chung/api'
 import { ngay, ngayIso, ThongBao, tien, useThaoTac } from '../../chung/dung-chung'
+import '../components/thu-vien.css'
 
 interface ChinhSach {
   id: string
@@ -49,7 +50,7 @@ export function ChinhSachMuon({ laQuanTri }: { laQuanTri: boolean }) {
   }, [taiLai])
 
   return (
-    <section>
+    <section className="tv-man">
       <div className="tieu-de">
         <h2>Chính sách mượn</h2>
         {laQuanTri && (

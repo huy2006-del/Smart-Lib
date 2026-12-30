@@ -48,3 +48,9 @@ UC02 uses an in-memory mock and has NO Backend connection or persistent consent 
 - npm audit: three moderate findings in `expo -> @expo/fingerprint -> minimatch`. Do not apply the suggested force fix: it proposes an incompatible downgrade to Expo SDK 52. Review a compatible upstream fix separately.
 
 Before opening a review PR, resolve the bundle probe, run iOS smoke on a supported host/device, and document the outcome. Backend integration and real iPhone checks remain pending.
+
+## Week 2 update
+See [WEEK2-UC02-REPORT.md](WEEK2-UC02-REPORT.md) for the current implementation, contract comparison and validation.
+Run `npm run test:uc02` for component/service tests. The earlier validation section above describes the PR #30 baseline, not the week 2 results.
+
+Manual validation (reported by the user on 2026-12-30): all UC02 mock scenarios passed in Chrome emulating iPhone 16 Pro Max. Native iPhone validation remains pending.

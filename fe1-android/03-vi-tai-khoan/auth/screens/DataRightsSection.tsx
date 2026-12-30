@@ -10,6 +10,8 @@ import {
     View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import DataRequestCard from "../components/DataRequestCard";
 import {
     useCreateDataRequest,
@@ -20,31 +22,38 @@ import { getAuthErrorMessage } from "../services/auth.service";
 import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
 import type { AuthRole, DataExportResponse } from "../types/auth";
 
+const EXPORT_FILENAME = "smart-lib-personal-data.json";
+
 type Props = {
+    userId?: string | null;
     role: AuthRole;
     deleteReason: string;
     onChangeReason: (value: string) => void;
 };
 
 export default function DataRightsSection({
+    userId,
     role,
     deleteReason,
     onChangeReason,
 }: Props) {
-    const requestsQuery = useMyDataRequests(true);
-    const createRequestMutation = useCreateDataRequest();
-    const exportMutation = useExportPersonalData(role);
+    const requestsQuery = useMyDataRequests(userId, true);
+    const createRequestMutation = useCreateDataRequest(userId);
+    const exportMutation = useExportPersonalData(userId, role);
 
     const [exportJson, setExportJson] = useState<DataExportResponse | null>(
         null
     );
     const [exportError, setExportError] = useState<string | null>(null);
+    const [exportSuccess, setExportSuccess] = useState<string | null>(null);
+    const [isSavingFile, setIsSavingFile] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
 
     async function handleExport() {
         if (exportMutation.isPending) return;
         setExportError(null);
+        setExportSuccess(null);
 
         try {
             const data = await exportMutation.mutateAsync();
@@ -54,8 +63,12 @@ export default function DataRightsSection({
         }
     }
 
-    async function handleShareJson() {
-        if (!exportJson) return;
+    async function handleDownloadJson() {
+        if (!exportJson || isSavingFile) return;
+        setExportError(null);
+        setExportSuccess(null);
+        setIsSavingFile(true);
+
         const jsonString = JSON.stringify(exportJson, null, 2);
 
         try {
@@ -66,20 +79,44 @@ export default function DataRightsSection({
                 const url = URL.createObjectURL(blob);
                 const anchor = document.createElement("a");
                 anchor.href = url;
-                anchor.download = "smart-lib-personal-data.json";
+                anchor.download = EXPORT_FILENAME;
                 document.body.appendChild(anchor);
                 anchor.click();
                 document.body.removeChild(anchor);
                 URL.revokeObjectURL(url);
+                setExportSuccess(`Đã tải xuống file ${EXPORT_FILENAME}.`);
+                return;
+            }
+
+            // Android / iOS: ghi file JSON thật vào bộ nhớ đệm rồi mở hộp thoại lưu / chia sẻ file.
+            const file = new File(Paths.cache, EXPORT_FILENAME);
+            file.create({ overwrite: true });
+            await file.write(jsonString);
+
+            const canShareFile = await Sharing.isAvailableAsync();
+            if (canShareFile) {
+                await Sharing.shareAsync(file.uri, {
+                    mimeType: "application/json",
+                    dialogTitle: "Tải xuống dữ liệu cá nhân (JSON)",
+                    UTI: "public.json",
+                });
+                setExportSuccess(`Đã xuất file ${EXPORT_FILENAME}.`);
                 return;
             }
 
             await Share.share({
-                title: "smart-lib-personal-data.json",
+                title: EXPORT_FILENAME,
                 message: jsonString,
             });
-        } catch {
-            setExportError("Không mở được hộp thoại chia sẻ / tải file JSON.");
+            setExportSuccess("Đã mở hộp thoại chia sẻ dữ liệu JSON.");
+        } catch (error) {
+            setExportError(
+                error instanceof Error && error.message
+                    ? `Không thể xuất file JSON: ${error.message}`
+                    : "Không thể lưu hoặc chia sẻ file JSON."
+            );
+        } finally {
+            setIsSavingFile(false);
         }
     }
 
@@ -108,7 +145,7 @@ export default function DataRightsSection({
 
     return (
         <View style={styles.container}>
-            {/* UC-22: Xem & xuất dữ liệu cá nhân dạng JSON */}
+            {/* UC-22: Xem & xuất dữ liệu cá nhân dạng file JSON (Web + Android/iOS) */}
             <View style={styles.card}>
                 <View style={styles.headerRow}>
                     <Ionicons
@@ -122,12 +159,18 @@ export default function DataRightsSection({
                 </View>
 
                 <Text style={styles.hint}>
-                    Xem trước và tải bản sao JSON toàn bộ dữ liệu cá nhân hệ
-                    thống đang lưu (không bao gồm nội dung file in).
+                    Xem trước và tải xuống file{" "}
+                    <Text style={styles.monoInline}>{EXPORT_FILENAME}</Text>{" "}
+                    chứa dữ liệu cá nhân hệ thống đang lưu (không bao gồm nội
+                    dung file in).
                 </Text>
 
                 {exportError ? (
                     <Text style={styles.errorText}>{exportError}</Text>
+                ) : null}
+
+                {exportSuccess ? (
+                    <Text style={styles.successText}>{exportSuccess}</Text>
                 ) : null}
 
                 <View style={styles.buttonRow}>
@@ -155,20 +198,30 @@ export default function DataRightsSection({
                     {exportJson ? (
                         <Pressable
                             accessibilityRole="button"
-                            onPress={() => void handleShareJson()}
+                            disabled={isSavingFile}
+                            onPress={() => void handleDownloadJson()}
                             style={({ pressed }) => [
                                 styles.secondaryButton,
-                                pressed && styles.disabled,
+                                (isSavingFile || pressed) && styles.disabled,
                             ]}
                         >
-                            <Ionicons
-                                name="share-outline"
-                                size={16}
-                                color={authColors.primary}
-                            />
-                            <Text style={styles.secondaryButtonText}>
-                                Tải / Chia sẻ
-                            </Text>
+                            {isSavingFile ? (
+                                <ActivityIndicator
+                                    size="small"
+                                    color={authColors.primary}
+                                />
+                            ) : (
+                                <>
+                                    <Ionicons
+                                        name="download-outline"
+                                        size={16}
+                                        color={authColors.primary}
+                                    />
+                                    <Text style={styles.secondaryButtonText}>
+                                        Tải file .json
+                                    </Text>
+                                </>
+                            )}
                         </Pressable>
                     ) : null}
                 </View>
@@ -177,7 +230,7 @@ export default function DataRightsSection({
                     <View style={styles.jsonBox}>
                         <Text selectable style={styles.jsonText}>
                             {formattedJson.length > 2400
-                                ? `${formattedJson.slice(0, 2400)}\n... (nhấn "Tải / Chia sẻ" để xem đầy đủ)`
+                                ? `${formattedJson.slice(0, 2400)}\n... (nhấn "Tải file .json" để xem đầy đủ)`
                                 : formattedJson}
                         </Text>
                     </View>
@@ -322,6 +375,10 @@ const styles = StyleSheet.create({
         fontSize: authFontSize.xs,
         color: authColors.textSecondary,
         lineHeight: 18,
+    },
+    monoInline: {
+        fontFamily: "monospace",
+        color: authColors.text,
     },
     buttonRow: {
         flexDirection: "row",

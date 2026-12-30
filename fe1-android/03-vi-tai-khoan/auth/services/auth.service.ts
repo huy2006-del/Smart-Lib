@@ -64,12 +64,28 @@ export function mapBlockReasonLabel(code: string): string {
     return BLOCK_REASON_LABELS[code] ?? `Điều kiện chặn: ${code}`;
 }
 
+export function mapUserGroupLabel(userGroup?: string | null): string {
+    const normalized = (userGroup ?? "").toUpperCase();
+    if (normalized === "LECTURER") return "Giảng viên";
+    if (normalized === "STAFF") return "Nhân sự";
+    return "Sinh viên";
+}
+
+export function mapCodeFieldLabel(userGroup?: string | null): string {
+    const normalized = (userGroup ?? "").toUpperCase();
+    if (normalized === "LECTURER" || normalized === "STAFF") {
+        return "Mã cán bộ";
+    }
+    return "Mã sinh viên";
+}
+
 export function formatLinkedCardSummary(cards?: UserCard[]): string {
     if (!cards || cards.length === 0) {
         return "Chưa liên kết";
     }
     const activeCard = cards.find((c) => c.active) ?? cards[0];
-    const typeLabel = CARD_TYPE_LABELS[activeCard.card_type] ?? activeCard.card_type;
+    const typeLabel =
+        CARD_TYPE_LABELS[activeCard.card_type] ?? activeCard.card_type;
     const tail = activeCard.card_value.slice(-4);
     return `${typeLabel} ••${tail}`;
 }
@@ -86,7 +102,9 @@ export function mapBackendRoleToAppRole(
         normalizedGroup === "STAFF" ||
         normalizedRole === "LECTURER" ||
         normalizedRole === "LIBRARIAN" ||
-        normalizedRole === "ADMIN"
+        normalizedRole === "ADMIN" ||
+        normalizedRole === "SUPPORT_L2" ||
+        normalizedRole === "ACCOUNTANT"
     ) {
         return "lecturer";
     }
@@ -115,12 +133,68 @@ export function toAuthUserSummary(data: BackendPermissions): AuthUserSummary {
     };
 }
 
+/**
+ * Phân biệt lỗi mất mạng / timeout / 5xx với lỗi xác thực (401/403).
+ */
+export function isNetworkOrServerError(error: unknown): boolean {
+    if (axios.isAxiosError(error)) {
+        if (!error.response) {
+            return true;
+        }
+        return error.response.status >= 500;
+    }
+    return false;
+}
+
+export function isAuthRejectedError(error: unknown): boolean {
+    if (!axios.isAxiosError(error) || !error.response) {
+        return false;
+    }
+    const status = error.response.status;
+    if (status === 401) {
+        return true;
+    }
+    if (status === 403) {
+        const data = error.response.data as ApiErrorPayload | undefined;
+        return (
+            data?.code === "ACCOUNT_LOCKED" ||
+            data?.code === "ACCOUNT_INACTIVE" ||
+            data?.code === "ACCOUNT_ANONYMIZED" ||
+            data?.code === "TOKEN_INVALID"
+        );
+    }
+    return false;
+}
+
 export function getAuthErrorMessage(error: unknown): string {
     if (axios.isAxiosError(error)) {
         const data = error.response?.data as ApiErrorPayload | undefined;
         if (data?.message && typeof data.message === "string") {
             return data.message;
         }
+
+        if (
+            error.code === "ECONNABORTED" ||
+            error.code === "ETIMEDOUT"
+        ) {
+            return "Kết nối quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.";
+        }
+
+        if (!error.response) {
+            return "Không có kết nối mạng hoặc không thể tới máy chủ. Vui lòng kiểm tra Wi-Fi/4G.";
+        }
+
+        if (error.response.status === 403 && data?.code === "ACCOUNT_LOCKED") {
+            return "Tài khoản đang bị khóa. Vui lòng liên hệ thủ thư.";
+        }
+
+        if (
+            error.response.status === 403 &&
+            data?.code === "ACCOUNT_ANONYMIZED"
+        ) {
+            return "Tài khoản đã được xóa/ẩn danh hóa theo yêu cầu.";
+        }
+
         return getApiErrorMessage(error);
     }
 
@@ -165,13 +239,27 @@ export async function loginWithDevApi(
 
     if (env.dataMode === "mock") {
         await sleep(250);
-        const role: AuthRole = trimmedEmail.includes("gv") ||
-            trimmedEmail.includes("lecturer")
-            ? "lecturer"
-            : "student";
+        const isStaff =
+            trimmedEmail.includes("thuthu") ||
+            trimmedEmail.includes("quantri") ||
+            trimmedEmail.includes("ketoan") ||
+            trimmedEmail.includes("staff");
+        const isLecturer =
+            !isStaff &&
+            (trimmedEmail.includes("gv") ||
+                trimmedEmail.includes("lecturer"));
+
+        const userGroup = isStaff
+            ? "STAFF"
+            : isLecturer
+              ? "LECTURER"
+              : "STUDENT";
+        const role: AuthRole = isStaff || isLecturer ? "lecturer" : "student";
+
         return buildMockSession(role, {
             email: trimmedEmail,
             fullName: fullName?.trim() || undefined,
+            userGroup,
         });
     }
 
@@ -200,9 +288,17 @@ export async function refreshAuthToken(
 
     if (env.dataMode === "mock") {
         await sleep(200);
-        return buildMockSession(
-            refreshToken.includes("lecturer") ? "lecturer" : "student"
-        );
+        const isLecturer =
+            refreshToken.includes("lecturer") ||
+            refreshToken.includes("staff");
+        const userGroup = refreshToken.includes("staff")
+            ? "STAFF"
+            : isLecturer
+              ? "LECTURER"
+              : "STUDENT";
+        return buildMockSession(isLecturer ? "lecturer" : "student", {
+            userGroup,
+        });
     }
 
     if (!env.apiBaseUrl) {

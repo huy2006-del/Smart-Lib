@@ -11,18 +11,25 @@ import {
     withdrawConsent,
 } from "../services/auth.service";
 
+// Gắn userId vào query key để tránh dùng nhầm cache khi đổi tài khoản.
 export const authQueryKeys = {
     all: ["auth"] as const,
-    profile: (role?: AuthRole) => ["auth", "profile", role ?? "current"] as const,
+    profile: (userId?: string | null) =>
+        ["auth", "profile", userId ?? "anonymous"] as const,
     campuses: () => ["auth", "campuses"] as const,
-    dataRequests: () => ["auth", "data-requests"] as const,
+    dataRequests: (userId?: string | null) =>
+        ["auth", "data-requests", userId ?? "anonymous"] as const,
 };
 
-export function useMyProfile(role?: AuthRole, enabled = true) {
+export function useMyProfile(
+    userId?: string | null,
+    role?: AuthRole,
+    enabled = true
+) {
     return useQuery({
-        queryKey: authQueryKeys.profile(role),
+        queryKey: authQueryKeys.profile(userId),
         queryFn: ({ signal }) => getMyProfile(role, signal),
-        enabled,
+        enabled: enabled && Boolean(userId),
     });
 }
 
@@ -44,7 +51,7 @@ export function useQrTokenMutation() {
 /**
  * Sau khi đồng ý xử lý dữ liệu, luôn gọi lại GET /me để cập nhật quyền mượn/in từ BE.
  */
-export function useAcceptConsent(role?: AuthRole) {
+export function useAcceptConsent(userId?: string | null, role?: AuthRole) {
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -54,10 +61,12 @@ export function useAcceptConsent(role?: AuthRole) {
         },
         onSuccess: (updatedProfile) => {
             queryClient.setQueryData(
-                authQueryKeys.profile(role),
+                authQueryKeys.profile(userId ?? updatedProfile.user.id),
                 updatedProfile
             );
-            queryClient.invalidateQueries({ queryKey: authQueryKeys.all });
+            queryClient.invalidateQueries({
+                queryKey: authQueryKeys.profile(userId ?? updatedProfile.user.id),
+            });
         },
     });
 }
@@ -65,7 +74,7 @@ export function useAcceptConsent(role?: AuthRole) {
 /**
  * Sau khi rút đồng ý, luôn gọi lại GET /me để cập nhật quyền mượn/in từ BE.
  */
-export function useWithdrawConsent(role?: AuthRole) {
+export function useWithdrawConsent(userId?: string | null, role?: AuthRole) {
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -75,23 +84,25 @@ export function useWithdrawConsent(role?: AuthRole) {
         },
         onSuccess: (updatedProfile) => {
             queryClient.setQueryData(
-                authQueryKeys.profile(role),
+                authQueryKeys.profile(userId ?? updatedProfile.user.id),
                 updatedProfile
             );
-            queryClient.invalidateQueries({ queryKey: authQueryKeys.all });
+            queryClient.invalidateQueries({
+                queryKey: authQueryKeys.profile(userId ?? updatedProfile.user.id),
+            });
         },
     });
 }
 
-export function useMyDataRequests(enabled = true) {
+export function useMyDataRequests(userId?: string | null, enabled = true) {
     return useQuery({
-        queryKey: authQueryKeys.dataRequests(),
+        queryKey: authQueryKeys.dataRequests(userId),
         queryFn: ({ signal }) => getMyDataRequests(signal),
-        enabled,
+        enabled: enabled && Boolean(userId),
     });
 }
 
-export function useCreateDataRequest() {
+export function useCreateDataRequest(userId?: string | null) {
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -99,20 +110,23 @@ export function useCreateDataRequest() {
             createDataRequest(payload),
         onSuccess: () => {
             queryClient.invalidateQueries({
-                queryKey: authQueryKeys.dataRequests(),
+                queryKey: authQueryKeys.dataRequests(userId),
             });
         },
     });
 }
 
-export function useExportPersonalData(role?: AuthRole) {
+export function useExportPersonalData(
+    userId?: string | null,
+    role?: AuthRole
+) {
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: () => exportPersonalData(role),
         onSuccess: () => {
             queryClient.invalidateQueries({
-                queryKey: authQueryKeys.dataRequests(),
+                queryKey: authQueryKeys.dataRequests(userId),
             });
         },
     });

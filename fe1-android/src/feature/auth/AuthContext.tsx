@@ -22,7 +22,9 @@ import {
     setMockRole,
 } from "../../../03-vi-tai-khoan/auth/mocks/auth.mock";
 import {
+    getAuthErrorMessage,
     getMyProfile,
+    isNetworkOrServerError,
     loginWithDevApi,
     loginWithGoogle,
     toAuthUserSummary,
@@ -35,6 +37,7 @@ import type {
     UserProfile,
 } from "../../../03-vi-tai-khoan/auth/types/auth";
 import {
+    cancelPendingRefresh,
     executeWithSingleRetry,
     registerSessionCallbacks,
     runSingleFlightRefresh,
@@ -47,8 +50,11 @@ type AuthContextType = {
     user: User | null;
     sessionStatus: SessionStatus;
     authNotice: string | null;
+    networkNotice: string | null;
     shouldShowConsentGate: boolean;
     clearAuthNotice: () => void;
+    clearNetworkNotice: () => void;
+    retryRestoreSession: () => Promise<void>;
     dismissConsentGateForCurrentVersion: () => void;
     applyProfileFromServer: (profile: BackendPermissions) => void;
     refreshProfileFromServer: () => Promise<UserProfile | null>;
@@ -72,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [sessionStatus, setSessionStatus] =
         useState<SessionStatus>("loading");
     const [authNotice, setAuthNotice] = useState<string | null>(null);
+    const [networkNotice, setNetworkNotice] = useState<string | null>(null);
     const [dismissedConsentVersion, setDismissedConsentVersion] = useState<
         string | null
     >(null);
@@ -88,6 +95,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const clearLocalSession = useCallback(
         async (notice: string | null = null) => {
             sessionEpochRef.current += 1;
+            // Hủy refresh đang chạy trước khi xóa token để không bị tự ghi lại token sau đăng xuất.
+            cancelPendingRefresh();
             await clearTokens();
             queryClient.clear();
 
@@ -98,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (mountedRef.current) {
                 setUser(null);
                 setDismissedConsentVersion(null);
+                setNetworkNotice(null);
                 setSessionStatus("unauthenticated");
                 setAuthNotice(notice);
             }
@@ -105,11 +115,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         [queryClient]
     );
 
-    const applySessionResponse = useCallback(
+    const applySessionAndSyncProfile = useCallback(
         async (session: SessionResponse, epoch: number) => {
             if (epoch !== sessionEpochRef.current) {
                 return;
             }
+
+            // Xóa cache tài khoản cũ trước khi lưu phiên mới.
+            queryClient.clear();
 
             await saveTokens({
                 accessToken: session.access_token,
@@ -121,12 +134,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 return;
             }
 
-            queryClient.clear();
+            let summary = toAuthUserSummary(session);
 
-            if (mountedRef.current) {
+            // Đồng bộ hồ sơ đầy đủ từ GET /me ngay sau khi đăng nhập (nếu lỗi mạng thì tạm dùng session).
+            try {
+                const profile = await getMyProfile(summary.role);
+                if (epoch !== sessionEpochRef.current) {
+                    return;
+                }
+                summary = toAuthUserSummary(profile);
+                queryClient.setQueryData(
+                    ["auth", "profile", profile.user.id],
+                    profile
+                );
+            } catch (error) {
+                if (
+                    isNetworkOrServerError(error) &&
+                    mountedRef.current &&
+                    epoch === sessionEpochRef.current
+                ) {
+                    setNetworkNotice(getAuthErrorMessage(error));
+                }
+            }
+
+            if (mountedRef.current && epoch === sessionEpochRef.current) {
                 setAuthNotice(null);
                 setDismissedConsentVersion(null);
-                setUser(toAuthUserSummary(session));
+                setUser(summary);
                 setSessionStatus("authenticated");
             }
         },
@@ -138,74 +172,128 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             onExpired: (message) => {
                 void clearLocalSession(message);
             },
-            onRefreshed: (session) => {
+            onNetworkError: (message) => {
                 if (mountedRef.current) {
-                    setUser(toAuthUserSummary(session));
-                    setSessionStatus("authenticated");
+                    setNetworkNotice(message);
                 }
+            },
+            onRefreshed: (session) => {
+                const epoch = sessionEpochRef.current;
+                if (!mountedRef.current) return;
+
+                const refreshedSummary = toAuthUserSummary(session);
+                setNetworkNotice(null);
+                setUser(refreshedSummary);
+                setSessionStatus("authenticated");
+
+                // Đồng bộ lại thông tin từ GET /me sau khi làm mới phiên.
+                void getMyProfile(refreshedSummary.role)
+                    .then((profile) => {
+                        if (
+                            mountedRef.current &&
+                            epoch === sessionEpochRef.current
+                        ) {
+                            queryClient.setQueryData(
+                                ["auth", "profile", profile.user.id],
+                                profile
+                            );
+                            setUser(toAuthUserSummary(profile));
+                        }
+                    })
+                    .catch(() => {
+                        // Đã cập nhật từ session refresh response; không đăng xuất nếu mạng yếu tạm thời.
+                    });
             },
         });
 
         return () => {
-            registerSessionCallbacks({ onExpired: null, onRefreshed: null });
+            registerSessionCallbacks({
+                onExpired: null,
+                onRefreshed: null,
+                onNetworkError: null,
+            });
         };
-    }, [clearLocalSession]);
+    }, [clearLocalSession, queryClient]);
 
-    // Kiểm tra phiên đã lưu lúc mở app (UC-01).
-    useEffect(() => {
-        let cancelled = false;
+    const restoreSession = useCallback(async () => {
+        const epoch = ++sessionEpochRef.current;
 
-        async function restoreSession() {
-            try {
-                const tokens = await getTokens();
+        if (mountedRef.current) {
+            setSessionStatus("loading");
+            setNetworkNotice(null);
+        }
 
-                if (!tokens?.accessToken && !tokens?.refreshToken) {
-                    if (!cancelled && mountedRef.current) {
-                        setSessionStatus("unauthenticated");
-                    }
-                    return;
+        try {
+            const tokens = await getTokens();
+
+            if (epoch !== sessionEpochRef.current) {
+                return;
+            }
+
+            if (!tokens?.accessToken && !tokens?.refreshToken) {
+                if (mountedRef.current) {
+                    setSessionStatus("unauthenticated");
                 }
+                return;
+            }
 
-                if (env.dataMode === "mock") {
-                    const role: AuthRole = tokens.accessToken.includes(
-                        "lecturer"
-                    )
+            if (env.dataMode === "mock") {
+                const role: AuthRole =
+                    tokens.accessToken.includes("lecturer") ||
+                    tokens.accessToken.includes("staff")
                         ? "lecturer"
                         : "student";
-                    const profile = await getMyProfile(role);
+                const profile = await getMyProfile(role);
 
-                    if (!cancelled && mountedRef.current) {
-                        setUser(toAuthUserSummary(profile));
-                        setSessionStatus("authenticated");
-                    }
-                    return;
-                }
-
-                const profile = await executeWithSingleRetry(() =>
-                    getMyProfile()
-                );
-
-                if (!cancelled && mountedRef.current) {
+                if (mountedRef.current && epoch === sessionEpochRef.current) {
+                    queryClient.setQueryData(
+                        ["auth", "profile", profile.user.id],
+                        profile
+                    );
                     setUser(toAuthUserSummary(profile));
                     setSessionStatus("authenticated");
                 }
-            } catch {
-                await clearLocalSession(
-                    "Phiên đăng nhập đã hết hạn hoặc không hợp lệ."
-                );
+                return;
             }
+
+            const profile = await executeWithSingleRetry(() => getMyProfile());
+
+            if (mountedRef.current && epoch === sessionEpochRef.current) {
+                queryClient.setQueryData(
+                    ["auth", "profile", profile.user.id],
+                    profile
+                );
+                setNetworkNotice(null);
+                setUser(toAuthUserSummary(profile));
+                setSessionStatus("authenticated");
+            }
+        } catch (error) {
+            if (epoch !== sessionEpochRef.current) {
+                return;
+            }
+
+            // Mất mạng / timeout / lỗi server 5xx: giữ nguyên token trong SecureStore, không đăng xuất nhầm.
+            if (isNetworkOrServerError(error)) {
+                if (mountedRef.current) {
+                    setNetworkNotice(getAuthErrorMessage(error));
+                    setSessionStatus("unauthenticated");
+                }
+                return;
+            }
+
+            await clearLocalSession(getAuthErrorMessage(error));
         }
+    }, [clearLocalSession, queryClient]);
 
+    // Kiểm tra phiên đã lưu lúc mở app (UC-01).
+    useEffect(() => {
         void restoreSession();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [clearLocalSession]);
+    }, [restoreSession]);
 
     const applyProfileFromServer = useCallback(
         (profile: BackendPermissions) => {
             const summary = toAuthUserSummary(profile);
+            setNetworkNotice(null);
             setUser(summary);
 
             if (!summary.consentRequired) {
@@ -217,12 +305,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const refreshProfileFromServer = useCallback(async () => {
         if (!user) return null;
+        const epoch = sessionEpochRef.current;
         const profile = await getMyProfile(user.role);
-        if (mountedRef.current) {
+        if (mountedRef.current && epoch === sessionEpochRef.current) {
+            queryClient.setQueryData(
+                ["auth", "profile", profile.user.id],
+                profile
+            );
             applyProfileFromServer(profile);
         }
         return profile;
-    }, [applyProfileFromServer, user]);
+    }, [applyProfileFromServer, queryClient, user]);
 
     const signInMock = useCallback(
         (role: AuthRole, options?: { requireConsent?: boolean }) => {
@@ -230,6 +323,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 throw new Error("Chỉ được sử dụng trong chế độ mock");
             }
 
+            cancelPendingRefresh();
             setMockRole(role);
             if (options?.requireConsent !== undefined) {
                 setMockNeedsConsent(options.requireConsent);
@@ -239,6 +333,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
             queryClient.clear();
             setAuthNotice(null);
+            setNetworkNotice(null);
             setDismissedConsentVersion(null);
             setUser(toAuthUserSummary(session));
             setSessionStatus("authenticated");
@@ -257,34 +352,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const signInWithGoogle = useCallback(
         async (idToken: string) => {
+            cancelPendingRefresh();
             const epoch = ++sessionEpochRef.current;
             const session = await loginWithGoogle(idToken);
-            await applySessionResponse(session, epoch);
+            await applySessionAndSyncProfile(session, epoch);
         },
-        [applySessionResponse]
+        [applySessionAndSyncProfile]
     );
 
     const signInWithDevLogin = useCallback(
         async (email: string, fullName?: string) => {
+            cancelPendingRefresh();
             const epoch = ++sessionEpochRef.current;
             const session = await loginWithDevApi(email, fullName);
-            await applySessionResponse(session, epoch);
+            await applySessionAndSyncProfile(session, epoch);
         },
-        [applySessionResponse]
+        [applySessionAndSyncProfile]
     );
 
     const refreshSession = useCallback(async () => {
         const result = await runSingleFlightRefresh();
-        if (!result) {
-            return false;
-        }
-
-        if (mountedRef.current) {
-            setUser(toAuthUserSummary(result.session));
-            setSessionStatus("authenticated");
-        }
-
-        return true;
+        return Boolean(result);
     }, []);
 
     const simulateConsentVersionChange = useCallback(async () => {
@@ -292,7 +380,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         bumpMockConsentVersion();
         const updatedProfile = await getMyProfile(user.role);
         queryClient.setQueryData(
-            ["auth", "profile", user.role],
+            ["auth", "profile", updatedProfile.user.id],
             updatedProfile
         );
         if (mountedRef.current) {
@@ -315,6 +403,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthNotice(null);
     }, []);
 
+    const clearNetworkNotice = useCallback(() => {
+        setNetworkNotice(null);
+    }, []);
+
     const dismissConsentGateForCurrentVersion = useCallback(() => {
         if (user?.consentVersion) {
             setDismissedConsentVersion(user.consentVersion);
@@ -334,8 +426,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 user,
                 sessionStatus,
                 authNotice,
+                networkNotice,
                 shouldShowConsentGate,
                 clearAuthNotice,
+                clearNetworkNotice,
+                retryRestoreSession: restoreSession,
                 dismissConsentGateForCurrentVersion,
                 applyProfileFromServer,
                 refreshProfileFromServer,

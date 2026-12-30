@@ -27,6 +27,8 @@ import {
     getAuthErrorMessage,
     mapAccountStatusLabel,
     mapBlockReasonLabel,
+    mapCodeFieldLabel,
+    mapUserGroupLabel,
 } from "../services/auth.service";
 import { useAuthFlowState } from "../state/useAuthFlowState";
 import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
@@ -43,6 +45,7 @@ export default function ProfileScreen() {
     const router = useRouter();
     const {
         user,
+        networkNotice,
         applyProfileFromServer,
         simulateConsentVersionChange,
         simulateExpiredSession,
@@ -52,10 +55,10 @@ export default function ProfileScreen() {
     const { activeSheet, setActiveSheet, deleteReason, setDeleteReason } =
         useAuthFlowState();
 
-    const profileQuery = useMyProfile(user?.role, Boolean(user));
+    const profileQuery = useMyProfile(user?.id, user?.role, Boolean(user));
     const campusesQuery = useCampusesList(Boolean(user));
-    const acceptMutation = useAcceptConsent(user?.role);
-    const withdrawMutation = useWithdrawConsent(user?.role);
+    const acceptMutation = useAcceptConsent(user?.id, user?.role);
+    const withdrawMutation = useWithdrawConsent(user?.id, user?.role);
 
     const [consentError, setConsentError] = useState<string | null>(null);
     const [menuNotice, setMenuNotice] = useState<string | null>(null);
@@ -80,7 +83,10 @@ export default function ProfileScreen() {
         (homeCampusId ? "Cơ sở chính" : "—");
     const linkedCardText = formatLinkedCardSummary(profile?.cards);
 
-    const isLecturer = user?.role === "lecturer";
+    const effectiveUserGroup =
+        profile?.user.user_group ?? user?.userGroup ?? "STUDENT";
+    const codeFieldLabel = mapCodeFieldLabel(effectiveUserGroup);
+    const userGroupLabel = mapUserGroupLabel(effectiveUserGroup);
 
     async function handleAcceptConsent() {
         if (acceptMutation.isPending) return;
@@ -234,7 +240,7 @@ export default function ProfileScreen() {
                         />
                         <View style={styles.gridMeta}>
                             <Text style={styles.gridLabel}>
-                                {isLecturer ? "Mã cán bộ" : "Mã sinh viên"}
+                                {codeFieldLabel}
                             </Text>
                             <Text style={styles.gridValue} numberOfLines={1}>
                                 {studentCode}
@@ -251,7 +257,7 @@ export default function ProfileScreen() {
                         <View style={styles.gridMeta}>
                             <Text style={styles.gridLabel}>Nhóm</Text>
                             <Text style={styles.gridValue} numberOfLines={1}>
-                                {isLecturer ? "Giảng viên" : "Sinh viên"}
+                                {userGroupLabel}
                             </Text>
                         </View>
                     </View>
@@ -289,6 +295,25 @@ export default function ProfileScreen() {
                     </View>
                 </View>
             </View>
+
+            {/* Cảnh báo mất kết nối mạng nếu có */}
+            {networkNotice ? (
+                <View style={styles.permissionAlertCard}>
+                    <Ionicons
+                        name="cloud-offline-outline"
+                        size={18}
+                        color={authColors.warning}
+                    />
+                    <View style={styles.permissionAlertBody}>
+                        <Text style={styles.permissionAlertTitle}>
+                            Mất kết nối mạng
+                        </Text>
+                        <Text style={styles.permissionAlertText}>
+                            {networkNotice}
+                        </Text>
+                    </View>
+                </View>
+            ) : null}
 
             {/* Trạng thái tải / lỗi GET /me */}
             {profileQuery.isLoading && !profile ? (
@@ -594,6 +619,7 @@ export default function ProfileScreen() {
                             />
                         ) : activeSheet === "data" ? (
                             <DataRightsSection
+                                userId={user?.id}
                                 role={user?.role ?? "student"}
                                 deleteReason={deleteReason}
                                 onChangeReason={setDeleteReason}

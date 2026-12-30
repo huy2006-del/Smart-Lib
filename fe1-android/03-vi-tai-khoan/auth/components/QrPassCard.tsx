@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    AppState,
     Pressable,
     StyleSheet,
     Text,
@@ -54,21 +55,31 @@ export default function QrPassCard({ accountActive }: Props) {
             const nextQr = await mutateAsync();
             if (!mountedRef.current) return;
 
+            const expiresAtMs = new Date(nextQr.expires_at).getTime();
             const validTtl = nextQr.ttl_seconds > 0 ? nextQr.ttl_seconds : 30;
-            const serverRemaining = Math.ceil(
-                (new Date(nextQr.expires_at).getTime() - Date.now()) / 1000
-            );
-            const initialRemaining =
-                Number.isFinite(serverRemaining) &&
-                serverRemaining > 0 &&
-                serverRemaining <= validTtl
-                    ? serverRemaining
-                    : validTtl;
+            const serverRemaining = Number.isFinite(expiresAtMs)
+                ? Math.floor((expiresAtMs - Date.now()) / 1000)
+                : NaN;
+
+            // Xử lý nghiêm ngặt hạn dùng từ BE: không bao giờ hiển thị QR đã hết hạn.
+            if (Number.isFinite(expiresAtMs) && serverRemaining <= 0) {
+                setQrData(null);
+                setDeadlineMs(null);
+                setSecondsLeft(0);
+                setErrorText(
+                    "Mã QR nhận từ máy chủ đã hết hạn. Vui lòng thử lại hoặc kiểm tra giờ thiết bị."
+                );
+                return;
+            }
+
+            const effectiveSeconds = Number.isFinite(serverRemaining)
+                ? Math.min(serverRemaining, validTtl)
+                : validTtl;
 
             setQrData(nextQr);
             setExpiredNotice(null);
-            setDeadlineMs(Date.now() + initialRemaining * 1000);
-            setSecondsLeft(initialRemaining);
+            setDeadlineMs(Date.now() + effectiveSeconds * 1000);
+            setSecondsLeft(effectiveSeconds);
         } catch (error) {
             if (!mountedRef.current) return;
             setQrData(null);
@@ -92,7 +103,7 @@ export default function QrPassCard({ accountActive }: Props) {
             return;
         }
 
-        const intervalId = setInterval(() => {
+        const checkExpiry = () => {
             const remaining = Math.max(
                 0,
                 Math.ceil((deadlineMs - Date.now()) / 1000)
@@ -105,9 +116,19 @@ export default function QrPassCard({ accountActive }: Props) {
                 setDeadlineMs(null);
                 void fetchNewQr();
             }
-        }, 1000);
+        };
 
-        return () => clearInterval(intervalId);
+        const intervalId = setInterval(checkExpiry, 1000);
+        const subscription = AppState.addEventListener("change", (state) => {
+            if (state === "active") {
+                checkExpiry();
+            }
+        });
+
+        return () => {
+            clearInterval(intervalId);
+            subscription.remove();
+        };
     }, [accountActive, deadlineMs, errorText, fetchNewQr, qrData]);
 
     const isQrValid = Boolean(

@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { env } from "../config/env";
-import { clearTokens, getTokens } from "../storage/tokenStorage";
+import { getTokens } from "../storage/tokenStorage";
 
 type RetryableConfig = InternalAxiosRequestConfig & {
     _retry?: boolean;
@@ -8,7 +8,6 @@ type RetryableConfig = InternalAxiosRequestConfig & {
 
 type ClientAuthHandlers = {
     refreshAccessToken: () => Promise<string | null>;
-    onSessionExpired?: (message: string) => void;
 };
 
 const AUTH_ENDPOINTS = ["/auth/google", "/auth/dev-login", "/auth/refresh"];
@@ -91,14 +90,12 @@ api.interceptors.response.use(
         }
 
         // Chỉ retry tối đa một lần sau khi refresh token (single-flight).
+        // Việc xóa token khi refresh bị từ chối (401/403) do refreshCoordinator xử lý
+        // để tránh đăng xuất nhầm khi chỉ bị mất kết nối mạng.
         originalRequest._retry = true;
 
         const newAccessToken = await getRefreshedAccessToken();
         if (!newAccessToken) {
-            await clearTokens();
-            authHandlers.onSessionExpired?.(
-                "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
-            );
             return Promise.reject(error);
         }
 

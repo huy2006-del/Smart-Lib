@@ -29,7 +29,7 @@ export default function ConsentGateModal() {
         signOut,
     } = useAuth();
 
-    const acceptMutation = useAcceptConsent(user?.role);
+    const acceptMutation = useAcceptConsent(user?.id, user?.role);
     const [errorText, setErrorText] = useState<string | null>(null);
 
     if (!user || !shouldShowConsentGate) {

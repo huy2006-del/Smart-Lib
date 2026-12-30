@@ -23,6 +23,7 @@ export const mockCampuses: CampusSummary[] = [
 
 type MockDbState = {
     activeRole: AuthRole;
+    activeUserGroup: "STUDENT" | "LECTURER" | "STAFF";
     customEmail: string | null;
     customName: string | null;
     currentConsentVersion: string;
@@ -51,6 +52,7 @@ function createInitialRequests(): DataRequestItem[] {
 
 const mockState: MockDbState = {
     activeRole: "student",
+    activeUserGroup: "STUDENT",
     customEmail: null,
     customName: null,
     currentConsentVersion: "v1.0",
@@ -73,13 +75,37 @@ function makeNonce(counter: number): string {
     return `${counter}-${Date.now().toString(36)}-${rand}`;
 }
 
-function buildMockUser(role: AuthRole) {
-    if (role === "lecturer") {
+function buildMockUser(
+    role: AuthRole,
+    userGroupOverride?: "STUDENT" | "LECTURER" | "STAFF"
+) {
+    const group =
+        userGroupOverride ??
+        (role === "lecturer" ? "LECTURER" : "STUDENT");
+
+    if (group === "STAFF") {
+        return {
+            id: "u3000000-0000-4000-8000-000000000003",
+            student_code: "CB-0101",
+            email: mockState.customEmail ?? "thuthu.cs1@truong.edu.vn",
+            full_name: mockState.customName ?? "Lê Thu Thủy",
+            user_group: "STAFF",
+            status: "ACTIVE",
+            home_campus_id: MOCK_CAMPUS_ID,
+            created_at: initialDate,
+            last_synced_at: new Date().toISOString(),
+            google_subject: "mock-google-sub-staff",
+            inactive_since: null,
+            anonymized_at: null,
+        };
+    }
+
+    if (group === "LECTURER") {
         return {
             id: "u2000000-0000-4000-8000-000000000002",
-            student_code: "GV-0042",
-            email: mockState.customEmail ?? "giangvien.demo@ut.edu.vn",
-            full_name: mockState.customName ?? "ThS. Trần Hoàng Nam",
+            student_code: "GV-0012",
+            email: mockState.customEmail ?? "lan.gv@truong.edu.vn",
+            full_name: mockState.customName ?? "Phạm Thị Lan",
             user_group: "LECTURER",
             status: "ACTIVE",
             home_campus_id: MOCK_CAMPUS_ID,
@@ -109,6 +135,7 @@ function buildMockUser(role: AuthRole) {
 
 export function setMockRole(role: AuthRole) {
     mockState.activeRole = role;
+    mockState.activeUserGroup = role === "lecturer" ? "LECTURER" : "STUDENT";
     mockState.customEmail = null;
     mockState.customName = null;
 }
@@ -148,37 +175,55 @@ export function getMockScenarioError(scenario: MockLoginScenario): string | null
 
 export function buildMockSession(
     role: AuthRole,
-    overrides?: { email?: string; fullName?: string }
+    overrides?: {
+        email?: string;
+        fullName?: string;
+        userGroup?: "STUDENT" | "LECTURER" | "STAFF";
+    }
 ): SessionResponse {
-    mockState.activeRole = role;
-    if (overrides?.email) {
-        mockState.customEmail = overrides.email;
-    }
-    if (overrides?.fullName) {
-        mockState.customName = overrides.fullName;
-    }
+    const group =
+        overrides?.userGroup ?? (role === "lecturer" ? "LECTURER" : "STUDENT");
 
-    const user = buildMockUser(role);
+    mockState.activeRole = role;
+    mockState.activeUserGroup = group;
+    // Luôn xóa thông tin tùy chỉnh cũ để tránh rò rỉ dữ liệu khi đổi tài khoản.
+    mockState.customEmail = overrides?.email ?? null;
+    mockState.customName = overrides?.fullName ?? null;
+
+    const user = buildMockUser(role, group);
     const consentOk = isConsentValid();
 
     return {
         user,
-        role: role === "lecturer" ? "LECTURER" : null,
+        role:
+            group === "STAFF"
+                ? "LIBRARIAN"
+                : group === "LECTURER"
+                  ? "LECTURER"
+                  : null,
         can_borrow: consentOk,
         can_print: consentOk,
         consent_required: !consentOk,
         consent_version: mockState.currentConsentVersion,
-        access_token: `mock-access-${role}`,
-        refresh_token: `mock-refresh-${role}`,
+        access_token: `mock-access-${group.toLowerCase()}`,
+        refresh_token: `mock-refresh-${group.toLowerCase()}`,
         expires_in: 900,
         mfa_required: false,
-        mfa_enrolled: role === "lecturer" ? true : null,
+        mfa_enrolled: group === "STUDENT" ? null : true,
     };
 }
 
 export function buildMockProfile(role?: AuthRole): UserProfile {
     const resolvedRole = role ?? mockState.activeRole;
-    const user = buildMockUser(resolvedRole);
+    const resolvedGroup =
+        role !== undefined
+            ? role === "lecturer"
+                ? mockState.activeUserGroup === "STAFF"
+                    ? "STAFF"
+                    : "LECTURER"
+                : "STUDENT"
+            : mockState.activeUserGroup;
+    const user = buildMockUser(resolvedRole, resolvedGroup);
     const consentOk = isConsentValid();
     const blockReasons: string[] = [];
 
@@ -188,7 +233,12 @@ export function buildMockProfile(role?: AuthRole): UserProfile {
 
     return {
         user,
-        role: resolvedRole === "lecturer" ? "LECTURER" : null,
+        role:
+            resolvedGroup === "STAFF"
+                ? "LIBRARIAN"
+                : resolvedGroup === "LECTURER"
+                  ? "LECTURER"
+                  : null,
         campus_ids: [MOCK_CAMPUS_ID],
         can_borrow: consentOk,
         can_print: consentOk,
@@ -197,9 +247,14 @@ export function buildMockProfile(role?: AuthRole): UserProfile {
         borrow_block_reasons: blockReasons,
         cards: [
             {
-                id: "card-mock-01",
+                id: `card-mock-${resolvedGroup.toLowerCase()}`,
                 card_type: "MAGNETIC",
-                card_value: resolvedRole === "lecturer" ? "004288" : "2251013381",
+                card_value:
+                    resolvedGroup === "STUDENT"
+                        ? "2251013381"
+                        : resolvedGroup === "LECTURER"
+                          ? "GV001288"
+                          : "CB010199",
                 active: true,
             },
         ],
@@ -292,7 +347,7 @@ export function mockCreateDataRequest(
 
 export function mockBuildDataExport(role?: AuthRole): DataExportResponse {
     const resolvedRole = role ?? mockState.activeRole;
-    const user = buildMockUser(resolvedRole);
+    const user = buildMockUser(resolvedRole, mockState.activeUserGroup);
     const now = new Date().toISOString();
 
     mockState.dataRequests.unshift({
@@ -321,7 +376,10 @@ export function mockBuildDataExport(role?: AuthRole): DataExportResponse {
         cards: [
             {
                 card_type: "MAGNETIC",
-                card_value: resolvedRole === "lecturer" ? "004288" : "2251013381",
+                card_value:
+                    mockState.activeUserGroup === "STUDENT"
+                        ? "2251013381"
+                        : "GV001288",
                 active: true,
                 created_at: initialDate,
             },
@@ -394,6 +452,8 @@ export function mockBuildDataExport(role?: AuthRole): DataExportResponse {
 }
 
 export function resetMockAuthState() {
+    mockState.activeRole = "student";
+    mockState.activeUserGroup = "STUDENT";
     mockState.customEmail = null;
     mockState.customName = null;
     mockState.currentConsentVersion = "v1.0";

@@ -22,7 +22,7 @@ import { getAuthErrorMessage } from "../services/auth.service";
 import { authColors, authFontSize, authRadius, authSpacing } from "../theme";
 import type { AuthRole, MockLoginScenario } from "../types/auth";
 
-const loginBooksImage = require("../assets/login-books.jpg");
+const loginBooksImage = require("../assets/login-books.png");
 
 const ERROR_SCENARIOS: { id: MockLoginScenario; label: string }[] = [
     { id: "CANCELLED", label: "Hủy Google" },
@@ -31,17 +31,26 @@ const ERROR_SCENARIOS: { id: MockLoginScenario; label: string }[] = [
     { id: "SESSION_EXPIRED", label: "Phiên hết hạn" },
 ];
 
-const SERIF_FONT = Platform.select({
-    ios: "Georgia",
-    android: "serif",
-    default: "Georgia, 'Times New Roman', serif",
+// Chỉ hiển thị công cụ đăng nhập thử trong mock / dev build, ẩn ở bản production.
+const IS_DEV_LOGIN_ENABLED =
+    __DEV__ || process.env.EXPO_PUBLIC_ENABLE_DEV_LOGIN === "true";
+const SHOW_TEST_TOOLS = env.dataMode === "mock" || IS_DEV_LOGIN_ENABLED;
+
+// Dùng font hệ thống hỗ trợ đầy đủ dấu tiếng Việt trên Web, Android và iOS.
+const HEADING_FONT = Platform.select({
+    ios: "System",
+    android: "sans-serif",
+    default: "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
 });
 
 export default function LoginScreen() {
     const {
         sessionStatus,
         authNotice,
+        networkNotice,
         clearAuthNotice,
+        clearNetworkNotice,
+        retryRestoreSession,
         signInMock,
         signInWithDevLogin,
     } = useAuth();
@@ -74,6 +83,7 @@ export default function LoginScreen() {
         setErrorMessage(null);
         setInfoMessage(null);
         clearAuthNotice();
+        clearNetworkNotice();
 
         if (env.dataMode === "mock") {
             setIsBusy(true);
@@ -88,9 +98,13 @@ export default function LoginScreen() {
         }
 
         setInfoMessage(
-            "Google Sign-In thật sẽ được tích hợp sau khi có cấu hình OAuth từ BE1. Hiện có thể dùng đăng nhập thử dev-login bên dưới nếu BE1 đã bật."
+            SHOW_TEST_TOOLS
+                ? "Google Sign-In thật sẽ được tích hợp sau khi BE1 cung cấp cấu hình OAuth. Hiện có thể dùng đăng nhập thử dev-login bên dưới."
+                : "Google Sign-In đang được cấu hình. Vui lòng thử lại sau hoặc liên hệ thư viện."
         );
-        setShowTestPanel(true);
+        if (SHOW_TEST_TOOLS) {
+            setShowTestPanel(true);
+        }
     }
 
     async function handleDevLogin() {
@@ -98,6 +112,7 @@ export default function LoginScreen() {
         setErrorMessage(null);
         setInfoMessage(null);
         clearAuthNotice();
+        clearNetworkNotice();
         setIsBusy(true);
 
         try {
@@ -111,6 +126,7 @@ export default function LoginScreen() {
 
     function handleSimulateError(scenario: MockLoginScenario) {
         clearAuthNotice();
+        clearNetworkNotice();
         setInfoMessage(null);
         setErrorMessage(getMockScenarioError(scenario));
     }
@@ -119,9 +135,9 @@ export default function LoginScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
-            {/* Họa tiết góc xanh teal như ảnh mẫu */}
+            {/* Họa tiết góc xanh teal */}
             <View pointerEvents="none" style={styles.topLeftBlob}>
-                <Svg width={150} height={140} viewBox="0 0 150 140">
+                <Svg width={140} height={130} viewBox="0 0 150 140">
                     <Path
                         d="M0,0 L125,0 C95,55 45,95 0,118 Z"
                         fill={authColors.primary}
@@ -130,7 +146,7 @@ export default function LoginScreen() {
             </View>
 
             <View pointerEvents="none" style={styles.bottomRightBlob}>
-                <Svg width={170} height={150} viewBox="0 0 170 150">
+                <Svg width={160} height={140} viewBox="0 0 170 150">
                     <Path
                         d="M170,150 L25,150 C60,92 115,48 170,22 Z"
                         fill={authColors.primary}
@@ -142,255 +158,319 @@ export default function LoginScreen() {
                 contentContainerStyle={styles.scrollContent}
                 keyboardShouldPersistTaps="handled"
             >
-                {/* Thương hiệu UTH | Smart-Lib */}
-                <View style={styles.brandRow}>
-                    <Text style={[styles.brandUth, { fontFamily: SERIF_FONT }]}>
-                        UTH
-                    </Text>
-                    <View style={styles.brandDivider} />
-                    <Text style={styles.brandApp}>Smart-Lib</Text>
-                </View>
-
-                {/* Minh họa 3 quyển sách */}
-                <View style={styles.illustrationWrap}>
-                    <Image
-                        source={loginBooksImage}
-                        style={styles.illustration}
-                        resizeMode="contain"
-                        accessibilityIgnoresInvertColors
-                    />
-                </View>
-
-                {/* Tiêu đề chính */}
-                <View style={styles.headlineBlock}>
-                    <Text style={[styles.headline, { fontFamily: SERIF_FONT }]}>
-                        {"Một thư viện,\nngàn kết nối."}
-                    </Text>
-                    <Text style={styles.subtitle}>
-                        Mượn sách và in tài liệu dễ dàng.
-                    </Text>
-                </View>
-
-                {/* Thông báo lỗi / hướng dẫn */}
-                {activeError ? (
-                    <View style={styles.errorBanner}>
-                        <Ionicons
-                            name="alert-circle-outline"
-                            size={18}
-                            color={authColors.error}
-                        />
-                        <Text style={styles.errorText}>{activeError}</Text>
+                <View style={styles.inner}>
+                    {/* Thương hiệu UTH | Smart-Lib */}
+                    <View style={styles.brandRow}>
+                        <Text style={styles.brandUth}>UTH</Text>
+                        <View style={styles.brandDivider} />
+                        <Text style={styles.brandApp}>Smart-Lib</Text>
                     </View>
-                ) : null}
 
-                {infoMessage ? (
-                    <View style={styles.infoBanner}>
-                        <Ionicons
-                            name="information-circle-outline"
-                            size={18}
-                            color={authColors.primary}
+                    {/* Minh họa 3 quyển sách nền trong suốt, không còn viền khung */}
+                    <View style={styles.illustrationWrap}>
+                        <Image
+                            source={loginBooksImage}
+                            style={styles.illustration}
+                            resizeMode="contain"
+                            accessibilityIgnoresInvertColors
                         />
-                        <Text style={styles.infoText}>{infoMessage}</Text>
                     </View>
-                ) : null}
 
-                {/* Một nút Google chung cho sinh viên & giảng viên */}
-                <View style={styles.ctaBlock}>
-                    <Pressable
-                        accessibilityRole="button"
-                        disabled={isBusy}
-                        onPress={handleGooglePress}
-                        style={({ pressed }) => [
-                            styles.googleButton,
-                            (isBusy || pressed) && styles.pressed,
-                        ]}
-                    >
-                        {isBusy ? (
-                            <ActivityIndicator color={authColors.primary} />
-                        ) : (
-                            <>
-                                <GoogleLogo size={22} />
-                                <Text style={styles.googleButtonText}>
-                                    Tiếp tục với Google
+                    {/* Tiêu đề chính */}
+                    <View style={styles.headlineBlock}>
+                        <Text
+                            style={[
+                                styles.headline,
+                                { fontFamily: HEADING_FONT },
+                            ]}
+                        >
+                            {"Một thư viện,\nngàn kết nối."}
+                        </Text>
+                        <Text style={styles.subtitle}>
+                            Mượn sách và in tài liệu dễ dàng.
+                        </Text>
+                    </View>
+
+                    {/* Thông báo mất kết nối mạng (giữ phiên cũ để thử lại) */}
+                    {networkNotice ? (
+                        <View style={styles.networkBanner}>
+                            <Ionicons
+                                name="cloud-offline-outline"
+                                size={18}
+                                color={authColors.warning}
+                            />
+                            <View style={styles.networkBannerBody}>
+                                <Text style={styles.networkText}>
+                                    {networkNotice}
                                 </Text>
-                            </>
-                        )}
-                    </Pressable>
-
-                    <Text style={styles.ctaCaption}>
-                        Sử dụng tài khoản Google của trường.
-                    </Text>
-                </View>
-
-                {/* Chân trang */}
-                <View style={styles.footerRow}>
-                    <View style={styles.footerLine} />
-                    <Text style={styles.footerText}>Thư viện UTH</Text>
-                    <View style={styles.footerLine} />
-                </View>
-
-                {/* Khu vực kiểm thử thu gọn: mock role, lỗi UC-01, API dev-login */}
-                <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setShowTestPanel((prev) => !prev)}
-                    style={styles.testToggle}
-                >
-                    <StatusBadge
-                        label={
-                            env.dataMode === "mock"
-                                ? "Kiểm thử (mock)"
-                                : "Đăng nhập thử (dev-login)"
-                        }
-                        tone="neutral"
-                    />
-                    <Ionicons
-                        name={
-                            showTestPanel
-                                ? "chevron-up-outline"
-                                : "chevron-down-outline"
-                        }
-                        size={16}
-                        color={authColors.textSecondary}
-                    />
-                </Pressable>
-
-                {showTestPanel ? (
-                    <View style={styles.testCard}>
-                        {env.dataMode === "mock" ? (
-                            <>
-                                <Text style={styles.testHeading}>
-                                    Vai trò khi bấm &quot;Tiếp tục với Google&quot;
-                                </Text>
-                                <View style={styles.roleRow}>
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        onPress={() => setMockRole("student")}
-                                        style={[
-                                            styles.roleChip,
-                                            mockRole === "student" &&
-                                                styles.roleChipActive,
-                                        ]}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.roleChipText,
-                                                mockRole === "student" &&
-                                                    styles.roleChipTextActive,
-                                            ]}
-                                        >
-                                            Sinh viên
-                                        </Text>
-                                    </Pressable>
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        onPress={() => setMockRole("lecturer")}
-                                        style={[
-                                            styles.roleChip,
-                                            mockRole === "lecturer" &&
-                                                styles.roleChipActive,
-                                        ]}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.roleChipText,
-                                                mockRole === "lecturer" &&
-                                                    styles.roleChipTextActive,
-                                            ]}
-                                        >
-                                            Giảng viên
-                                        </Text>
-                                    </Pressable>
-                                </View>
-
                                 <Pressable
-                                    accessibilityRole="checkbox"
-                                    accessibilityState={{
-                                        checked: mockRequireConsent,
-                                    }}
-                                    onPress={() =>
-                                        setMockRequireConsent((v) => !v)
-                                    }
-                                    style={styles.checkboxRow}
+                                    accessibilityRole="button"
+                                    onPress={() => void retryRestoreSession()}
                                 >
-                                    <Ionicons
-                                        name={
-                                            mockRequireConsent
-                                                ? "checkbox"
-                                                : "square-outline"
-                                        }
-                                        size={18}
-                                        color={authColors.primary}
-                                    />
-                                    <Text style={styles.checkboxText}>
-                                        Mô phỏng chưa đồng ý điều khoản (tự mở
-                                        màn đồng ý sau khi vào app)
+                                    <Text style={styles.retryLink}>
+                                        Thử kết nối lại
                                     </Text>
                                 </Pressable>
+                            </View>
+                        </View>
+                    ) : null}
 
-                                <Text style={styles.testHeading}>
-                                    Mô phỏng lỗi đăng nhập
-                                </Text>
-                                <View style={styles.chipWrap}>
-                                    {ERROR_SCENARIOS.map((item) => (
-                                        <Pressable
-                                            key={item.id}
-                                            accessibilityRole="button"
-                                            onPress={() =>
-                                                handleSimulateError(item.id)
-                                            }
-                                            style={styles.scenarioChip}
-                                        >
-                                            <Text
-                                                style={styles.scenarioChipText}
-                                            >
-                                                {item.label}
-                                            </Text>
-                                        </Pressable>
-                                    ))}
-                                </View>
+                    {/* Thông báo lỗi đăng nhập / tài khoản khóa */}
+                    {activeError ? (
+                        <View style={styles.errorBanner}>
+                            <Ionicons
+                                name="alert-circle-outline"
+                                size={18}
+                                color={authColors.error}
+                            />
+                            <Text style={styles.errorText}>{activeError}</Text>
+                        </View>
+                    ) : null}
 
-                                <View style={styles.panelDivider} />
-                            </>
-                        ) : null}
+                    {infoMessage ? (
+                        <View style={styles.infoBanner}>
+                            <Ionicons
+                                name="information-circle-outline"
+                                size={18}
+                                color={authColors.primary}
+                            />
+                            <Text style={styles.infoText}>{infoMessage}</Text>
+                        </View>
+                    ) : null}
 
-                        <Text style={styles.testHeading}>
-                            Đăng nhập bằng API dev-login (BE1)
-                        </Text>
-                        <TextInput
-                            value={devEmail}
-                            onChangeText={setDevEmail}
-                            placeholder="Email trường (vd: sv@ut.edu.vn)"
-                            placeholderTextColor={authColors.textSecondary}
-                            autoCapitalize="none"
-                            keyboardType="email-address"
-                            style={styles.input}
-                        />
-                        <TextInput
-                            value={devFullName}
-                            onChangeText={setDevFullName}
-                            placeholder="Họ và tên (tùy chọn)"
-                            placeholderTextColor={authColors.textSecondary}
-                            style={styles.input}
-                        />
+                    {/* Một nút Google chung cho sinh viên & giảng viên */}
+                    <View style={styles.ctaBlock}>
                         <Pressable
                             accessibilityRole="button"
                             disabled={isBusy}
-                            onPress={() => void handleDevLogin()}
+                            onPress={handleGooglePress}
                             style={({ pressed }) => [
-                                styles.devLoginButton,
+                                styles.googleButton,
                                 (isBusy || pressed) && styles.pressed,
                             ]}
                         >
                             {isBusy ? (
-                                <ActivityIndicator color={authColors.surface} />
+                                <ActivityIndicator color={authColors.primary} />
                             ) : (
-                                <Text style={styles.devLoginButtonText}>
-                                    Đăng nhập thử (POST /auth/dev-login)
-                                </Text>
+                                <>
+                                    <GoogleLogo size={22} />
+                                    <Text style={styles.googleButtonText}>
+                                        Tiếp tục với Google
+                                    </Text>
+                                </>
                             )}
                         </Pressable>
+
+                        <Text style={styles.ctaCaption}>
+                            Sử dụng tài khoản Google của trường.
+                        </Text>
                     </View>
-                ) : null}
+
+                    {/* Chân trang */}
+                    <View style={styles.footerRow}>
+                        <View style={styles.footerLine} />
+                        <Text style={styles.footerText}>Thư viện UTH</Text>
+                        <View style={styles.footerLine} />
+                    </View>
+
+                    {/* Công cụ kiểm thử: chỉ hiện trong mock / dev build, ẩn ở bản production */}
+                    {SHOW_TEST_TOOLS ? (
+                        <>
+                            <Pressable
+                                accessibilityRole="button"
+                                onPress={() => setShowTestPanel((prev) => !prev)}
+                                style={styles.testToggle}
+                            >
+                                <StatusBadge
+                                    label={
+                                        env.dataMode === "mock"
+                                            ? "Kiểm thử (mock)"
+                                            : "Đăng nhập thử (dev-login)"
+                                    }
+                                    tone="neutral"
+                                />
+                                <Ionicons
+                                    name={
+                                        showTestPanel
+                                            ? "chevron-up-outline"
+                                            : "chevron-down-outline"
+                                    }
+                                    size={16}
+                                    color={authColors.textSecondary}
+                                />
+                            </Pressable>
+
+                            {showTestPanel ? (
+                                <View style={styles.testCard}>
+                                    {env.dataMode === "mock" ? (
+                                        <>
+                                            <Text style={styles.testHeading}>
+                                                Vai trò khi bấm &quot;Tiếp tục với
+                                                Google&quot;
+                                            </Text>
+                                            <View style={styles.roleRow}>
+                                                <Pressable
+                                                    accessibilityRole="button"
+                                                    onPress={() =>
+                                                        setMockRole("student")
+                                                    }
+                                                    style={[
+                                                        styles.roleChip,
+                                                        mockRole ===
+                                                            "student" &&
+                                                            styles.roleChipActive,
+                                                    ]}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            styles.roleChipText,
+                                                            mockRole ===
+                                                                "student" &&
+                                                                styles.roleChipTextActive,
+                                                        ]}
+                                                    >
+                                                        Sinh viên
+                                                    </Text>
+                                                </Pressable>
+                                                <Pressable
+                                                    accessibilityRole="button"
+                                                    onPress={() =>
+                                                        setMockRole("lecturer")
+                                                    }
+                                                    style={[
+                                                        styles.roleChip,
+                                                        mockRole ===
+                                                            "lecturer" &&
+                                                            styles.roleChipActive,
+                                                    ]}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            styles.roleChipText,
+                                                            mockRole ===
+                                                                "lecturer" &&
+                                                                styles.roleChipTextActive,
+                                                        ]}
+                                                    >
+                                                        Giảng viên
+                                                    </Text>
+                                                </Pressable>
+                                            </View>
+
+                                            <Pressable
+                                                accessibilityRole="checkbox"
+                                                accessibilityState={{
+                                                    checked: mockRequireConsent,
+                                                }}
+                                                onPress={() =>
+                                                    setMockRequireConsent(
+                                                        (v) => !v
+                                                    )
+                                                }
+                                                style={styles.checkboxRow}
+                                            >
+                                                <Ionicons
+                                                    name={
+                                                        mockRequireConsent
+                                                            ? "checkbox"
+                                                            : "square-outline"
+                                                    }
+                                                    size={18}
+                                                    color={authColors.primary}
+                                                />
+                                                <Text
+                                                    style={styles.checkboxText}
+                                                >
+                                                    Mô phỏng chưa đồng ý điều
+                                                    khoản
+                                                </Text>
+                                            </Pressable>
+
+                                            <Text style={styles.testHeading}>
+                                                Mô phỏng lỗi đăng nhập
+                                            </Text>
+                                            <View style={styles.chipWrap}>
+                                                {ERROR_SCENARIOS.map((item) => (
+                                                    <Pressable
+                                                        key={item.id}
+                                                        accessibilityRole="button"
+                                                        onPress={() =>
+                                                            handleSimulateError(
+                                                                item.id
+                                                            )
+                                                        }
+                                                        style={
+                                                            styles.scenarioChip
+                                                        }
+                                                    >
+                                                        <Text
+                                                            style={
+                                                                styles.scenarioChipText
+                                                            }
+                                                        >
+                                                            {item.label}
+                                                        </Text>
+                                                    </Pressable>
+                                                ))}
+                                            </View>
+
+                                            <View style={styles.panelDivider} />
+                                        </>
+                                    ) : null}
+
+                                    <Text style={styles.testHeading}>
+                                        Đăng nhập bằng API dev-login (BE1)
+                                    </Text>
+                                    <TextInput
+                                        value={devEmail}
+                                        onChangeText={setDevEmail}
+                                        placeholder="Email (vd: lan.gv@truong.edu.vn)"
+                                        placeholderTextColor={
+                                            authColors.textSecondary
+                                        }
+                                        autoCapitalize="none"
+                                        keyboardType="email-address"
+                                        style={styles.input}
+                                    />
+                                    <TextInput
+                                        value={devFullName}
+                                        onChangeText={setDevFullName}
+                                        placeholder="Họ và tên (tùy chọn)"
+                                        placeholderTextColor={
+                                            authColors.textSecondary
+                                        }
+                                        style={styles.input}
+                                    />
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        disabled={isBusy}
+                                        onPress={() => void handleDevLogin()}
+                                        style={({ pressed }) => [
+                                            styles.devLoginButton,
+                                            (isBusy || pressed) &&
+                                                styles.pressed,
+                                        ]}
+                                    >
+                                        {isBusy ? (
+                                            <ActivityIndicator
+                                                color={authColors.surface}
+                                            />
+                                        ) : (
+                                            <Text
+                                                style={
+                                                    styles.devLoginButtonText
+                                                }
+                                            >
+                                                Đăng nhập thử (POST
+                                                /auth/dev-login)
+                                            </Text>
+                                        )}
+                                    </Pressable>
+                                </View>
+                            ) : null}
+                        </>
+                    ) : null}
+                </View>
             </ScrollView>
         </SafeAreaView>
     );
@@ -427,38 +507,44 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         alignItems: "center",
         paddingHorizontal: authSpacing.lg,
-        paddingVertical: authSpacing.xl,
-        gap: authSpacing.md,
+        paddingVertical: authSpacing.lg,
+    },
+    inner: {
+        width: "100%",
+        maxWidth: 400,
+        alignItems: "center",
+        gap: 18,
     },
     brandRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: authSpacing.sm,
-        marginTop: authSpacing.md,
+        gap: 10,
     },
     brandUth: {
-        fontSize: 28,
-        fontWeight: "700",
+        fontSize: 26,
+        fontWeight: "800",
         color: authColors.primary,
-        letterSpacing: 3,
+        letterSpacing: 2.5,
     },
     brandDivider: {
         width: 1.5,
-        height: 26,
+        height: 22,
         backgroundColor: authColors.primary,
-        opacity: 0.7,
+        opacity: 0.65,
     },
     brandApp: {
-        fontSize: 24,
+        fontSize: 23,
         fontWeight: "700",
         color: authColors.primary,
+        letterSpacing: -0.3,
     },
     illustrationWrap: {
         width: "100%",
-        maxWidth: 300,
-        aspectRatio: 1.05,
+        maxWidth: 270,
+        aspectRatio: 800 / 571,
         alignItems: "center",
         justifyContent: "center",
+        marginTop: 4,
     },
     illustration: {
         width: "100%",
@@ -466,23 +552,50 @@ const styles = StyleSheet.create({
     },
     headlineBlock: {
         alignItems: "center",
-        gap: authSpacing.xs + 2,
+        gap: 8,
     },
     headline: {
-        fontSize: 36,
-        lineHeight: 44,
+        fontSize: 34,
+        lineHeight: 42,
         fontWeight: "800",
         color: authColors.text,
         textAlign: "center",
+        letterSpacing: -0.6,
     },
     subtitle: {
         fontSize: authFontSize.md,
         color: authColors.textSecondary,
         textAlign: "center",
+        lineHeight: 22,
+    },
+    networkBanner: {
+        width: "100%",
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: authSpacing.xs,
+        backgroundColor: authColors.warningBg,
+        borderWidth: 1,
+        borderColor: "#F3DDA6",
+        borderRadius: authRadius.md,
+        padding: authSpacing.sm,
+    },
+    networkBannerBody: {
+        flex: 1,
+        gap: 4,
+    },
+    networkText: {
+        color: authColors.warning,
+        fontSize: authFontSize.xs,
+        lineHeight: 18,
+    },
+    retryLink: {
+        color: authColors.primary,
+        fontSize: authFontSize.xs,
+        fontWeight: "700",
+        textDecorationLine: "underline",
     },
     errorBanner: {
         width: "100%",
-        maxWidth: 360,
         flexDirection: "row",
         alignItems: "flex-start",
         gap: authSpacing.xs,
@@ -501,7 +614,6 @@ const styles = StyleSheet.create({
     },
     infoBanner: {
         width: "100%",
-        maxWidth: 360,
         flexDirection: "row",
         alignItems: "flex-start",
         gap: authSpacing.xs,
@@ -519,32 +631,31 @@ const styles = StyleSheet.create({
     },
     ctaBlock: {
         width: "100%",
-        maxWidth: 360,
         alignItems: "center",
-        gap: authSpacing.sm + 2,
-        marginTop: authSpacing.xs,
+        gap: 10,
+        marginTop: 4,
     },
     googleButton: {
         width: "100%",
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        gap: authSpacing.sm + 4,
+        gap: 12,
         backgroundColor: authColors.surface,
         borderRadius: authRadius.full,
         borderWidth: 1,
-        borderColor: "#D6D1C7",
-        paddingVertical: authSpacing.md,
+        borderColor: "#DFD9CE",
+        paddingVertical: 15,
         paddingHorizontal: authSpacing.lg,
         shadowColor: "#142322",
-        shadowOffset: { width: 0, height: 3 },
+        shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.08,
-        shadowRadius: 8,
+        shadowRadius: 10,
         elevation: 3,
     },
     googleButtonText: {
         color: authColors.text,
-        fontSize: authFontSize.lg,
+        fontSize: authFontSize.md + 1,
         fontWeight: "700",
     },
     ctaCaption: {
@@ -552,12 +663,11 @@ const styles = StyleSheet.create({
         color: authColors.textSecondary,
     },
     footerRow: {
-        width: "100%",
-        maxWidth: 260,
+        width: "72%",
         flexDirection: "row",
         alignItems: "center",
         gap: authSpacing.sm,
-        marginTop: authSpacing.md,
+        marginTop: 6,
     },
     footerLine: {
         flex: 1,
@@ -573,18 +683,17 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: authSpacing.xs,
-        paddingVertical: authSpacing.xs,
+        paddingVertical: 2,
     },
     testCard: {
         width: "100%",
-        maxWidth: 360,
         backgroundColor: authColors.surface,
         borderRadius: authRadius.lg,
         borderWidth: 1,
         borderColor: authColors.border,
         padding: authSpacing.md,
         gap: authSpacing.sm,
-        marginBottom: authSpacing.md,
+        marginBottom: authSpacing.sm,
     },
     testHeading: {
         fontSize: authFontSize.xs,

@@ -1,5 +1,8 @@
-import { useState, type ReactNode } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import * as DocumentPicker from 'expo-document-picker';
+import { File as LocalFile } from 'expo-file-system';
+import { PDFDocument } from 'pdf-lib';
+import { View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Status = 'DRAFT' | 'AWAITING_PAYMENT' | 'HELD' | 'RELEASED' | 'PRINTING' | 'COMPLETED' | 'CANCELLED';
@@ -12,7 +15,8 @@ const labels: Record<Status, string> = {
   COMPLETED: 'In thành công',
   CANCELLED: 'Đã hủy lệnh',
 };
-const SAMPLE = { name: 'Tai_lieu_mau.pdf', pages: 5 };
+type PrintFile = { name: string; uri: string; size: number; pages: number; previewUri?: string };
+const MAX_BYTES = 20 * 1024 * 1024;
 function Action({ children, onPress, disabled = false, secondary = false }: {
   children: ReactNode; onPress: () => void; disabled?: boolean; secondary?: boolean;
 }) {
@@ -31,7 +35,13 @@ function Choice({ text, selected, disabled, onPress }: {
   </Pressable>;
 }
 export default function PrintingDemoScreen() {
-  const [file, setFile] = useState(false);
+  const [file, setFile] = useState<PrintFile | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [fileError, setFileError] = useState('');
+  useEffect(() => {
+    const url = file?.previewUri;
+    return () => { if (url && Platform.OS === 'web') URL.revokeObjectURL(url); };
+  }, [file?.previewUri]);
   const [copies, setCopies] = useState(1);
   const [paper, setPaper] = useState<'A4' | 'A3'>('A4');
   const [color, setColor] = useState(false);
@@ -39,19 +49,60 @@ export default function PrintingDemoScreen() {
   const [status, setStatus] = useState<Status>('DRAFT');
   const [message, setMessage] = useState('');
   const draft = status === 'DRAFT';
-  const sheets = file ? (duplex ? Math.ceil(SAMPLE.pages / 2) : SAMPLE.pages) * copies : 0;
+  const sheets = file ? (duplex ? Math.ceil(file.pages / 2) : file.pages) * copies : 0;
   const free = Math.min(sheets, 3);
   const billable = sheets - free;
   // Demo only. Prices are not production price rules; use BE quote in the real app.
   const perSheet = (color ? 1500 : 500) * (paper === 'A3' ? 2 : 1);
   const total = billable * perSheet;
   const money = (n: number) => n.toLocaleString('vi-VN') + ' đ';
+  async function pickPdf() {
+    if (!draft || loading) return;
+    setFileError('');
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf', multiple: false, copyToCacheDirectory: true, base64: false,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      setLoading(true);
+      if (!asset || !/\.pdf$/i.test(asset.name)) throw new Error('Vui lòng chọn tệp có đuôi .pdf.');
+      const local = Platform.OS === 'web' ? undefined : new LocalFile(asset.uri);
+      const size = asset.size ?? asset.file?.size ?? local?.size ?? 0;
+      if (size > MAX_BYTES) throw new Error('Tệp vượt quá giới hạn demo 20 MB.');
+      const bytes = Platform.OS === 'web'
+        ? await (asset.file ? asset.file.arrayBuffer() : fetch(asset.uri).then(r => r.arrayBuffer()))
+        : await local!.arrayBuffer();
+      if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) throw new Error('Tệp trống hoặc vượt quá 20 MB.');
+      const pdf = await PDFDocument.load(bytes);
+      const pages = pdf.getPageCount();
+      if (pages < 1) throw new Error('PDF không có trang.');
+      const previewUri = Platform.OS === 'web'
+        ? URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })) : undefined;
+      setFile({ name: asset.name, size: bytes.byteLength, uri: asset.uri, pages, previewUri });
+      setMessage('');
+    } catch (error) {
+      setFileError(error instanceof Error && /Vui lòng|giới hạn|Tệp trống|không có trang/.test(error.message)
+        ? error.message : 'Không đọc được PDF. Tệp có thể hỏng hoặc được bảo vệ bằng mật khẩu.');
+    } finally { setLoading(false); }
+  }
+  async function previewPdf() {
+    if (!file) return;
+    setFileError('');
+    try {
+      if (Platform.OS === 'web' && file.previewUri) {
+        window.open(file.previewUri, '_blank', 'noopener,noreferrer');
+      } else if (Platform.OS !== 'web') {
+        await new LocalFile(file.uri).preview({ title: file.name });
+      }
+    } catch { setFileError('Không mở được xem trước PDF trên thiết bị này.'); }
+  }
   function reset() {
-    setFile(false); setCopies(1); setPaper('A4'); setColor(false);
+    setFile(null); setFileError(''); setCopies(1); setPaper('A4'); setColor(false);
     setDuplex(false); setStatus('DRAFT'); setMessage('');
   }
   function createJob() {
-    if (!file || !draft) return;
+    if (!file || !draft || loading) return;
     setStatus(total === 0 ? 'HELD' : 'AWAITING_PAYMENT');
     setMessage(total === 0 ? 'Lệnh miễn phí, có thể mô phỏng quét QR.' : 'Chờ xác nhận thanh toán từ BE (demo).');
   }
@@ -59,15 +110,20 @@ export default function PrintingDemoScreen() {
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.eyebrow}>SMART LIBRARY / TV3</Text>
       <Text style={styles.title}>Tạo lệnh in</Text>
-      <Text style={styles.note}>DEMO TUẦN 1 · Dữ liệu giả lập, không gọi Backend hoặc máy in thật.</Text>
+      <Text style={styles.note}>DEMO TUẦN 2 · PDF thật trên thiết bị; upload server, giá và lệnh in mô phỏng.</Text>
 
       <View style={styles.card}>
-        <Text style={styles.heading}>Tài liệu</Text>
-        {file ? <View style={styles.file}><Text style={styles.strong}>{SAMPLE.name}</Text>
-          <Text style={styles.muted}>{SAMPLE.pages} trang • PDF mẫu</Text></View> : <Text style={styles.muted}>Chưa chọn tài liệu.</Text>}
-        <Action secondary disabled={!draft} onPress={() => { setFile(true); setMessage(''); }}>
-          {file ? 'Chọn lại file mẫu' : 'Chọn PDF mẫu'}
+        <Text style={styles.heading}>Tài liệu PDF</Text>
+        {file ? <View style={styles.file}>
+          <Text style={styles.strong}>{file.name}</Text>
+          <Text style={styles.muted}>{file.pages} trang • {(file.size / 1024).toFixed(1)} KB</Text>
+          <Text style={styles.muted}>Đã chọn tệp cục bộ · Upload server mô phỏng</Text>
+        </View> : <Text style={styles.muted}>Chưa chọn tài liệu. PDF tối đa 20 MB (demo).</Text>}
+        <Action secondary disabled={!draft || loading} onPress={pickPdf}>
+          {loading ? 'Đang đọc PDF...' : file ? 'Chọn PDF khác' : 'Chọn tài liệu PDF'}
         </Action>
+        {file && <Action secondary disabled={loading} onPress={previewPdf}>Xem trước PDF</Action>}
+        {fileError !== '' && <Text accessibilityLiveRegion="polite" style={{ color: '#B91C1C' }}>{fileError}</Text>}
       </View>
 
       <View style={styles.card}>
@@ -94,9 +150,10 @@ export default function PrintingDemoScreen() {
         <Text style={styles.line}>Tổng số tờ: {sheets}</Text>
         <Text style={styles.line}>Tờ miễn phí: {free}</Text>
         <Text style={styles.line}>Tờ tính tiền: {billable}</Text>
+        <Text style={styles.line}>Đơn giá mock: {money(perSheet)}/tờ</Text>
         <Text style={styles.total}>{money(total)}</Text>
         <Text style={styles.muted}>Đơn giá minh họa; giá thật do Backend cung cấp.</Text>
-        <Action disabled={!file || !draft} onPress={createJob}>Tạo lệnh in</Action>
+        <Action disabled={!file || !draft || loading} onPress={createJob}>Tạo lệnh in</Action>
       </View>
 
       <View style={styles.card}>

@@ -63,6 +63,17 @@ export type CreatePrintFileResponse = {
     delete_after: string;
 };
 
+export type MergeImagesPayload = {
+    file_ids: string[];
+    original_name?: string;
+};
+
+export type GoogleDriveImportPayload = {
+    drive_file_id: string;
+    access_token: string;
+    original_name?: string | null;
+};
+
 export type PrintFile = {
     id: string;
     original_name: string;
@@ -108,11 +119,11 @@ export type PrintQuote = {
     expires_at: string;
 };
 
-// payment object BE tra ve khi lenh co phi, chuyen cho TV4 thanh toan
+// payment object BE tra ve khi lenh co phi, giu dung dang de TV4 thanh toan
 export type PrintPaymentInfo = {
     payment_ref: string;
-    pay_url: string;
-    qr_content: string;
+    pay_url: string | null;
+    qr_content: string | null;
     expires_at: string;
 };
 
@@ -181,7 +192,7 @@ export type ReleaseJobsResponse = {
     }[];
 };
 
-// UC-19: bao su co chi gui ma lenh / ma giao dich / thoi diem, khong gui file
+// UC-19: bao su co chi gui thong tin giao dich/lenh, khong gui noi dung file
 export type IncidentReportPayload = {
     job_id: string;
     job_code: string;
@@ -191,12 +202,25 @@ export type IncidentReportPayload = {
     description: string;
 };
 
+export type SupportTicketApiResponse = {
+    id: string;
+    userId: string;
+    jobId: string | null;
+    paymentId: string | null;
+    assigneeId: string | null;
+    level: number;
+    status: string;
+    createdAt: string;
+};
+
 export type IncidentReportResult = {
+    ticket_id: string;
     ticket_code: string;
     job_code: string;
     payment_ref: string | null;
     occurred_at: string;
     status: string;
+    level: number;
 };
 
 export type LocalPickFile = {

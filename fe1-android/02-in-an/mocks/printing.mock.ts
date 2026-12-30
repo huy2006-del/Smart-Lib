@@ -88,6 +88,12 @@ function afterMinutes(m: number) {
     return new Date(Date.now() + m * 60 * 1000).toISOString();
 }
 
+function makeMockError(code: string, message: string) {
+    const err = new Error(message) as Error & { code?: string };
+    err.code = code;
+    return err;
+}
+
 export let mockFreeQuota: FreeQuotaInfo = {
     year_month: "2026-12",
     granted: 3,
@@ -317,8 +323,16 @@ export function countPageRange(
             if (arr.length !== 2) throw new Error("Khoảng trang không hợp lệ");
             const a = Number(arr[0].trim());
             const b = Number(arr[1].trim());
-            if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > totalPages) {
-                throw new Error(`Khoảng trang phải nằm từ 1 đến ${totalPages}`);
+            if (
+                !Number.isInteger(a) ||
+                !Number.isInteger(b) ||
+                a < 1 ||
+                b < a ||
+                b > totalPages
+            ) {
+                throw new Error(
+                    `Khoảng trang phải nằm từ 1 đến ${totalPages}`
+                );
             }
             for (let x = a; x <= b; x++) set.add(x);
         } else {
@@ -333,10 +347,57 @@ export function countPageRange(
     return set.size;
 }
 
+export function buildMockMergedFile(
+    files: LocalPickFile[],
+    originalName?: string
+): PrintFile {
+    const totalSize = files.reduce((sum, f) => sum + f.size, 0);
+    const name = originalName?.trim()
+        ? originalName.trim().toLowerCase().endsWith(".pdf")
+            ? originalName.trim()
+            : `${originalName.trim()}.pdf`
+        : `Anh_gop_${files.length}_trang.pdf`;
+
+    const item: PrintFile = {
+        id: "file-merge-" + Date.now(),
+        original_name: name,
+        content_type: "application/pdf",
+        size_bytes: totalSize,
+        source: "CAMERA",
+        status: "READY",
+        page_count: files.length,
+        scan_status: "CLEAN",
+        reject_reason: null,
+        delete_after: afterHours(24),
+    };
+    mockFilesList.unshift(item);
+    return item;
+}
+
+export function buildMockDriveFile(
+    driveFileId: string,
+    originalName?: string | null
+): PrintFile {
+    const item: PrintFile = {
+        id: "file-drive-" + Date.now(),
+        original_name: originalName?.trim() || `Drive_${driveFileId.slice(0, 8)}.pdf`,
+        content_type: "application/pdf",
+        size_bytes: 1600000,
+        source: "GOOGLE_DRIVE",
+        status: "READY",
+        page_count: 6,
+        scan_status: "CLEAN",
+        reject_reason: null,
+        delete_after: afterHours(24),
+    };
+    mockFilesList.unshift(item);
+    return item;
+}
+
 export function buildMockQuote(payload: PrintQuotePayload): PrintQuote {
     const file = mockFilesList.find((f) => f.id === payload.file_id);
     if (!file || file.status !== "READY" || !file.page_count) {
-        throw new Error("File chưa sẵn sàng để báo giá");
+        throw makeMockError("FILE_NOT_READY", "File chưa sẵn sàng để báo giá");
     }
 
     const pagesSelected = countPageRange(payload.page_range, file.page_count);
@@ -354,14 +415,17 @@ export function buildMockQuote(payload: PrintQuotePayload): PrintQuote {
 
     if (incident) {
         if (sheets > incident.per_user_sheet_limit) {
-            throw new Error(
+            throw makeMockError(
+                "INCIDENT_LIMIT_EXCEEDED",
                 `Chế độ sự cố chỉ cho in tối đa ${incident.per_user_sheet_limit} tờ`
             );
         }
         paidSheets = 0;
         total = 0;
     } else {
-        freeSheets = Math.min(sheets, mockFreeQuota.remaining);
+        freeSheets = mockFreeQuota.eligible
+            ? Math.min(sheets, mockFreeQuota.remaining)
+            : 0;
         paidSheets = sheets - freeSheets;
         total = paidSheets * unitPrice;
     }
@@ -407,10 +471,36 @@ export function buildMockJob(quoteId: string, idemKey: string): PrintJob {
     }
 
     const found = savedQuotes[quoteId];
-    if (!found) throw new Error("Không tìm thấy báo giá");
-    if (found.used) throw new Error("Báo giá đã dùng rồi, vui lòng báo giá lại");
+    if (!found) throw makeMockError("QUOTE_STALE", "Không tìm thấy báo giá");
+    if (found.used) {
+        throw makeMockError(
+            "QUOTE_USED",
+            "Báo giá đã dùng rồi, vui lòng lấy báo giá mới"
+        );
+    }
     if (new Date(found.quote.expires_at).getTime() < Date.now()) {
-        throw new Error("Báo giá đã hết hạn 15 phút, vui lòng lấy báo giá mới");
+        throw makeMockError(
+            "QUOTE_EXPIRED",
+            "Báo giá đã hết hạn 15 phút, vui lòng lấy báo giá mới"
+        );
+    }
+
+    const incidentNow = getMockActiveIncident(found.payload.campus_id);
+    if (Boolean(incidentNow) !== found.quote.incident_mode) {
+        throw makeMockError(
+            "QUOTE_STALE",
+            "Chế độ sự cố đã thay đổi, vui lòng xem giá lại"
+        );
+    }
+
+    if (
+        !found.quote.incident_mode &&
+        found.quote.free_sheets > mockFreeQuota.remaining
+    ) {
+        throw makeMockError(
+            "QUOTE_STALE",
+            "Số tờ miễn phí đã thay đổi, vui lòng xem giá lại"
+        );
     }
 
     const file = mockFilesList.find((f) => f.id === found.payload.file_id);
@@ -494,7 +584,10 @@ export function mockCancelJobById(jobId: string): PrintJob {
         job.status !== "HELD" &&
         job.status !== "HOLD_FAILED"
     ) {
-        throw new Error("Lệnh đã nhả hoặc đã kết thúc, không hủy được");
+        throw makeMockError(
+            "JOB_NOT_CANCELLABLE",
+            "Lệnh đã nhả hoặc đã kết thúc, không hủy được"
+        );
     }
     if (job.free_sheets_held > 0) {
         mockFreeQuota = {
@@ -525,10 +618,16 @@ export function mockReleaseByQr(
 
     const qr = payload.printer_qr.trim();
     if (!qr.startsWith("SLP1.")) {
-        throw new Error("Mã QR không đúng định dạng máy in thư viện (phải bắt đầu bằng SLP1.)");
+        throw makeMockError(
+            "PRINTER_QR_INVALID",
+            "Mã QR không đúng định dạng máy in thư viện (phải bắt đầu bằng SLP1.)"
+        );
     }
     if (!mockWifiOk) {
-        throw new Error("Bạn chưa kết nối Wi-Fi thư viện Cơ sở 1");
+        throw makeMockError(
+            "OUTSIDE_LIBRARY_NETWORK",
+            "Bạn chưa kết nối Wi-Fi thư viện Cơ sở 1"
+        );
     }
 
     let printer = {
@@ -556,11 +655,17 @@ export function mockReleaseByQr(
             ready: false,
         };
     } else if (qr !== "SLP1.CS1-T1-01") {
-        throw new Error("Không tìm thấy máy in ứng với mã QR này");
+        throw makeMockError(
+            "PRINTER_NOT_FOUND",
+            "Không tìm thấy máy in ứng với mã QR này"
+        );
     }
 
     if (!printer.ready) {
-        throw new Error("Máy in đang lỗi, vui lòng chọn máy khác");
+        throw makeMockError(
+            "PRINTER_UNAVAILABLE",
+            "Máy in đang lỗi, vui lòng chọn máy khác"
+        );
     }
 
     const targets = mockJobsList.filter(
@@ -572,7 +677,10 @@ export function mockReleaseByQr(
     );
 
     if (targets.length === 0) {
-        throw new Error("Không có lệnh nào ở trạng thái chờ nhả (HELD)");
+        throw makeMockError(
+            "NO_JOB_TO_RELEASE",
+            "Không có lệnh nào ở trạng thái sẵn sàng in tại cơ sở này"
+        );
     }
 
     const released: ReleaseJobsResponse["released"] = [];
@@ -593,10 +701,19 @@ export function mockReleaseByQr(
         j.sheets_printed = j.sheets_planned;
         j.free_sheets_used = j.free_sheets_held;
         if (j.free_sheets_held > 0) {
+            const nextHeld = Math.max(0, mockFreeQuota.held - j.free_sheets_held);
+            const nextUsed = Math.min(
+                mockFreeQuota.granted,
+                mockFreeQuota.used + j.free_sheets_held
+            );
             mockFreeQuota = {
                 ...mockFreeQuota,
-                held: Math.max(0, mockFreeQuota.held - j.free_sheets_held),
-                used: mockFreeQuota.used + j.free_sheets_held,
+                held: nextHeld,
+                used: nextUsed,
+                remaining: Math.max(
+                    0,
+                    mockFreeQuota.granted - nextUsed - nextHeld
+                ),
             };
         }
         j.amount_captured = j.amount_held;
@@ -616,7 +733,8 @@ export function mockReleaseByQr(
     }
 
     if (released.length === 0) {
-        throw new Error(
+        throw makeMockError(
+            "NOTHING_RELEASED",
             "Không nhả được lệnh nào (máy in không hỗ trợ màu hoặc khổ A3 của lệnh này)"
         );
     }

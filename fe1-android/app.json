@@ -33,7 +33,13 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép Smart-Lib sử dụng camera để chụp tài liệu và quét mã QR máy in."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

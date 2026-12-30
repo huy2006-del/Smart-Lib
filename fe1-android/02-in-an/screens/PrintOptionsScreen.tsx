@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import * as WebBrowser from "expo-web-browser";
 import { env } from "../../src/shared/config/env";
 import { colors, fontSize, radius, spacing } from "../../src/shared/theme";
 import { FileDocBadge } from "../components/JobCard";
@@ -23,8 +22,9 @@ import {
 import {
     formatMoney,
     getPrintError,
-    getPrintFilePreview,
+    getPrintErrorCode,
     makeIdemKey,
+    openRealPdfPreview,
 } from "../services/printing.service";
 import type {
     ColorMode,
@@ -57,10 +57,12 @@ export default function PrintOptionsScreen({
     const [editingRange, setEditingRange] = useState(false);
 
     const [quote, setQuote] = useState<PrintQuote | null>(null);
+    const [quotedOptionKey, setQuotedOptionKey] = useState("");
     const [idemKey, setIdemKey] = useState("");
     const [quoteError, setQuoteError] = useState<string | null>(null);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [quoteRefreshTick, setQuoteRefreshTick] = useState(0);
+    const [nowMs, setNowMs] = useState(() => Date.now());
 
     const [previewInfo, setPreviewInfo] = useState<string | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
@@ -71,9 +73,28 @@ export default function PrintOptionsScreen({
     const selectedCampusId = campusId || campuses[0]?.id || "";
     const incidentQuery = useActiveIncident(selectedCampusId);
 
+    const currentOptionKey = JSON.stringify({
+        fileId: file.id,
+        campusId: selectedCampusId,
+        copies,
+        paperSize,
+        color,
+        duplex,
+        pageRange: pageRange.trim(),
+    });
+
+    // cap nhat thoi gian thuc de nhan biet bao gia het han 15 phut
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setNowMs(Date.now());
+        }, 10000);
+        return () => clearInterval(timer);
+    }, []);
+
     useEffect(() => {
         if (!selectedCampusId) return;
         let cancelled = false;
+        const targetKey = currentOptionKey;
 
         const timer = setTimeout(async () => {
             setQuoteError(null);
@@ -90,16 +111,19 @@ export default function PrintOptionsScreen({
                 });
                 if (!cancelled) {
                     setQuote(res);
+                    setQuotedOptionKey(targetKey);
                     setIdemKey(makeIdemKey());
+                    setNowMs(Date.now());
                 }
             } catch (err) {
                 if (!cancelled) {
                     setQuote(null);
+                    setQuotedOptionKey("");
                     setIdemKey("");
                     setQuoteError(getPrintError(err));
                 }
             }
-        }, 200);
+        }, 220);
 
         return () => {
             cancelled = true;
@@ -114,19 +138,30 @@ export default function PrintOptionsScreen({
         duplex,
         pageRange,
         quoteRefreshTick,
+        currentOptionKey,
     ]);
 
+    const remainingQuoteMins = quote
+        ? Math.ceil((new Date(quote.expires_at).getTime() - nowMs) / 60000)
+        : null;
     const isQuoteExpired =
-        quote !== null && new Date(quote.expires_at).getTime() < Date.now();
+        quote !== null && new Date(quote.expires_at).getTime() <= nowMs;
+    const isOptionsChanging =
+        Boolean(selectedCampusId) &&
+        (quotedOptionKey !== currentOptionKey || quoteMutation.isPending);
+    const isSubmitLocked =
+        !quote ||
+        isQuoteExpired ||
+        isOptionsChanging ||
+        Boolean(quoteError) ||
+        createJobMutation.isPending;
 
     async function handlePreview() {
         setPreviewLoading(true);
         setPreviewInfo(null);
         try {
-            const data = await getPrintFilePreview(file.id);
-            if (env.dataMode === "api") {
-                await WebBrowser.openBrowserAsync(data.url);
-            } else {
+            await openRealPdfPreview(file.id);
+            if (env.dataMode === "mock") {
                 setPreviewInfo(
                     `Bản PDF đã sẵn sàng (${file.page_count ?? 1} trang).`
                 );
@@ -139,11 +174,15 @@ export default function PrintOptionsScreen({
     }
 
     async function handleSubmitJob() {
-        if (!quote || createJobMutation.isPending) return;
-        if (new Date(quote.expires_at).getTime() < Date.now()) {
+        if (isSubmitLocked || !quote) return;
+        if (new Date(quote.expires_at).getTime() <= Date.now()) {
+            setQuote(null);
+            setQuotedOptionKey("");
+            setIdemKey("");
             setSubmitError(
-                "Báo giá đã hết hạn 15 phút, vui lòng cập nhật lại báo giá."
+                "Báo giá đã hết hạn 15 phút, đang tự cập nhật báo giá mới..."
             );
+            setQuoteRefreshTick((t) => t + 1);
             return;
         }
 
@@ -158,6 +197,21 @@ export default function PrintOptionsScreen({
             });
             onJobCreated(job);
         } catch (err) {
+            const errCode = getPrintErrorCode(err);
+            if (
+                errCode === "QUOTE_EXPIRED" ||
+                errCode === "QUOTE_STALE" ||
+                errCode === "QUOTE_USED"
+            ) {
+                setQuote(null);
+                setQuotedOptionKey("");
+                setIdemKey("");
+                setSubmitError(
+                    getPrintError(err) + " Hệ thống đang tự lấy báo giá mới..."
+                );
+                setQuoteRefreshTick((t) => t + 1);
+                return;
+            }
             setSubmitError(getPrintError(err));
         }
     }
@@ -518,7 +572,7 @@ export default function PrintOptionsScreen({
                     <View style={styles.costCard}>
                         <View style={styles.costHeader}>
                             <Text style={styles.costTitle}>Chi phí in</Text>
-                            {quoteMutation.isPending && (
+                            {isOptionsChanging && (
                                 <ActivityIndicator
                                     size="small"
                                     color={colors.primary}
@@ -541,7 +595,7 @@ export default function PrintOptionsScreen({
                                     </Text>
                                 </Pressable>
                             </View>
-                        ) : quote ? (
+                        ) : quote && !isOptionsChanging ? (
                             <>
                                 <View style={styles.costRow}>
                                     <Text style={styles.costLabel}>
@@ -553,10 +607,14 @@ export default function PrintOptionsScreen({
                                 </View>
                                 <View style={styles.costRow}>
                                     <Text style={styles.costLabel}>
-                                        Miễn phí
+                                        {quote.incident_mode
+                                            ? "Miễn phí sự cố"
+                                            : "Miễn phí"}
                                     </Text>
                                     <Text style={styles.costVal}>
-                                        {quote.free_sheets} tờ
+                                        {quote.incident_mode
+                                            ? `${quote.sheets} tờ`
+                                            : `${quote.free_sheets} tờ`}
                                     </Text>
                                 </View>
                                 <View style={styles.costRow}>
@@ -584,7 +642,7 @@ export default function PrintOptionsScreen({
                             </>
                         ) : (
                             <Text style={styles.fileSub}>
-                                Đang tính chi phí theo tùy chọn…
+                                Đang cập nhật báo giá theo tùy chọn mới…
                             </Text>
                         )}
                     </View>
@@ -607,6 +665,9 @@ export default function PrintOptionsScreen({
                         >
                             {isQuoteExpired
                                 ? "Báo giá đã hết hạn 15 phút."
+                                : remainingQuoteMins !== null &&
+                                  remainingQuoteMins > 0
+                                ? `Báo giá có hiệu lực (còn khoảng ${remainingQuoteMins} phút)`
                                 : "Báo giá có hiệu lực 15 phút"}
                         </Text>
                         {isQuoteExpired && (
@@ -626,19 +687,10 @@ export default function PrintOptionsScreen({
 
                     <Pressable
                         onPress={handleSubmitJob}
-                        disabled={
-                            !quote ||
-                            isQuoteExpired ||
-                            quoteMutation.isPending ||
-                            createJobMutation.isPending
-                        }
+                        disabled={isSubmitLocked}
                         style={({ pressed }) => [
                             styles.submitBtn,
-                            (!quote ||
-                                isQuoteExpired ||
-                                quoteMutation.isPending ||
-                                createJobMutation.isPending ||
-                                pressed) && { opacity: 0.6 },
+                            (isSubmitLocked || pressed) && { opacity: 0.6 },
                         ]}
                     >
                         {createJobMutation.isPending ? (
@@ -646,15 +698,19 @@ export default function PrintOptionsScreen({
                         ) : (
                             <>
                                 <Text style={styles.submitBtnText}>
-                                    {quote && quote.total === 0
+                                    {isOptionsChanging
+                                        ? "Đang cập nhật báo giá..."
+                                        : quote && quote.total === 0
                                         ? "Gửi lệnh in miễn phí"
                                         : "Tiếp tục thanh toán"}
                                 </Text>
-                                <Ionicons
-                                    name="arrow-forward"
-                                    size={18}
-                                    color={colors.surface}
-                                />
+                                {!isOptionsChanging && (
+                                    <Ionicons
+                                        name="arrow-forward"
+                                        size={18}
+                                        color={colors.surface}
+                                    />
+                                )}
                             </>
                         )}
                     </Pressable>

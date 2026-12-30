@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     ActivityIndicator,
+    AppState,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -9,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useQueryClient } from "@tanstack/react-query";
 import { env } from "../../src/shared/config/env";
@@ -18,6 +20,7 @@ import {
     useCampuses,
     useCancelPrintJob,
     usePrintJobDetail,
+    useRetryHoldPrintJob,
 } from "../hooks/usePrinting";
 import { mockPayJobSuccess } from "../mocks/printing.mock";
 import { formatMoney, getPrintError } from "../services/printing.service";
@@ -31,9 +34,9 @@ type Props = {
     onOpenIncident: (job: PrintJob) => void;
 };
 
-function formatRemainingTime(expiresAt: string | null) {
+function formatRemainingTime(expiresAt: string | null, nowMs: number) {
     if (!expiresAt) return null;
-    const diffMs = new Date(expiresAt).getTime() - Date.now();
+    const diffMs = new Date(expiresAt).getTime() - nowMs;
     if (diffMs <= 0) return "Đã hết hạn";
     const totalMinutes = Math.ceil(diffMs / 60000);
     if (totalMinutes >= 60) {
@@ -43,7 +46,21 @@ function formatRemainingTime(expiresAt: string | null) {
     return `Còn ${totalMinutes} phút`;
 }
 
+function getExpectedRefund(job: PrintJob): number {
+    if (job.payment_mode !== "PER_JOB" || job.amount_paid <= 0) return 0;
+    if (job.status === "PARTIAL") {
+        return Math.max(0, job.amount_paid - job.amount_captured);
+    }
+    if (job.status === "CANCELLED" || job.status === "EXPIRED") {
+        return job.amount_paid;
+    }
+    return 0;
+}
+
 function getHeroMeta(job: PrintJob) {
+    const missingSheets = Math.max(0, job.sheets_planned - job.sheets_printed);
+    const expectedRefund = getExpectedRefund(job);
+
     switch (job.status) {
         case "HELD":
             return {
@@ -64,12 +81,20 @@ function getHeroMeta(job: PrintJob) {
                 color: colors.accent,
                 bg: `${colors.accent}1A`,
             };
+        case "HOLD_FAILED":
+            return {
+                title: "Chưa giữ được tiền ví",
+                subtitle: "Số dư ví chưa đủ hoặc ví đang bận, hãy nạp thêm rồi thử lại",
+                icon: "alert-circle" as const,
+                color: colors.error,
+                bg: `${colors.error}16`,
+            };
         case "RELEASED":
         case "PRINTING":
             return {
                 title: "Đang in tại máy",
                 subtitle: job.printer_name
-                    ? `Đang xử lý tại ${job.printer_name}`
+                    ? `Đang in ${job.sheets_printed}/${job.sheets_planned} tờ tại ${job.printer_name}`
                     : "Đang gửi tài liệu đến máy in",
                 icon: "print" as const,
                 color: colors.info,
@@ -86,7 +111,12 @@ function getHeroMeta(job: PrintJob) {
         case "PARTIAL":
             return {
                 title: "In chưa đủ trang",
-                subtitle: `Đã in ${job.sheets_printed}/${job.sheets_planned} tờ · Phần còn lại được hoàn`,
+                subtitle:
+                    job.amount_refunded > 0
+                        ? `Đã in ${job.sheets_printed}/${job.sheets_planned} tờ (thiếu ${missingSheets} tờ) · Đã hoàn ${formatMoney(job.amount_refunded)}`
+                        : expectedRefund > 0
+                        ? `Đã in ${job.sheets_printed}/${job.sheets_planned} tờ (thiếu ${missingSheets} tờ) · Đang chờ xác nhận hoàn tiền`
+                        : `Đã in ${job.sheets_printed}/${job.sheets_planned} tờ (thiếu ${missingSheets} tờ)`,
                 icon: "warning" as const,
                 color: colors.error,
                 bg: `${colors.error}16`,
@@ -94,7 +124,12 @@ function getHeroMeta(job: PrintJob) {
         case "CANCELLED":
             return {
                 title: "Đã hủy lệnh",
-                subtitle: "Tiền đã trả và tờ miễn phí (nếu có) đã được hoàn",
+                subtitle:
+                    job.amount_refunded > 0
+                        ? `Hệ thống đã xác nhận hoàn ${formatMoney(job.amount_refunded)}`
+                        : expectedRefund > 0
+                        ? "Đã hủy lệnh · Khoản hoàn tiền đang chờ hệ thống xác nhận"
+                        : "Lệnh in đã được hủy và nhả tờ miễn phí (nếu có)",
                 icon: "close-circle" as const,
                 color: colors.textSecondary,
                 bg: `${colors.textSecondary}16`,
@@ -102,7 +137,12 @@ function getHeroMeta(job: PrintJob) {
         case "EXPIRED":
             return {
                 title: "Lệnh đã hết hạn",
-                subtitle: "Quá thời gian giữ lệnh hoặc thanh toán",
+                subtitle:
+                    job.amount_refunded > 0
+                        ? `Đã hết hạn · Đã hoàn ${formatMoney(job.amount_refunded)}`
+                        : expectedRefund > 0
+                        ? "Đã hết hạn · Khoản hoàn tiền đang chờ hệ thống xác nhận"
+                        : "Quá thời gian giữ lệnh hoặc thanh toán",
                 icon: "time" as const,
                 color: colors.textSecondary,
                 bg: `${colors.textSecondary}16`,
@@ -125,15 +165,42 @@ export default function PrintJobDetailScreen({
     onOpenQr,
     onOpenIncident,
 }: Props) {
+    const router = useRouter();
     const queryClient = useQueryClient();
     const campusesQuery = useCampuses();
     const { data: job, isPending, error, refetch } = usePrintJobDetail(jobId);
     const cancelMutation = useCancelPrintJob();
+    const retryHoldMutation = useRetryHoldPrintJob();
 
     const [askCancel, setAskCancel] = useState(false);
     const [paying, setPaying] = useState(false);
     const [actionMsg, setActionMsg] = useState<string | null>(null);
     const [actionErr, setActionErr] = useState<string | null>(null);
+    const [nowMs, setNowMs] = useState(() => Date.now());
+
+    // cap nhat dong ho dem nguoc theo expires_at
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setNowMs(Date.now());
+        }, 30000);
+        return () => clearInterval(timer);
+    }, []);
+
+    // tu dong tai lai trang thai khi nguoi dung quay ve tu trang thanh toan
+    useEffect(() => {
+        const sub = AppState.addEventListener("change", (nextState) => {
+            if (nextState === "active") {
+                refetch();
+                queryClient.invalidateQueries({
+                    queryKey: ["printing", "jobs"],
+                });
+                queryClient.invalidateQueries({
+                    queryKey: ["printing", "free-quota"],
+                });
+            }
+        });
+        return () => sub.remove();
+    }, [queryClient, refetch]);
 
     const paymentObj = job?.payment ?? paymentFromCreate;
 
@@ -152,11 +219,37 @@ export default function PrintJobDetailScreen({
         setActionErr(null);
         setActionMsg(null);
         try {
-            await cancelMutation.mutateAsync(job.id);
+            const updated = await cancelMutation.mutateAsync(job.id);
             setAskCancel(false);
-            setActionMsg(
-                "Đã hủy lệnh in. Tiền đã trả và tờ miễn phí (nếu có) đã được hoàn lại."
-            );
+            if (updated.amount_refunded > 0) {
+                setActionMsg(
+                    `Đã hủy lệnh in. Hệ thống đã xác nhận hoàn ${formatMoney(
+                        updated.amount_refunded
+                    )}.`
+                );
+            } else if (updated.amount_paid > 0) {
+                setActionMsg(
+                    "Đã hủy lệnh in. Khoản hoàn tiền đang chờ hệ thống xác nhận, bạn hãy kiểm tra lại sau ít phút."
+                );
+            } else {
+                setActionMsg("Đã hủy lệnh in và nhả tờ miễn phí (nếu có).");
+            }
+        } catch (err) {
+            setActionErr(getPrintError(err));
+        }
+    }
+
+    async function handleRetryHold() {
+        if (!job || retryHoldMutation.isPending) return;
+        setActionErr(null);
+        setActionMsg(null);
+        try {
+            const updated = await retryHoldMutation.mutateAsync(job.id);
+            if (updated.status === "HELD") {
+                setActionMsg(
+                    "Giữ tiền thành công. Lệnh đã sẵn sàng để quét QR tại máy in."
+                );
+            }
         } catch (err) {
             setActionErr(getPrintError(err));
         }
@@ -170,10 +263,20 @@ export default function PrintJobDetailScreen({
         try {
             if (env.dataMode === "api") {
                 if (!paymentObj?.pay_url) {
-                    setActionErr("Không tìm thấy đường dẫn thanh toán.");
+                    setActionErr(
+                        "API chi tiết chưa trả lại liên kết thanh toán cho lệnh cũ này. Bạn có thể mở tab Ví để kiểm tra hoặc hủy tạo lệnh mới."
+                    );
                     return;
                 }
                 await WebBrowser.openBrowserAsync(paymentObj.pay_url);
+                // quay lai tu cong thanh toan -> tai lai trang thai lenh ngay
+                await refetch();
+                await queryClient.invalidateQueries({
+                    queryKey: ["printing", "jobs"],
+                });
+                await queryClient.invalidateQueries({
+                    queryKey: ["printing", "free-quota"],
+                });
             } else {
                 mockPayJobSuccess(job.id);
                 await queryClient.invalidateQueries({
@@ -194,7 +297,18 @@ export default function PrintJobDetailScreen({
     }
 
     const hero = job ? getHeroMeta(job) : null;
-    const remainingLabel = job ? formatRemainingTime(job.expires_at) : null;
+    const remainingLabel = job ? formatRemainingTime(job.expires_at, nowMs) : null;
+    const missingSheets = job
+        ? Math.max(0, job.sheets_planned - job.sheets_printed)
+        : 0;
+    const expectedRefund = job ? getExpectedRefund(job) : 0;
+    const isRefundPending =
+        job !== undefined && job.amount_refunded === 0 && expectedRefund > 0;
+    const showPrintedProgress =
+        job !== undefined &&
+        (job.status === "PRINTING" ||
+            job.status === "COMPLETED" ||
+            job.status === "PARTIAL");
 
     const isPaidOrFree =
         job !== undefined &&
@@ -462,7 +576,9 @@ export default function PrintJobDetailScreen({
                                 <View
                                     style={[
                                         styles.detailRow,
-                                        (job.amount_refunded > 0 ||
+                                        (showPrintedProgress ||
+                                            job.amount_refunded > 0 ||
+                                            isRefundPending ||
                                             Boolean(job.printer_name)) &&
                                             styles.rowDivider,
                                     ]}
@@ -490,6 +606,72 @@ export default function PrintJobDetailScreen({
                                     </Text>
                                 </View>
 
+                                {showPrintedProgress && (
+                                    <View
+                                        style={[
+                                            styles.detailRow,
+                                            (job.status === "PARTIAL" ||
+                                                job.amount_refunded > 0 ||
+                                                isRefundPending ||
+                                                Boolean(job.printer_name)) &&
+                                                styles.rowDivider,
+                                        ]}
+                                    >
+                                        <View style={styles.detailLabelWrap}>
+                                            <Ionicons
+                                                name="checkmark-done-outline"
+                                                size={18}
+                                                color={colors.primary}
+                                            />
+                                            <Text style={styles.detailLabel}>
+                                                Số tờ đã in
+                                            </Text>
+                                        </View>
+                                        <Text style={styles.detailValue}>
+                                            {job.sheets_printed}/
+                                            {job.sheets_planned} tờ
+                                        </Text>
+                                    </View>
+                                )}
+
+                                {job.status === "PARTIAL" &&
+                                    missingSheets > 0 && (
+                                        <View
+                                            style={[
+                                                styles.detailRow,
+                                                (job.amount_refunded > 0 ||
+                                                    isRefundPending ||
+                                                    Boolean(
+                                                        job.printer_name
+                                                    )) &&
+                                                    styles.rowDivider,
+                                            ]}
+                                        >
+                                            <View
+                                                style={styles.detailLabelWrap}
+                                            >
+                                                <Ionicons
+                                                    name="alert-circle-outline"
+                                                    size={18}
+                                                    color={colors.error}
+                                                />
+                                                <Text
+                                                    style={styles.detailLabel}
+                                                >
+                                                    Số tờ in thiếu
+                                                </Text>
+                                            </View>
+                                            <Text
+                                                style={[
+                                                    styles.detailValueBold,
+                                                    { color: colors.error },
+                                                ]}
+                                            >
+                                                {missingSheets} tờ
+                                            </Text>
+                                        </View>
+                                    )}
+
                                 {job.amount_refunded > 0 && (
                                     <View
                                         style={[
@@ -505,7 +687,7 @@ export default function PrintJobDetailScreen({
                                                 color={colors.success}
                                             />
                                             <Text style={styles.detailLabel}>
-                                                Đã hoàn lại
+                                                Đã hoàn tiền
                                             </Text>
                                         </View>
                                         <Text
@@ -515,6 +697,36 @@ export default function PrintJobDetailScreen({
                                             ]}
                                         >
                                             {formatMoney(job.amount_refunded)}
+                                        </Text>
+                                    </View>
+                                )}
+
+                                {isRefundPending && (
+                                    <View
+                                        style={[
+                                            styles.detailRow,
+                                            Boolean(job.printer_name) &&
+                                                styles.rowDivider,
+                                        ]}
+                                    >
+                                        <View style={styles.detailLabelWrap}>
+                                            <Ionicons
+                                                name="time-outline"
+                                                size={18}
+                                                color={colors.warning}
+                                            />
+                                            <Text style={styles.detailLabel}>
+                                                Hoàn tiền
+                                            </Text>
+                                        </View>
+                                        <Text
+                                            style={[
+                                                styles.detailValue,
+                                                { color: colors.warning },
+                                            ]}
+                                        >
+                                            Chờ xác nhận (
+                                            {formatMoney(expectedRefund)})
                                         </Text>
                                     </View>
                                 )}
@@ -770,30 +982,76 @@ export default function PrintJobDetailScreen({
                             )}
 
                             {job.status === "AWAITING_PAYMENT" && (
+                                <View style={{ gap: 10 }}>
+                                    <Pressable
+                                        onPress={handlePayNow}
+                                        disabled={paying}
+                                        style={({ pressed }) => [
+                                            styles.primaryCta,
+                                            (paying || pressed) && {
+                                                opacity: 0.8,
+                                            },
+                                        ]}
+                                    >
+                                        {paying ? (
+                                            <ActivityIndicator
+                                                color={colors.surface}
+                                            />
+                                        ) : (
+                                            <>
+                                                <Ionicons
+                                                    name="card-outline"
+                                                    size={20}
+                                                    color={colors.surface}
+                                                />
+                                                <Text
+                                                    style={
+                                                        styles.primaryCtaText
+                                                    }
+                                                >
+                                                    Thanh toán{" "}
+                                                    {formatMoney(
+                                                        job.amount_held
+                                                    )}
+                                                </Text>
+                                            </>
+                                        )}
+                                    </Pressable>
+
+                                    <Pressable
+                                        onPress={() =>
+                                            router.push("/(tabs)/wallet")
+                                        }
+                                        style={({ pressed }) => [
+                                            styles.confirmKeepBtn,
+                                            pressed && { opacity: 0.75 },
+                                        ]}
+                                    >
+                                        <Text style={styles.confirmKeepText}>
+                                            Mở tab Ví để thanh toán
+                                        </Text>
+                                    </Pressable>
+                                </View>
+                            )}
+
+                            {job.status === "HOLD_FAILED" && (
                                 <Pressable
-                                    onPress={handlePayNow}
-                                    disabled={paying}
+                                    onPress={handleRetryHold}
+                                    disabled={retryHoldMutation.isPending}
                                     style={({ pressed }) => [
                                         styles.primaryCta,
-                                        (paying || pressed) && { opacity: 0.8 },
+                                        (retryHoldMutation.isPending ||
+                                            pressed) && { opacity: 0.8 },
                                     ]}
                                 >
-                                    {paying ? (
+                                    {retryHoldMutation.isPending ? (
                                         <ActivityIndicator
                                             color={colors.surface}
                                         />
                                     ) : (
-                                        <>
-                                            <Ionicons
-                                                name="card-outline"
-                                                size={20}
-                                                color={colors.surface}
-                                            />
-                                            <Text style={styles.primaryCtaText}>
-                                                Thanh toán{" "}
-                                                {formatMoney(job.amount_held)}
-                                            </Text>
-                                        </>
+                                        <Text style={styles.primaryCtaText}>
+                                            Thử giữ tiền lại
+                                        </Text>
                                     )}
                                 </Pressable>
                             )}

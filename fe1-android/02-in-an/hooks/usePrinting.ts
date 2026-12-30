@@ -9,16 +9,33 @@ import {
     getMyPrintJobs,
     getPrintJobDetail,
     getPrintQuote,
+    importFromGoogleDrive,
     releasePrintJobs,
+    retryHoldPrintJob,
     submitIncidentReport,
+    uploadAndMergeImages,
     uploadPrintFile,
 } from "../services/printing.service";
 import type {
+    GoogleDriveImportPayload,
     IncidentReportPayload,
     LocalPickFile,
+    PrintJobStatus,
     PrintQuotePayload,
     ReleaseJobsPayload,
 } from "../types/printing";
+
+const ACTIVE_JOB_STATUSES: PrintJobStatus[] = [
+    "AWAITING_PAYMENT",
+    "PENDING_HOLD",
+    "HELD",
+    "RELEASED",
+    "PRINTING",
+];
+
+function isActiveJobStatus(status?: PrintJobStatus | null): boolean {
+    return Boolean(status && ACTIVE_JOB_STATUSES.includes(status));
+}
 
 export function useCampuses() {
     return useQuery({
@@ -53,6 +70,13 @@ export function useMyPrintJobs(status?: string) {
     return useQuery({
         queryKey: ["printing", "jobs", status ?? "all"],
         queryFn: ({ signal }) => getMyPrintJobs(status, signal),
+        // tu dong poll khi dang co lenh cho thanh toan / cho in / dang in
+        refetchInterval: (query) => {
+            const list = query.state.data;
+            if (!list || list.length === 0) return false;
+            const hasActive = list.some((j) => isActiveJobStatus(j.status));
+            return hasActive ? 6000 : false;
+        },
     });
 }
 
@@ -61,6 +85,12 @@ export function usePrintJobDetail(jobId: string | null) {
         queryKey: ["printing", "job", jobId],
         queryFn: ({ signal }) => getPrintJobDetail(jobId!, signal),
         enabled: Boolean(jobId),
+        // tu cap nhat trang thai lenh in khi chua ket thuc
+        refetchInterval: (query) => {
+            const job = query.state.data;
+            if (!job) return false;
+            return isActiveJobStatus(job.status) ? 4000 : false;
+        },
     });
 }
 
@@ -73,6 +103,32 @@ export function useUploadPrintFile() {
             file: LocalPickFile;
             onStep?: (step: string) => void;
         }) => uploadPrintFile(file, onStep),
+    });
+}
+
+export function useMergeImages() {
+    return useMutation({
+        mutationFn: ({
+            files,
+            originalName,
+            onStep,
+        }: {
+            files: LocalPickFile[];
+            originalName?: string;
+            onStep?: (step: string) => void;
+        }) => uploadAndMergeImages(files, originalName, onStep),
+    });
+}
+
+export function useImportGoogleDrive() {
+    return useMutation({
+        mutationFn: ({
+            payload,
+            onStep,
+        }: {
+            payload: GoogleDriveImportPayload;
+            onStep?: (step: string) => void;
+        }) => importFromGoogleDrive(payload, onStep),
     });
 }
 
@@ -94,6 +150,22 @@ export function useCreatePrintJob() {
         }) => createPrintJob(quoteId, idemKey),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["printing", "jobs"] });
+            queryClient.invalidateQueries({
+                queryKey: ["printing", "free-quota"],
+            });
+        },
+    });
+}
+
+export function useRetryHoldPrintJob() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (jobId: string) => retryHoldPrintJob(jobId),
+        onSuccess: (_data, jobId) => {
+            queryClient.invalidateQueries({ queryKey: ["printing", "jobs"] });
+            queryClient.invalidateQueries({
+                queryKey: ["printing", "job", jobId],
+            });
             queryClient.invalidateQueries({
                 queryKey: ["printing", "free-quota"],
             });

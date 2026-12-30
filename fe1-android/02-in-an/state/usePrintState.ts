@@ -18,6 +18,14 @@ export function usePrintState() {
         setScreen("home");
     }
 
+    function backToDetail() {
+        if (selectedJobId) {
+            setScreen("detail");
+        } else {
+            setScreen("home");
+        }
+    }
+
     function openOptions(file: PrintFile) {
         setSelectedFile(file);
         setScreen("options");
@@ -56,6 +64,7 @@ export function usePrintState() {
         pendingPayment,
         setPendingPayment,
         goHome,
+        backToDetail,
         openOptions,
         openJobDetail,
         openQr,

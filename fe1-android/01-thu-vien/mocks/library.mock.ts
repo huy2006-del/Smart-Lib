@@ -1,7 +1,7 @@
 ﻿import {
   BookTitle,
+  FineItem,
   FineSummary,
-  LoanHistoryItem,
   LoanItem,
   ReservationItem,
 } from "../types/library";
@@ -18,10 +18,10 @@ export const MOCK_TITLES: BookTitle[] = [
     edition: "Tái bản lần 2",
     language: "Tiếng Việt",
     loanDurationDays: 30,
+    borrowerRoleLabel: "sinh viên",
     coverAuthorTop: "ĐỖ XUÂN LÔI",
     coverTitle: "Cấu trúc\ndữ liệu và\ngiải thuật",
     coverTheme: "light_teal",
-    isFavorite: true,
     stocks: [
       { campusId: "cs1", campusCode: "CS1", campusName: "Cơ sở 1", shelfLocation: "Kệ A2-05", available: 3, total: 4 },
       { campusId: "cs2", campusCode: "CS2", campusName: "Cơ sở 2", shelfLocation: "Kệ B1-02", available: 1, total: 2 },
@@ -39,10 +39,10 @@ export const MOCK_TITLES: BookTitle[] = [
     edition: "Tái bản lần 4",
     language: "Tiếng Việt",
     loanDurationDays: 30,
+    borrowerRoleLabel: "sinh viên",
     coverAuthorTop: "CORMEN VÀ CỘNG SỰ",
     coverTitle: "Nhập môn\ngiải thuật",
     coverTheme: "dark_teal",
-    isFavorite: true,
     stocks: [
       {
         campusId: "cs1",
@@ -71,7 +71,6 @@ export const MOCK_TITLES: BookTitle[] = [
     coverAuthorTop: "LUẬN VĂN THẠC SĨ",
     coverTitle: "Tối ưu giải thuật\nđịnh tuyến cho\nmạng cảm biến",
     coverTheme: "light_teal",
-    isFavorite: false,
     stocks: [
       { campusId: "cs1", campusCode: "CS1", campusName: "Cơ sở 1", shelfLocation: "Phòng đọc LV", available: 1, total: 1 },
     ],
@@ -86,10 +85,10 @@ export const MOCK_TITLES: BookTitle[] = [
     publishYear: 2021,
     language: "Tiếng Việt",
     loanDurationDays: 30,
+    borrowerRoleLabel: "sinh viên",
     coverAuthorTop: "TRẦN THỊ THANH HÀ",
     coverTitle: "Cơ sở\ndữ liệu",
     coverTheme: "light_teal",
-    isFavorite: true,
     stocks: [
       { campusId: "cs2", campusCode: "CS2", campusName: "Cơ sở 2", shelfLocation: "Kệ C1-08", available: 2, total: 3 },
     ],
@@ -105,10 +104,12 @@ export const MOCK_LOANS: LoanItem[] = [
     coverAuthorTop: "ĐỖ XUÂN LÔI",
     coverTitle: "Cấu trúc\ndữ liệu và\ngiải thuật",
     coverTheme: "light_teal",
+    campusId: "cs1",
     campusName: "Cơ sở 1",
     borrowedAt: "24/12/2026",
     dueDate: "07/01/2027",
     daysLeft: 12,
+    renewDays: 15,
     renewCount: 0,
     maxRenewals: 2,
     status: "ACTIVE",
@@ -121,10 +122,12 @@ export const MOCK_LOANS: LoanItem[] = [
     coverAuthorTop: "TRẦN THỊ THANH HÀ",
     coverTitle: "Cơ sở\ndữ liệu",
     coverTheme: "light_teal",
+    campusId: "cs2",
     campusName: "Cơ sở 2",
     borrowedAt: "10/12/2026",
     dueDate: "24/12/2026",
     daysLeft: -2,
+    renewDays: 15,
     renewCount: 1,
     maxRenewals: 2,
     status: "OVERDUE",
@@ -139,6 +142,7 @@ export const MOCK_RESERVATIONS: ReservationItem[] = [
     coverAuthorTop: "CORMEN VÀ CỘNG SỰ",
     coverTitle: "Nhập môn\ngiải thuật",
     coverTheme: "dark_teal",
+    pickupCampusId: "cs1",
     campusName: "Cơ sở 1",
     createdAt: "25/12/2026",
     queuePosition: 2,
@@ -151,6 +155,7 @@ export const MOCK_RESERVATIONS: ReservationItem[] = [
     coverAuthorTop: "PHẠM QUANG HUY",
     coverTitle: "Lập trình\nhướng\nđối tượng",
     coverTheme: "light_teal",
+    pickupCampusId: "cs2",
     campusName: "Cơ sở 2",
     createdAt: "24/12/2026",
     pickupDeadline: "28/12/2026",
@@ -158,7 +163,17 @@ export const MOCK_RESERVATIONS: ReservationItem[] = [
   },
 ];
 
-export const MOCK_HISTORY: LoanHistoryItem[] = [
+export const MOCK_HISTORY: Array<{
+  id: string;
+  titleId: string;
+  bookTitle: string;
+  coverAuthorTop: string;
+  coverTitle: string;
+  coverTheme: "light_teal" | "dark_teal";
+  campusName: string;
+  borrowedAt: string;
+  returnedAt: string;
+}> = [
   {
     id: "hist-01",
     titleId: "title-001",
@@ -197,4 +212,5 @@ export const MOCK_HISTORY: LoanHistoryItem[] = [
 export const MOCK_FINE_SUMMARY: FineSummary = {
   totalUnpaid: 0,
   isBorrowBlocked: false,
+  items: new Array<FineItem>(),
 };

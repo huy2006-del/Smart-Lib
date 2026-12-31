@@ -1,6 +1,4 @@
-﻿import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -11,29 +9,28 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { fontSize, radius, spacing } from "../../src/shared/theme";
-import { BarcodeScannerModal } from "../components/BarcodeScannerModal";
-import {
-  EmptyView,
-  ErrorView,
-  LoadingView,
-} from "../components/StateFeedback";
+import { useAuth } from "../../src/feature/auth/AuthContext";
 import {
   useBorrowBook,
   useCancelReservation,
   useCreateReservation,
+  useFavoriteBooks,
+  useFineSummary,
+  useMyLoanHistory,
   useMyLoans,
   useMyReservations,
   useRenewLoan,
   useReturnLoan,
   useSearchTitles,
+  useTitleDetail,
+  useToggleFavorite,
 } from "../hooks/useLibrary";
-import { MOCK_HISTORY, MOCK_TITLES } from "../mocks/library.mock";
-import {
-  BookTitle,
-  LoanItem,
-  ReservationItem,
-} from "../types/library";
+import { BookTitle, LoanItem, ReservationItem } from "../types/library";
+import { EmptyView, ErrorView, LoadingView } from "../components/StateFeedback";
+import { BarcodeScannerModal } from "../components/BarcodeScannerModal";
 
 const TEAL = "#0E6363";
 const TEAL_DARK = "#124E4E";
@@ -56,35 +53,19 @@ function renderBookCover(
   size: "sm" | "md" | "lg" = "md"
 ) {
   const isDark = theme === "dark_teal";
-
   const boxStyle =
-    size === "lg"
-      ? styles.coverLg
-      : size === "sm"
-      ? styles.coverSm
-      : styles.coverMd;
+    size === "lg" ? styles.coverLg : size === "sm" ? styles.coverSm : styles.coverMd;
 
   return h(
     View,
-    {
-      style: [
-        boxStyle,
-        {
-          backgroundColor: isDark ? TEAL_DARK : "#EEF3F1",
-        },
-      ],
-    },
+    { style: [boxStyle, { backgroundColor: isDark ? TEAL_DARK : "#EEF3F1" }] },
     h(
       Text,
       {
         numberOfLines: 1,
         style: [
           styles.coverAuthor,
-          {
-            color: isDark
-              ? "rgba(255,255,255,0.75)"
-              : TEXT_MUTED,
-          },
+          { color: isDark ? "rgba(255,255,255,0.75)" : TEXT_MUTED },
         ],
       },
       authorTop
@@ -94,12 +75,8 @@ function renderBookCover(
       {
         numberOfLines: 3,
         style: [
-          size === "lg"
-            ? styles.coverTitleLg
-            : styles.coverTitle,
-          {
-            color: isDark ? "#FFFFFF" : TEXT_DARK,
-          },
+          size === "lg" ? styles.coverTitleLg : styles.coverTitle,
+          { color: isDark ? "#FFFFFF" : TEXT_DARK },
         ],
       },
       title
@@ -107,11 +84,7 @@ function renderBookCover(
     h(View, {
       style: [
         styles.coverDecorCircle,
-        {
-          backgroundColor: isDark
-            ? "rgba(255,255,255,0.12)"
-            : "rgba(14,99,99,0.16)",
-        },
+        { backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(14,99,99,0.16)" },
       ],
     })
   );
@@ -119,160 +92,167 @@ function renderBookCover(
 
 export default function LibraryScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const accountId = String((user as any)?.id ?? (user as any)?.email ?? "default-user");
 
-  const [mainTab, setMainTab] = useState<"search" | "my_books">(
-    "search"
-  );
+  // Nhận tham số tìm kiếm hoặc ID sách khi Home / Trợ lý AI điều hướng sang
+  const params = useLocalSearchParams<{ q?: string; titleId?: string; tab?: string }>();
 
-  const [subTab, setSubTab] = useState<
-    "loans" | "reservations" | "history" | "favorites"
-  >("loans");
+  const [mainTab, setMainTab] = useState<"search" | "my_books">("search");
+  const [subTab, setSubTab] = useState<"loans" | "reservations" | "history" | "favorites">("loans");
 
-  const [searchQuery, setSearchQuery] = useState("giải thuật");
-  const [onlyCs1, setOnlyCs1] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [campusFilter, setCampusFilter] = useState<string | undefined>(undefined);
   const [onlyAvailable, setOnlyAvailable] = useState(false);
-  const [onlyPrinted, setOnlyPrinted] = useState(false);
+  const [bookTypeFilter, setBookTypeFilter] = useState<string | undefined>(undefined);
 
-  const [detailBook, setDetailBook] = useState<BookTitle | null>(null);
-  const [selectedCampusCode, setSelectedCampusCode] =
-    useState<string>("CS1");
-
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([
-    "title-001",
-    "title-002",
-    "title-004",
-  ]);
+  const [detailTitleId, setDetailTitleId] = useState<string>("");
+  const [selectedCampusId, setSelectedCampusId] = useState<string>("");
 
   const [scannerState, setScannerState] = useState<{
     visible: boolean;
     mode: "borrow" | "return";
     loan?: LoanItem;
-  }>({
-    visible: false,
-    mode: "borrow",
-  });
+  }>({ visible: false, mode: "borrow" });
+
+  // Đồng bộ tham số từ Home / AI khi chuyển trang
+  useEffect(() => {
+    if (typeof params.q === "string" && params.q.trim()) {
+      setSearchQuery(params.q);
+      setMainTab("search");
+      setDetailTitleId("");
+    }
+    if (typeof params.titleId === "string" && params.titleId.trim()) {
+      setDetailTitleId(params.titleId);
+    }
+    if (params.tab === "loans" || params.tab === "reservations" || params.tab === "history" || params.tab === "favorites") {
+      setMainTab("my_books");
+      setSubTab(params.tab);
+    }
+  }, [params.q, params.titleId, params.tab]);
 
   const titlesQuery = useSearchTitles({
     query: searchQuery,
-    onlyCs1,
+    campusFilter,
     onlyAvailable,
-    onlyPrinted,
+    bookType: bookTypeFilter,
   });
-
+  const detailQuery = useTitleDetail(detailTitleId);
   const loansQuery = useMyLoans();
+  const historyQuery = useMyLoanHistory();
+  const fineQuery = useFineSummary();
   const reservationsQuery = useMyReservations();
+  const favoritesQuery = useFavoriteBooks(accountId);
 
+  const toggleFavMutation = useToggleFavorite(accountId);
   const borrowMutation = useBorrowBook();
   const returnMutation = useReturnLoan();
   const renewMutation = useRenewLoan();
   const reserveMutation = useCreateReservation();
   const cancelResMutation = useCancelReservation();
 
-  const titlesList: BookTitle[] =
-    titlesQuery.data ?? new Array<BookTitle>();
-
-  const loansList: LoanItem[] =
-    loansQuery.data ?? new Array<LoanItem>();
-
+  const titlesList: BookTitle[] = titlesQuery.data ?? new Array<BookTitle>();
+  const loansList: LoanItem[] = loansQuery.data ?? new Array<LoanItem>();
+  const historyList: LoanItem[] = historyQuery.data ?? new Array<LoanItem>();
   const reservationsList: ReservationItem[] =
     reservationsQuery.data ?? new Array<ReservationItem>();
+  const favoriteBooks: BookTitle[] = favoritesQuery.data ?? new Array<BookTitle>();
+  const favoriteIdSet = new Set(favoriteBooks.map((b) => b.id));
 
-  const favoriteBooks = MOCK_TITLES.filter((book) =>
-    favoriteIds.includes(book.id)
-  );
+  // Tự chọn cơ sở mặc định khi mở chi tiết sách
+  useEffect(() => {
+    if (detailQuery.data && detailQuery.data.stocks.length > 0) {
+      const stillValid = detailQuery.data.stocks.some((s) => s.campusId === selectedCampusId);
+      if (!stillValid) {
+        setSelectedCampusId(detailQuery.data.stocks[0].campusId);
+      }
+    }
+  }, [detailQuery.data]);
 
-  const toggleFavorite = (bookId: string) => {
-    setFavoriteIds((prev) =>
-      prev.includes(bookId)
-        ? prev.filter((id) => id !== bookId)
-        : [...prev, bookId]
-    );
-  };
-
-  const openBookDetail = (book: BookTitle) => {
-    const firstCampus = book.stocks[0]?.campusCode ?? "CS1";
-
-    setSelectedCampusCode(firstCampus);
-    setDetailBook(book);
+  const openBookDetail = (bookId: string) => {
+    setSelectedCampusId("");
+    setDetailTitleId(bookId);
   };
 
   const handleConfirmBarcode = (barcode: string) => {
     if (scannerState.mode === "borrow") {
       if (borrowMutation.isPending) return;
-
       borrowMutation.mutate(
         { barcode },
         {
           onSuccess: (loan) => {
-            setScannerState({
-              visible: false,
-              mode: "borrow",
-            });
-
+            setScannerState({ visible: false, mode: "borrow" });
             setMainTab("my_books");
             setSubTab("loans");
-
-            Alert.alert(
-              "Mượn sách thành công",
-              `Mã bản sách: ${loan.barcode}`
-            );
+            Alert.alert("Mượn sách thành công", `Mã bản sách: ${loan.barcode}`);
           },
-          onError: (err: any) =>
-            Alert.alert(
-              "Lỗi",
-              err?.message ?? "Không thể mượn sách"
-            ),
+          onError: (err: any) => Alert.alert("Không thể mượn sách", err?.message ?? "Lỗi hệ thống"),
         }
       );
-    } else if (
-      scannerState.mode === "return" &&
-      scannerState.loan
-    ) {
+    } else if (scannerState.mode === "return" && scannerState.loan) {
       if (returnMutation.isPending) return;
-
       returnMutation.mutate(
-        {
-          loanId: scannerState.loan.id,
-          barcode,
-        },
+        { loanId: scannerState.loan.id, barcode },
         {
           onSuccess: () => {
-            setScannerState({
-              visible: false,
-              mode: "borrow",
-            });
-
-            Alert.alert(
-              "Đã trả sách",
-              `Bản sách ${barcode} đã được hoàn trả.`
-            );
+            setScannerState({ visible: false, mode: "borrow" });
+            Alert.alert("Đã trả sách", `Bản sách ${barcode} đã được hoàn trả và lưu vào lịch sử.`);
           },
-          onError: (err: any) =>
-            Alert.alert(
-              "Lỗi",
-              err?.message ?? "Không thể trả sách"
-            ),
+          onError: (err: any) => Alert.alert("Không thể trả sách", err?.message ?? "Lỗi hệ thống"),
         }
       );
     }
   };
 
-  if (detailBook) {
-    const isFav = favoriteIds.includes(detailBook.id);
+  // ================= MÀN HÌNH CHI TIẾT SÁCH =================
+  if (detailTitleId) {
+    const detailBook = detailQuery.data;
 
+    if (detailQuery.isLoading) {
+      return h(
+        SafeAreaView,
+        { style: styles.container, edges: ["top"] },
+        h(
+          View,
+          { style: styles.detailNav },
+          h(
+            Pressable,
+            { onPress: () => setDetailTitleId(""), style: styles.iconHit },
+            h(Ionicons, { name: "arrow-back", size: 22, color: TEXT_DARK })
+          )
+        ),
+        h(LoadingView, { label: "Đang tải chi tiết đầu sách..." })
+      );
+    }
+
+    if (detailQuery.isError || !detailBook) {
+      return h(
+        SafeAreaView,
+        { style: styles.container, edges: ["top"] },
+        h(
+          View,
+          { style: styles.detailNav },
+          h(
+            Pressable,
+            { onPress: () => setDetailTitleId(""), style: styles.iconHit },
+            h(Ionicons, { name: "arrow-back", size: 22, color: TEXT_DARK })
+          )
+        ),
+        h(ErrorView, {
+          message: (detailQuery.error as Error)?.message ?? "Không tìm thấy thông tin sách",
+          onRetry: () => detailQuery.refetch(),
+        })
+      );
+    }
+
+    const isFav = favoriteIdSet.has(detailBook.id);
     const activeStock =
-      detailBook.stocks.find(
-        (stock) => stock.campusCode === selectedCampusCode
-      ) ?? detailBook.stocks[0];
-
-    const campusLabel = activeStock?.campusName ?? "Cơ sở 1";
+      detailBook.stocks.find((s) => s.campusId === selectedCampusId) ?? detailBook.stocks[0];
+    const campusLabel = activeStock?.campusName ?? "cơ sở đã chọn";
 
     return h(
       SafeAreaView,
-      {
-        style: styles.container,
-        edges: ["top"],
-      },
+      { style: styles.container, edges: ["top"] },
       h(
         View,
         { style: styles.detailNav },
@@ -281,26 +261,15 @@ export default function LibraryScreen() {
           { style: styles.detailNavLeft },
           h(
             Pressable,
-            {
-              onPress: () => setDetailBook(null),
-              style: styles.iconHit,
-            },
-            h(Ionicons, {
-              name: "arrow-back",
-              size: 22,
-              color: TEXT_DARK,
-            })
+            { onPress: () => setDetailTitleId(""), style: styles.iconHit },
+            h(Ionicons, { name: "arrow-back", size: 22, color: TEXT_DARK })
           ),
-          h(
-            Text,
-            { style: styles.detailNavTitle },
-            "Chi tiết sách"
-          )
+          h(Text, { style: styles.detailNavTitle }, "Chi tiết sách")
         ),
         h(
           Pressable,
           {
-            onPress: () => toggleFavorite(detailBook.id),
+            onPress: () => toggleFavMutation.mutate(detailBook.id),
             style: styles.iconHit,
           },
           h(Ionicons, {
@@ -326,20 +295,12 @@ export default function LibraryScreen() {
           h(
             View,
             { style: styles.detailHeroInfo },
-            h(
-              Text,
-              { style: styles.detailMainTitle },
-              detailBook.title
-            ),
-            h(
-              Text,
-              { style: styles.detailAuthorText },
-              detailBook.author
-            ),
+            h(Text, { style: styles.detailMainTitle }, detailBook.title),
+            h(Text, { style: styles.detailAuthorText }, detailBook.author),
             h(
               Text,
               { style: styles.detailTagLine },
-              `${detailBook.bookType} • ${detailBook.subject}`
+              `${detailBook.bookType}  •  ${detailBook.subject}`
             )
           )
         ),
@@ -347,82 +308,47 @@ export default function LibraryScreen() {
         h(
           View,
           { style: styles.detailSection },
-          h(
-            Text,
-            { style: styles.sectionHeading },
-            "Tình trạng theo cơ sở"
-          ),
-          ...detailBook.stocks.map((stock, index) => {
-            const isSelected =
-              stock.campusCode === selectedCampusCode;
+          h(Text, { style: styles.sectionHeading }, "Tình trạng theo cơ sở"),
+          ...detailBook.stocks.map((st, idx) => {
+            const isSelected = st.campusId === activeStock?.campusId;
 
             return h(
               Pressable,
               {
-                key: stock.campusId,
-                style: [
-                  styles.campusRadioRow,
-                  index > 0 && styles.borderTop,
-                ],
-                onPress: () =>
-                  setSelectedCampusCode(stock.campusCode),
+                key: st.campusId,
+                style: [styles.campusRadioRow, idx > 0 && styles.borderTop],
+                onPress: () => setSelectedCampusId(st.campusId),
               },
               h(
                 View,
                 { style: styles.campusLeft },
                 h(Ionicons, {
-                  name: isSelected
-                    ? "radio-button-on"
-                    : "radio-button-off",
+                  name: isSelected ? "radio-button-on" : "radio-button-off",
                   size: 20,
                   color: isSelected ? TEAL : "#CBD5E1",
                 }),
-                h(
-                  Text,
-                  { style: styles.campusNameText },
-                  stock.campusName
-                ),
-                h(
-                  Text,
-                  { style: styles.shelfPipe },
-                  "|"
-                ),
-                h(
-                  Text,
-                  { style: styles.shelfText },
-                  stock.shelfLocation ?? "—"
-                )
+                h(Text, { style: styles.campusNameText }, st.campusName),
+                h(Text, { style: styles.shelfPipe }, "|"),
+                h(Text, { style: styles.shelfText }, st.shelfLocation ?? "—")
               ),
-              stock.total === 0
-                ? h(
-                    Text,
-                    { style: styles.stockNoneText },
-                    "Không có"
-                  )
-                : stock.available > 0
-                ? h(
-                    View,
-                    { style: styles.stockAvailBadge },
-                    h(
-                      Text,
-                      { style: styles.stockAvailText },
-                      `${stock.available}/${stock.total} còn`
+              st.total === 0
+                ? h(Text, { style: styles.stockNoneText }, "Không có")
+                : st.available > 0
+                  ? h(
+                      View,
+                      { style: styles.stockAvailBadge },
+                      h(Text, { style: styles.stockAvailText }, `${st.available}/${st.total} còn`)
                     )
-                  )
-                : h(
-                    View,
-                    { style: styles.stockOutRight },
-                    h(
-                      Text,
-                      { style: styles.stockOutTitle },
-                      "Hết sách"
-                    ),
-                    h(
-                      Text,
-                      { style: styles.stockOutSub },
-                      `Dự kiến về ${stock.earliestReturnDate ?? "sớm"}`
+                  : h(
+                      View,
+                      { style: styles.stockOutRight },
+                      h(Text, { style: styles.stockOutTitle }, "Hết sách"),
+                      h(
+                        Text,
+                        { style: styles.stockOutSub },
+                        st.earliestReturnDate ? `Dự kiến về ${st.earliestReturnDate}` : "Đang được mượn"
+                      )
                     )
-                  )
             );
           })
         ),
@@ -430,33 +356,17 @@ export default function LibraryScreen() {
         h(
           View,
           { style: styles.detailSection },
+          h(Text, { style: styles.sectionHeading }, "Thông tin sách"),
           h(
-            Text,
-            { style: styles.sectionHeading },
-            "Thông tin sách"
+            View,
+            { style: styles.infoRow },
+            h(Text, { style: styles.infoLabel }, "ISBN"),
+            h(Text, { style: styles.infoValue }, detailBook.isbn)
           ),
           h(
             View,
             { style: styles.infoRow },
-            h(
-              Text,
-              { style: styles.infoLabel },
-              "ISBN"
-            ),
-            h(
-              Text,
-              { style: styles.infoValue },
-              detailBook.isbn
-            )
-          ),
-          h(
-            View,
-            { style: styles.infoRow },
-            h(
-              Text,
-              { style: styles.infoLabel },
-              "Năm"
-            ),
+            h(Text, { style: styles.infoLabel }, "Năm"),
             h(
               Text,
               { style: styles.infoValue },
@@ -468,31 +378,21 @@ export default function LibraryScreen() {
           h(
             View,
             { style: styles.infoRow },
-            h(
-              Text,
-              { style: styles.infoLabel },
-              "Ngôn ngữ"
-            ),
-            h(
-              Text,
-              { style: styles.infoValue },
-              detailBook.language
-            )
+            h(Text, { style: styles.infoLabel }, "Ngôn ngữ"),
+            h(Text, { style: styles.infoValue }, detailBook.language)
           ),
           h(
             View,
             { style: styles.infoRow },
-            h(
-              Text,
-              { style: styles.infoLabel },
-              "Hạn mượn"
-            ),
+            h(Text, { style: styles.infoLabel }, "Hạn mượn"),
             h(
               Text,
               { style: styles.infoValue },
               detailBook.readOnlyOnSite
                 ? "Chỉ đọc tại chỗ"
-                : `${detailBook.loanDurationDays} ngày (sinh viên)`
+                : detailBook.loanDurationDays
+                  ? `${detailBook.loanDurationDays} ngày${detailBook.borrowerRoleLabel ? ` (${detailBook.borrowerRoleLabel})` : ""}`
+                  : "Theo chính sách tài khoản"
             )
           )
         )
@@ -504,145 +404,88 @@ export default function LibraryScreen() {
         detailBook.readOnlyOnSite
           ? h(
               View,
-              {
-                style: [
-                  styles.tealActionBtn,
-                  { backgroundColor: "#CBD5E1" },
-                ],
-              },
+              { style: [styles.tealActionBtn, { backgroundColor: "#CBD5E1" }] },
               h(
                 Text,
-                {
-                  style: [
-                    styles.tealActionBtnText,
-                    { color: TEXT_MUTED },
-                  ],
-                },
+                { style: [styles.tealActionBtnText, { color: TEXT_MUTED }] },
                 "Tài liệu chỉ đọc tại chỗ"
               )
             )
-          : activeStock && activeStock.available > 0
-          ? h(
-              Pressable,
-              {
-                style: styles.tealActionBtn,
-                onPress: () => {
-                  setDetailBook(null);
-                  setScannerState({
-                    visible: true,
-                    mode: "borrow",
-                  });
-                },
-              },
-              h(Ionicons, {
-                name: "barcode-outline",
-                size: 20,
-                color: "#FFFFFF",
-              }),
-              h(
-                Text,
-                { style: styles.tealActionBtnText },
-                `Quét mã mượn tại ${campusLabel}`
+          : !activeStock || activeStock.total === 0
+            ? h(
+                View,
+                { style: [styles.tealActionBtn, { backgroundColor: "#CBD5E1" }] },
+                h(
+                  Text,
+                  { style: [styles.tealActionBtnText, { color: TEXT_MUTED }] },
+                  `Chưa có bản sách tại ${campusLabel}`
+                )
               )
-            )
-          : h(
-              Pressable,
-              {
-                style: styles.tealActionBtn,
-                disabled: reserveMutation.isPending,
-                onPress: () =>
-                  reserveMutation.mutate(
-                    {
-                      book: detailBook,
-                      campusCode: selectedCampusCode,
+            : activeStock.available > 0
+              ? h(
+                  Pressable,
+                  {
+                    style: styles.tealActionBtn,
+                    onPress: () => {
+                      setDetailTitleId("");
+                      setScannerState({ visible: true, mode: "borrow" });
                     },
-                    {
-                      onSuccess: () => {
-                        setDetailBook(null);
-                        setMainTab("my_books");
-                        setSubTab("reservations");
-
-                        Alert.alert(
-                          "Thành công",
-                          `Đã đặt trước tại ${campusLabel}.`
-                        );
-                      },
-                      onError: (err: any) =>
-                        Alert.alert(
-                          "Thông báo",
-                          err?.message ?? "Không thể đặt trước"
-                        ),
-                    }
-                  ),
-              },
-              h(Ionicons, {
-                name: "calendar-outline",
-                size: 20,
-                color: "#FFFFFF",
-              }),
-              h(
-                Text,
-                { style: styles.tealActionBtnText },
-                reserveMutation.isPending
-                  ? "Đang xử lý..."
-                  : `Đặt trước tại ${campusLabel}`
-              )
-            )
+                  },
+                  h(Ionicons, { name: "barcode-outline", size: 20, color: "#FFFFFF" }),
+                  h(Text, { style: styles.tealActionBtnText }, `Quét mã mượn tại ${campusLabel}`)
+                )
+              : h(
+                  Pressable,
+                  {
+                    style: styles.tealActionBtn,
+                    disabled: reserveMutation.isPending,
+                    onPress: () =>
+                      reserveMutation.mutate(
+                        { book: detailBook, pickupCampusId: activeStock.campusId },
+                        {
+                          onSuccess: () => {
+                            setDetailTitleId("");
+                            setMainTab("my_books");
+                            setSubTab("reservations");
+                            Alert.alert("Đặt trước thành công", `Đã đặt trước tại ${campusLabel}.`);
+                          },
+                          onError: (err: any) =>
+                            Alert.alert("Không thể đặt trước", err?.message ?? "Lỗi hệ thống"),
+                        }
+                      ),
+                  },
+                  h(Ionicons, { name: "calendar-outline", size: 20, color: "#FFFFFF" }),
+                  h(
+                    Text,
+                    { style: styles.tealActionBtnText },
+                    reserveMutation.isPending ? "Đang xử lý..." : `Đặt trước tại ${campusLabel}`
+                  )
+                )
       )
     );
   }
 
+  // ================= MÀN HÌNH CHÍNH (Dùng Header chung, bỏ nút thông báo riêng) =================
   return h(
     SafeAreaView,
-    {
-      style: styles.container,
-      edges: ["top"],
-    },
-
+    { style: styles.container, edges: ["top"] },
     h(
       View,
       { style: styles.appHeader },
       h(
         View,
         { style: styles.brandRow },
-        h(Ionicons, {
-          name: "book-outline",
-          size: 24,
-          color: TEAL,
-        }),
-        h(
-          Text,
-          { style: styles.brandTitle },
-          "Thư viện"
-        )
+        h(Ionicons, { name: "book-outline", size: 24, color: TEAL }),
+        h(Text, { style: styles.brandTitle }, "Thư viện")
       ),
       h(
-        View,
-        { style: styles.headerIcons },
-        h(
-          Pressable,
-          {
-            onPress: () => setMainTab("search"),
-            style: styles.iconHit,
-          },
-          h(Ionicons, {
-            name: "search-outline",
-            size: 21,
-            color: TEXT_DARK,
-          })
-        ),
-        h(
-          Pressable,
-          {
-            onPress: () => router.push("/(tabs)/wallet"),
-            style: styles.iconHit,
-          },
-          h(Ionicons, {
-            name: "notifications-outline",
-            size: 21,
-            color: TEXT_DARK,
-          })
-        )
+        Pressable,
+        {
+          onPress: () => setScannerState({ visible: true, mode: "borrow" }),
+          style: styles.headerScanQuickBtn,
+        },
+        h(Ionicons, { name: "barcode-outline", size: 18, color: TEAL }),
+        h(Text, { style: styles.headerScanQuickText }, "Quét mã")
       )
     ),
 
@@ -652,63 +495,41 @@ export default function LibraryScreen() {
       h(
         Pressable,
         {
-          style: [
-            styles.topTabItem,
-            mainTab === "search" && styles.topTabItemActive,
-          ],
+          style: [styles.topTabItem, mainTab === "search" && styles.topTabItemActive],
           onPress: () => setMainTab("search"),
         },
         h(
           Text,
-          {
-            style: [
-              styles.topTabText,
-              mainTab === "search" && styles.topTabTextActive,
-            ],
-          },
+          { style: [styles.topTabText, mainTab === "search" && styles.topTabTextActive] },
           "Tra cứu"
         )
       ),
       h(
         Pressable,
         {
-          style: [
-            styles.topTabItem,
-            mainTab === "my_books" && styles.topTabItemActive,
-          ],
+          style: [styles.topTabItem, mainTab === "my_books" && styles.topTabItemActive],
           onPress: () => setMainTab("my_books"),
         },
         h(
           Text,
-          {
-            style: [
-              styles.topTabText,
-              mainTab === "my_books" && styles.topTabTextActive,
-            ],
-          },
+          { style: [styles.topTabText, mainTab === "my_books" && styles.topTabTextActive] },
           "Sách của tôi"
         )
       )
     ),
 
+    // ---------------- TAB 1: TRA CỨU ----------------
     mainTab === "search" &&
       h(
         ScrollView,
-        {
-          contentContainerStyle: styles.bodyScroll,
-          keyboardShouldPersistTaps: "handled",
-        },
+        { contentContainerStyle: styles.bodyScroll, keyboardShouldPersistTaps: "handled" },
         h(
           View,
           { style: styles.searchBarRow },
           h(
             View,
             { style: styles.searchBox },
-            h(Ionicons, {
-              name: "search-outline",
-              size: 18,
-              color: TEXT_MUTED,
-            }),
+            h(Ionicons, { name: "search-outline", size: 18, color: TEXT_MUTED }),
             h(TextInput, {
               style: styles.searchInput,
               value: searchQuery,
@@ -716,34 +537,29 @@ export default function LibraryScreen() {
               placeholder: "Tìm tên sách, tác giả, ISBN...",
               placeholderTextColor: TEXT_MUTED,
             }),
+            searchQuery
+              ? h(
+                  Pressable,
+                  { onPress: () => setSearchQuery(""), style: styles.iconHit },
+                  h(Ionicons, { name: "close-circle", size: 18, color: TEXT_MUTED })
+                )
+              : null,
             h(
               Pressable,
               {
-                onPress: () =>
-                  setScannerState({
-                    visible: true,
-                    mode: "borrow",
-                  }),
+                onPress: () => setScannerState({ visible: true, mode: "borrow" }),
                 style: styles.iconHit,
               },
-              h(Ionicons, {
-                name: "barcode-outline",
-                size: 20,
-                color: TEXT_DARK,
-              })
+              h(Ionicons, { name: "barcode-outline", size: 20, color: TEXT_DARK })
             )
           ),
           h(
             Pressable,
             {
-              style: styles.filterBtnSquare,
+              style: [styles.filterBtnSquare, onlyAvailable && { borderColor: TEAL, backgroundColor: TEAL_LIGHT }],
               onPress: () => setOnlyAvailable(!onlyAvailable),
             },
-            h(Ionicons, {
-              name: "funnel-outline",
-              size: 18,
-              color: TEXT_DARK,
-            })
+            h(Ionicons, { name: "funnel-outline", size: 18, color: onlyAvailable ? TEAL : TEXT_DARK })
           )
         ),
 
@@ -757,83 +573,63 @@ export default function LibraryScreen() {
           h(
             Pressable,
             {
-              style: [
-                styles.chipItem,
-                onlyCs1 && styles.chipItemActive,
-              ],
-              onPress: () => setOnlyCs1(!onlyCs1),
+              style: [styles.chipItem, campusFilter === "CS1" && styles.chipItemActive],
+              onPress: () => setCampusFilter(campusFilter === "CS1" ? undefined : "CS1"),
             },
             h(View, {
-              style: [
-                styles.chipDot,
-                {
-                  backgroundColor: onlyCs1
-                    ? TEAL
-                    : TEXT_MUTED,
-                },
-              ],
+              style: [styles.chipDot, { backgroundColor: campusFilter === "CS1" ? TEAL : TEXT_MUTED }],
             }),
             h(
               Text,
-              {
-                style: [
-                  styles.chipLabel,
-                  onlyCs1 && styles.chipLabelActive,
-                ],
-              },
+              { style: [styles.chipLabel, campusFilter === "CS1" && styles.chipLabelActive] },
               "Cơ sở 1"
             )
           ),
           h(
             Pressable,
             {
-              style: [
-                styles.chipItem,
-                onlyAvailable && styles.chipItemActive,
-              ],
-              onPress: () =>
-                setOnlyAvailable(!onlyAvailable),
+              style: [styles.chipItem, campusFilter === "CS2" && styles.chipItemActive],
+              onPress: () => setCampusFilter(campusFilter === "CS2" ? undefined : "CS2"),
             },
             h(
               Text,
-              {
-                style: [
-                  styles.chipLabel,
-                  onlyAvailable && styles.chipLabelActive,
-                ],
-              },
+              { style: [styles.chipLabel, campusFilter === "CS2" && styles.chipLabelActive] },
+              "Cơ sở 2"
+            )
+          ),
+          h(
+            Pressable,
+            {
+              style: [styles.chipItem, onlyAvailable && styles.chipItemActive],
+              onPress: () => setOnlyAvailable(!onlyAvailable),
+            },
+            h(
+              Text,
+              { style: [styles.chipLabel, onlyAvailable && styles.chipLabelActive] },
               "Còn sách"
             )
           ),
           h(
             Pressable,
             {
-              style: [
-                styles.chipItem,
-                onlyPrinted && styles.chipItemActive,
-              ],
-              onPress: () => setOnlyPrinted(!onlyPrinted),
+              style: [styles.chipItem, bookTypeFilter === "Sách in" && styles.chipItemActive],
+              onPress: () => setBookTypeFilter(bookTypeFilter === "Sách in" ? undefined : "Sách in"),
             },
             h(
               Text,
-              {
-                style: [
-                  styles.chipLabel,
-                  onlyPrinted && styles.chipLabelActive,
-                ],
-              },
+              { style: [styles.chipLabel, bookTypeFilter === "Sách in" && styles.chipLabelActive] },
               "Sách in"
             )
           ),
           h(
             Pressable,
             {
-              style: styles.chipItem,
-              onPress: () => setSearchQuery("Luận văn"),
+              style: [styles.chipItem, bookTypeFilter === "Luận văn" && styles.chipItemActive],
+              onPress: () => setBookTypeFilter(bookTypeFilter === "Luận văn" ? undefined : "Luận văn"),
             },
             h(
               Text,
-              { style: styles.chipLabel },
+              { style: [styles.chipLabel, bookTypeFilter === "Luận văn" && styles.chipLabelActive] },
               "Luận văn"
             )
           )
@@ -842,187 +638,161 @@ export default function LibraryScreen() {
         h(
           View,
           { style: styles.sortRow },
-          h(
-            Text,
-            { style: styles.countLabel },
-            `${titlesList.length} kết quả`
-          ),
+          h(Text, { style: styles.countLabel }, `${titlesList.length} kết quả`),
           h(
             View,
             { style: styles.sortPicker },
-            h(
-              Text,
-              { style: styles.sortText },
-              "Liên quan"
-            ),
-            h(Ionicons, {
-              name: "chevron-down",
-              size: 14,
-              color: TEXT_MUTED,
-            })
+            h(Text, { style: styles.sortText }, "Liên quan"),
+            h(Ionicons, { name: "chevron-down", size: 14, color: TEXT_MUTED })
           )
         ),
 
         titlesQuery.isLoading
           ? h(LoadingView)
           : titlesQuery.isError
-          ? h(ErrorView, {
-              message: "Lỗi tải danh sách",
-              onRetry: () => titlesQuery.refetch(),
-            })
-          : titlesList.length === 0
-          ? h(EmptyView, {
-              title: "Không tìm thấy sách phù hợp",
-            })
-          : h(
-              React.Fragment,
-              null,
-              ...titlesList.map((book) => {
-                const cs1 = book.stocks.find(
-                  (stock) => stock.campusCode === "CS1"
-                );
-
-                const cs2 = book.stocks.find(
-                  (stock) => stock.campusCode === "CS2"
-                );
-
-                return h(
-                  Pressable,
-                  {
-                    key: book.id,
-                    style: styles.bookRowCard,
-                    onPress: () => openBookDetail(book),
-                  },
-                  renderBookCover(
-                    book.coverAuthorTop,
-                    book.coverTitle,
-                    book.coverTheme,
-                    "md"
-                  ),
-                  h(
-                    View,
-                    { style: styles.bookRowInfo },
-                    h(
-                      Text,
-                      {
-                        style: styles.bookRowTitle,
-                        numberOfLines: 2,
-                      },
-                      book.title
-                    ),
-                    h(
-                      Text,
-                      { style: styles.bookRowSub },
-                      `${book.author} • ${book.publishYear}`
-                    ),
-                    book.readOnlyOnSite
-                      ? h(
-                          View,
-                          { style: styles.dotStatusRow },
-                          h(View, {
-                            style: [
-                              styles.statusDot,
-                              { backgroundColor: WARNING },
-                            ],
-                          }),
-                          h(
-                            Text,
-                            {
-                              style: [
-                                styles.dotStatusText,
-                                { color: WARNING },
-                              ],
-                            },
-                            "Chỉ đọc tại chỗ"
-                          )
-                        )
-                      : h(
-                          View,
-                          { style: styles.dotStatusRow },
-                          cs1 && cs1.available > 0
-                            ? h(
-                                React.Fragment,
-                                null,
-                                h(View, {
-                                  style: [
-                                    styles.statusDot,
-                                    { backgroundColor: TEAL },
-                                  ],
-                                }),
-                                h(
-                                  Text,
-                                  {
-                                    style: [
-                                      styles.dotStatusText,
-                                      { color: TEAL },
-                                    ],
-                                  },
-                                  `CS1 còn ${cs1.available}`
-                                ),
-                                cs2 && cs2.available > 0
-                                  ? h(
-                                      Text,
-                                      {
-                                        style: styles.dotStatusMuted,
-                                      },
-                                      ` • CS2 còn ${cs2.available}`
-                                    )
-                                  : null
-                              )
-                            : h(
-                                React.Fragment,
-                                null,
-                                h(View, {
-                                  style: [
-                                    styles.statusDot,
-                                    { backgroundColor: DANGER },
-                                  ],
-                                }),
-                                h(
-                                  Text,
-                                  {
-                                    style: [
-                                      styles.dotStatusText,
-                                      { color: DANGER },
-                                    ],
-                                  },
-                                  "CS1 hết sách"
-                                ),
-                                h(
-                                  Text,
-                                  {
-                                    style: styles.dotStatusMuted,
-                                  },
-                                  "  |  "
-                                ),
-                                h(View, {
-                                  style: [
-                                    styles.statusDot,
-                                    { backgroundColor: TEAL },
-                                  ],
-                                }),
-                                h(
-                                  Text,
-                                  {
-                                    style: [
-                                      styles.dotStatusText,
-                                      { color: TEAL },
-                                    ],
-                                  },
-                                  "Đặt trước được"
-                                )
-                              )
-                        )
-                  )
-                );
+            ? h(ErrorView, {
+                message: (titlesQuery.error as Error)?.message ?? "Lỗi tải danh sách",
+                onRetry: () => titlesQuery.refetch(),
               })
-            )
+            : titlesList.length === 0
+              ? h(EmptyView, { title: "Không tìm thấy sách phù hợp", subtitle: "Thử đổi bộ lọc hoặc từ khóa khác." })
+              : h(
+                  React.Fragment,
+                  null,
+                  ...titlesList.map((book) => {
+                    const cs1 = book.stocks.find((s) => s.campusCode === "CS1");
+                    const cs2 = book.stocks.find((s) => s.campusCode === "CS2");
+
+                    return h(
+                      Pressable,
+                      {
+                        key: book.id,
+                        style: styles.bookRowCard,
+                        onPress: () => openBookDetail(book.id),
+                      },
+                      renderBookCover(
+                        book.coverAuthorTop,
+                        book.coverTitle,
+                        book.coverTheme,
+                        "md"
+                      ),
+                      h(
+                        View,
+                        { style: styles.bookRowInfo },
+                        h(Text, { style: styles.bookRowTitle, numberOfLines: 2 }, book.title),
+                        h(
+                          Text,
+                          { style: styles.bookRowSub },
+                          `${book.author}  •  ${book.publishYear}`
+                        ),
+                        book.readOnlyOnSite
+                          ? h(
+                              View,
+                              { style: styles.dotStatusRow },
+                              h(View, { style: [styles.statusDot, { backgroundColor: WARNING }] }),
+                              h(
+                                Text,
+                                { style: [styles.dotStatusText, { color: WARNING }] },
+                                "Chỉ đọc tại chỗ"
+                              )
+                            )
+                          : h(
+                              View,
+                              { style: styles.dotStatusRow },
+                              cs1 && cs1.available > 0
+                                ? h(
+                                    React.Fragment,
+                                    null,
+                                    h(View, {
+                                      style: [styles.statusDot, { backgroundColor: TEAL }],
+                                    }),
+                                    h(
+                                      Text,
+                                      { style: [styles.dotStatusText, { color: TEAL }] },
+                                      `CS1 còn ${cs1.available}`
+                                    ),
+                                    cs2 && cs2.available > 0
+                                      ? h(
+                                          Text,
+                                          { style: styles.dotStatusMuted },
+                                          `  •  CS2 còn ${cs2.available}`
+                                        )
+                                      : null
+                                  )
+                                : cs1 && cs1.total > 0
+                                  ? h(
+                                      React.Fragment,
+                                      null,
+                                      h(View, {
+                                        style: [styles.statusDot, { backgroundColor: DANGER }],
+                                      }),
+                                      h(
+                                        Text,
+                                        { style: [styles.dotStatusText, { color: DANGER }] },
+                                        "CS1 hết sách"
+                                      ),
+                                      h(Text, { style: styles.dotStatusMuted }, "  |  "),
+                                      h(View, {
+                                        style: [styles.statusDot, { backgroundColor: TEAL }],
+                                      }),
+                                      h(
+                                        Text,
+                                        { style: [styles.dotStatusText, { color: TEAL }] },
+                                        "Đặt trước được"
+                                      )
+                                    )
+                                  : cs2 && cs2.available > 0
+                                    ? h(
+                                        React.Fragment,
+                                        null,
+                                        h(View, {
+                                          style: [styles.statusDot, { backgroundColor: TEAL }],
+                                        }),
+                                        h(
+                                          Text,
+                                          { style: [styles.dotStatusText, { color: TEAL }] },
+                                          `CS2 còn ${cs2.available}`
+                                        )
+                                      )
+                                    : null
+                            )
+                      )
+                    );
+                  })
+                )
       ),
 
+    // ---------------- TAB 2: SÁCH CỦA TÔI ----------------
     mainTab === "my_books" &&
       h(
         View,
         { style: styles.flex },
+        // Banner khoản phạt nếu có (điều hướng sang Ví TV4 để thanh toán)
+        fineQuery.data && fineQuery.data.totalUnpaid > 0
+          ? h(
+              View,
+              { style: styles.fineAlertBanner },
+              h(
+                View,
+                { style: styles.inlineMeta },
+                h(Ionicons, { name: "alert-circle", size: 18, color: DANGER }),
+                h(
+                  Text,
+                  { style: styles.fineAlertText },
+                  `Phí phạt chưa thanh toán: ${fineQuery.data.totalUnpaid.toLocaleString("vi-VN")}đ`
+                )
+              ),
+              h(
+                Pressable,
+                {
+                  style: styles.finePayBtn,
+                  onPress: () => router.push("/(tabs)/wallet"),
+                },
+                h(Text, { style: styles.finePayBtnText }, "Thanh toán")
+              )
+            )
+          : null,
+
         h(
           View,
           { style: styles.subTabBar },
@@ -1040,26 +810,19 @@ export default function LibraryScreen() {
               Pressable,
               {
                 key: tab.key,
-                style: [
-                  styles.subTabBtn,
-                  active && styles.subTabBtnActive,
-                ],
+                style: [styles.subTabBtn, active && styles.subTabBtnActive],
                 onPress: () => setSubTab(tab.key),
               },
               h(
                 Text,
-                {
-                  style: [
-                    styles.subTabText,
-                    active && styles.subTabTextActive,
-                  ],
-                },
+                { style: [styles.subTabText, active && styles.subTabTextActive] },
                 tab.label
               )
             );
           })
         ),
 
+        // SUB-TAB 1: ĐANG MƯỢN
         subTab === "loans" &&
           h(
             ScrollView,
@@ -1068,22 +831,10 @@ export default function LibraryScreen() {
               Pressable,
               {
                 style: styles.tealActionBtn,
-                onPress: () =>
-                  setScannerState({
-                    visible: true,
-                    mode: "borrow",
-                  }),
+                onPress: () => setScannerState({ visible: true, mode: "borrow" }),
               },
-              h(Ionicons, {
-                name: "barcode-outline",
-                size: 20,
-                color: "#FFFFFF",
-              }),
-              h(
-                Text,
-                { style: styles.tealActionBtnText },
-                "Quét mã mượn sách"
-              )
+              h(Ionicons, { name: "barcode-outline", size: 20, color: "#FFFFFF" }),
+              h(Text, { style: styles.tealActionBtnText }, "Quét mã mượn sách")
             ),
             h(
               Text,
@@ -1092,166 +843,126 @@ export default function LibraryScreen() {
             ),
             loansQuery.isLoading
               ? h(LoadingView)
-              : loansList.length === 0
-              ? h(EmptyView, {
-                  title: "Bạn chưa mượn cuốn sách nào",
-                })
-              : h(
-                  React.Fragment,
-                  null,
-                  ...loansList.map((loan) => {
-                    const isOverdue =
-                      loan.status === "OVERDUE" ||
-                      loan.daysLeft < 0;
+              : loansQuery.isError
+                ? h(ErrorView, {
+                    message: (loansQuery.error as Error)?.message ?? "Lỗi tải danh sách mượn",
+                    onRetry: () => loansQuery.refetch(),
+                  })
+                : loansList.length === 0
+                  ? h(EmptyView, { title: "Bạn chưa mượn cuốn sách nào" })
+                  : h(
+                      React.Fragment,
+                      null,
+                      ...loansList.map((loan) => {
+                        const isOverdue = loan.status === "OVERDUE" || loan.daysLeft < 0;
+                        const canRenew = !isOverdue && loan.renewCount < loan.maxRenewals;
 
-                    const canRenew =
-                      !isOverdue &&
-                      loan.renewCount < loan.maxRenewals;
-
-                    return h(
-                      View,
-                      {
-                        key: loan.id,
-                        style: styles.myBookCard,
-                      },
-                      h(
-                        View,
-                        { style: styles.myBookTop },
-                        renderBookCover(
-                          loan.coverAuthorTop,
-                          loan.coverTitle,
-                          loan.coverTheme,
-                          "md"
-                        ),
-                        h(
+                        return h(
                           View,
-                          { style: styles.bookRowInfo },
-                          h(
-                            Text,
-                            { style: styles.bookRowTitle },
-                            loan.bookTitle
-                          ),
+                          { key: loan.id, style: styles.myBookCard },
                           h(
                             View,
-                            { style: styles.inlineMeta },
-                            h(Ionicons, {
-                              name: "locate-outline",
-                              size: 13,
-                              color: TEAL,
-                            }),
+                            { style: styles.myBookTop },
+                            renderBookCover(
+                              loan.coverAuthorTop,
+                              loan.coverTitle,
+                              loan.coverTheme,
+                              "md"
+                            ),
                             h(
-                              Text,
-                              { style: styles.bookRowSub },
-                              loan.campusName
+                              View,
+                              { style: styles.bookRowInfo },
+                              h(Text, { style: styles.bookRowTitle }, loan.bookTitle),
+                              h(
+                                View,
+                                { style: styles.inlineMeta },
+                                h(Ionicons, { name: "locate-outline", size: 13, color: TEAL }),
+                                h(Text, { style: styles.bookRowSub }, loan.campusName)
+                              ),
+                              h(
+                                View,
+                                { style: styles.inlineMeta },
+                                h(Ionicons, {
+                                  name: "calendar-outline",
+                                  size: 13,
+                                  color: TEXT_MUTED,
+                                }),
+                                h(
+                                  Text,
+                                  { style: styles.bookRowSub },
+                                  `Hạn trả: ${loan.dueDate}`
+                                ),
+                                !isOverdue
+                                  ? h(
+                                      Text,
+                                      { style: [styles.daysTagText, { color: TEAL }] },
+                                      `  |  Còn ${loan.daysLeft} ngày`
+                                    )
+                                  : null
+                              ),
+                              isOverdue
+                                ? h(
+                                    Text,
+                                    { style: styles.overdueLine },
+                                    `Quá hạn ${Math.abs(loan.daysLeft)} ngày`
+                                  )
+                                : h(
+                                    Text,
+                                    { style: styles.bookRowSub },
+                                    `Đã gia hạn ${loan.renewCount}/${loan.maxRenewals} lần`
+                                  )
                             )
                           ),
                           h(
                             View,
-                            { style: styles.inlineMeta },
-                            h(Ionicons, {
-                              name: "calendar-outline",
-                              size: 13,
-                              color: TEXT_MUTED,
-                            }),
+                            { style: styles.cardBtnPair },
                             h(
-                              Text,
-                              { style: styles.bookRowSub },
-                              `Hạn trả: ${loan.dueDate}`
-                            ),
-                            !isOverdue
-                              ? h(
-                                  Text,
-                                  {
-                                    style: [
-                                      styles.daysTagText,
-                                      { color: TEAL },
-                                    ],
-                                  },
-                                  ` | Còn ${loan.daysLeft} ngày`
-                                )
-                              : null
-                          ),
-                          isOverdue
-                            ? h(
-                                Text,
-                                { style: styles.overdueLine },
-                                `Quá hạn ${Math.abs(loan.daysLeft)} ngày`
-                              )
-                            : h(
-                                Text,
-                                { style: styles.bookRowSub },
-                                `Đã gia hạn ${loan.renewCount} lần`
-                              )
-                        )
-                      ),
-                      h(
-                        View,
-                        { style: styles.cardBtnPair },
-                        h(
-                          Pressable,
-                          {
-                            style: [
-                              styles.btnOutlineTeal,
-                              !canRenew && styles.btnDisabled,
-                            ],
-                            disabled:
-                              !canRenew || renewMutation.isPending,
-                            onPress: () =>
-                              renewMutation.mutate(loan.id, {
-                                onSuccess: () =>
-                                  Alert.alert(
-                                    "Thành công",
-                                    "Đã gia hạn thêm 15 ngày."
-                                  ),
+                              Pressable,
+                              {
+                                style: [styles.btnOutlineTeal, !canRenew && styles.btnDisabled],
+                                disabled: !canRenew || renewMutation.isPending,
+                                onPress: () =>
+                                  renewMutation.mutate(loan.id, {
+                                    onSuccess: () =>
+                                      Alert.alert("Gia hạn thành công", "Hạn trả mới đã được cập nhật."),
+                                    onError: (err: any) =>
+                                      Alert.alert("Không thể gia hạn", err?.message ?? "Lỗi hệ thống"),
+                                  }),
+                              },
+                              h(Ionicons, {
+                                name: "refresh-outline",
+                                size: 15,
+                                color: canRenew ? TEAL : TEXT_MUTED,
                               }),
-                          },
-                          h(Ionicons, {
-                            name: "refresh-outline",
-                            size: 15,
-                            color: canRenew ? TEAL : TEXT_MUTED,
-                          }),
-                          h(
-                            Text,
-                            {
-                              style: [
-                                styles.btnOutlineTealText,
-                                !canRenew && {
-                                  color: TEXT_MUTED,
+                              h(
+                                Text,
+                                {
+                                  style: [
+                                    styles.btnOutlineTealText,
+                                    !canRenew && { color: TEXT_MUTED },
+                                  ],
                                 },
-                              ],
-                            },
-                            "Gia hạn"
+                                "Gia hạn"
+                              )
+                            ),
+                            h(
+                              Pressable,
+                              {
+                                style: styles.btnSolidTeal,
+                                disabled: returnMutation.isPending,
+                                onPress: () =>
+                                  setScannerState({ visible: true, mode: "return", loan }),
+                              },
+                              h(Ionicons, { name: "barcode-outline", size: 15, color: "#FFFFFF" }),
+                              h(Text, { style: styles.btnSolidTealText }, "Trả sách")
+                            )
                           )
-                        ),
-                        h(
-                          Pressable,
-                          {
-                            style: styles.btnSolidTeal,
-                            disabled: returnMutation.isPending,
-                            onPress: () =>
-                              setScannerState({
-                                visible: true,
-                                mode: "return",
-                                loan,
-                              }),
-                          },
-                          h(Ionicons, {
-                            name: "barcode-outline",
-                            size: 15,
-                            color: "#FFFFFF",
-                          }),
-                          h(
-                            Text,
-                            { style: styles.btnSolidTealText },
-                            "Trả sách"
-                          )
-                        )
-                      )
-                    );
-                  })
-                )
+                        );
+                      })
+                    )
           ),
 
+        // SUB-TAB 2: ĐẶT TRƯỚC
         subTab === "reservations" &&
           h(
             ScrollView,
@@ -1259,11 +970,7 @@ export default function LibraryScreen() {
             h(
               View,
               { style: styles.infoNoticeBar },
-              h(Ionicons, {
-                name: "information-circle-outline",
-                size: 18,
-                color: TEAL,
-              }),
+              h(Ionicons, { name: "information-circle-outline", size: 18, color: TEAL }),
               h(
                 Text,
                 { style: styles.infoNoticeText },
@@ -1277,89 +984,89 @@ export default function LibraryScreen() {
             ),
             reservationsQuery.isLoading
               ? h(LoadingView)
-              : reservationsList.length === 0
-              ? h(EmptyView, {
-                  title: "Chưa có phiếu đặt trước nào",
-                })
-              : h(
-                  React.Fragment,
-                  null,
-                  ...reservationsList.map((res) => {
-                    const isReady = res.status === "READY";
+              : reservationsQuery.isError
+                ? h(ErrorView, {
+                    message: (reservationsQuery.error as Error)?.message ?? "Lỗi tải đặt trước",
+                    onRetry: () => reservationsQuery.refetch(),
+                  })
+                : reservationsList.length === 0
+                  ? h(EmptyView, { title: "Chưa có phiếu đặt trước nào" })
+                  : h(
+                      React.Fragment,
+                      null,
+                      ...reservationsList.map((res) => {
+                        const isReady = res.status === "READY";
+                        const isIls = res.status === "MANAGED_BY_ILS";
 
-                    const matchingBook = MOCK_TITLES.find(
-                      (book) => book.id === res.titleId
-                    );
-
-                    return h(
-                      View,
-                      {
-                        key: res.id,
-                        style: styles.myBookCard,
-                      },
-                      h(
-                        View,
-                        { style: styles.myBookTop },
-                        renderBookCover(
-                          res.coverAuthorTop,
-                          res.coverTitle,
-                          res.coverTheme,
-                          "md"
-                        ),
-                        h(
+                        return h(
                           View,
-                          { style: styles.bookRowInfo },
-                          h(
-                            Text,
-                            { style: styles.bookRowTitle },
-                            res.bookTitle
-                          ),
+                          { key: res.id, style: styles.myBookCard },
                           h(
                             View,
-                            { style: styles.inlineMeta },
-                            h(Ionicons, {
-                              name: "locate-outline",
-                              size: 13,
-                              color: TEAL,
-                            }),
+                            { style: styles.myBookTop },
+                            renderBookCover(
+                              res.coverAuthorTop,
+                              res.coverTitle,
+                              res.coverTheme,
+                              "md"
+                            ),
                             h(
-                              Text,
-                              { style: styles.bookRowSub },
-                              res.campusName
-                            )
-                          ),
-                          h(
-                            View,
-                            { style: styles.dotStatusRow },
-                            h(View, {
-                              style: [
-                                styles.statusDot,
-                                {
-                                  backgroundColor: isReady
-                                    ? SUCCESS
-                                    : WARNING,
-                                },
-                              ],
-                            }),
-                            h(
-                              Text,
-                              {
-                                style: [
-                                  styles.dotStatusText,
+                              View,
+                              { style: styles.bookRowInfo },
+                              h(Text, { style: styles.bookRowTitle }, res.bookTitle),
+                              h(
+                                View,
+                                { style: styles.inlineMeta },
+                                h(Ionicons, { name: "locate-outline", size: 13, color: TEAL }),
+                                h(Text, { style: styles.bookRowSub }, res.campusName)
+                              ),
+                              h(
+                                View,
+                                { style: styles.dotStatusRow },
+                                h(View, {
+                                  style: [
+                                    styles.statusDot,
+                                    { backgroundColor: isReady ? SUCCESS : isIls ? TEAL : WARNING },
+                                  ],
+                                }),
+                                h(
+                                  Text,
                                   {
-                                    color: isReady
-                                      ? SUCCESS
-                                      : WARNING,
+                                    style: [
+                                      styles.dotStatusText,
+                                      { color: isReady ? SUCCESS : isIls ? TEAL : WARNING },
+                                    ],
                                   },
-                                ],
-                              },
-                              isReady
-                                ? "Sẵn sàng nhận"
-                                : "Đang chờ"
-                            )
-                          ),
-                          isReady && res.pickupDeadline
-                            ? h(
+                                  isReady
+                                    ? "Sẵn sàng nhận"
+                                    : isIls
+                                      ? "Quản lý bởi ILS"
+                                      : "Đang chờ"
+                                )
+                              ),
+                              isReady && res.pickupDeadline
+                                ? h(
+                                    View,
+                                    { style: styles.inlineMeta },
+                                    h(Ionicons, {
+                                      name: "calendar-outline",
+                                      size: 13,
+                                      color: TEXT_MUTED,
+                                    }),
+                                    h(
+                                      Text,
+                                      { style: styles.bookRowSub },
+                                      `Nhận trước: ${res.pickupDeadline}`
+                                    )
+                                  )
+                                : res.queuePosition
+                                  ? h(
+                                      Text,
+                                      { style: styles.bookRowSub },
+                                      `Vị trí trong hàng chờ: ${res.queuePosition}`
+                                    )
+                                  : null,
+                              h(
                                 View,
                                 { style: styles.inlineMeta },
                                 h(Ionicons, {
@@ -1370,82 +1077,41 @@ export default function LibraryScreen() {
                                 h(
                                   Text,
                                   { style: styles.bookRowSub },
-                                  `Nhận trước: ${res.pickupDeadline}`
+                                  `Đặt ngày ${res.createdAt}`
                                 )
-                              )
-                            : res.queuePosition
-                            ? h(
-                                Text,
-                                { style: styles.bookRowSub },
-                                `Vị trí trong hàng chờ: ${res.queuePosition}`
-                              )
-                            : null,
-                          h(
-                            View,
-                            { style: styles.inlineMeta },
-                            h(Ionicons, {
-                              name: "calendar-outline",
-                              size: 13,
-                              color: TEXT_MUTED,
-                            }),
-                            h(
-                              Text,
-                              { style: styles.bookRowSub },
-                              `Đặt ngày ${res.createdAt}`
-                            )
-                          ),
-                          h(
-                            View,
-                            { style: styles.resActionRow },
-                            h(
-                              Pressable,
-                              {
-                                onPress: () => {
-                                  if (matchingBook) {
-                                    openBookDetail(matchingBook);
-                                  }
-                                },
-                              },
+                              ),
                               h(
-                                Text,
-                                { style: styles.linkTealText },
-                                "Xem chi tiết"
-                              )
-                            ),
-                            h(
-                              Pressable,
-                              {
-                                style: styles.btnCancelRed,
-                                disabled:
-                                  cancelResMutation.isPending,
-                                onPress: () =>
-                                  cancelResMutation.mutate(
-                                    res.id,
-                                    {
-                                      onSuccess: () =>
-                                        Alert.alert(
-                                          "Đã hủy",
-                                          "Đã hủy phiếu đặt trước."
-                                        ),
-                                    }
-                                  ),
-                              },
-                              h(
-                                Text,
-                                {
-                                  style: styles.btnCancelRedText,
-                                },
-                                "Hủy đặt trước"
+                                View,
+                                { style: styles.resActionRow },
+                                h(
+                                  Pressable,
+                                  { onPress: () => openBookDetail(res.titleId) },
+                                  h(Text, { style: styles.linkTealText }, "Xem chi tiết")
+                                ),
+                                h(
+                                  Pressable,
+                                  {
+                                    style: styles.btnCancelRed,
+                                    disabled: cancelResMutation.isPending,
+                                    onPress: () =>
+                                      cancelResMutation.mutate(res.id, {
+                                        onSuccess: () =>
+                                          Alert.alert("Đã hủy", "Đã hủy phiếu đặt trước."),
+                                        onError: (err: any) =>
+                                          Alert.alert("Không thể hủy", err?.message ?? "Lỗi hệ thống"),
+                                      }),
+                                  },
+                                  h(Text, { style: styles.btnCancelRedText }, "Hủy đặt trước")
+                                )
                               )
                             )
                           )
-                        )
-                      )
-                    );
-                  })
-                )
+                        );
+                      })
+                    )
           ),
 
+        // SUB-TAB 3: LỊCH SỬ (Từ GET /me/loans?status=all)
         subTab === "history" &&
           h(
             ScrollView,
@@ -1453,122 +1119,76 @@ export default function LibraryScreen() {
             h(
               View,
               { style: styles.subHeaderRow },
-              h(
-                Text,
-                { style: styles.sectionHeading },
-                "Lịch sử mượn sách"
-              ),
+              h(Text, { style: styles.sectionHeading }, "Lịch sử mượn sách"),
               h(
                 View,
                 { style: styles.filterPillSmall },
-                h(Ionicons, {
-                  name: "calendar-outline",
-                  size: 13,
-                  color: TEXT_DARK,
-                }),
-                h(
-                  Text,
-                  { style: styles.filterPillSmallText },
-                  "Tất cả thời gian"
-                ),
-                h(Ionicons, {
-                  name: "chevron-down",
-                  size: 13,
-                  color: TEXT_MUTED,
-                })
+                h(Ionicons, { name: "calendar-outline", size: 13, color: TEXT_DARK }),
+                h(Text, { style: styles.filterPillSmallText }, "Tất cả thời gian"),
+                h(Ionicons, { name: "chevron-down", size: 13, color: TEXT_MUTED })
               )
             ),
-            ...MOCK_HISTORY.map((item) => {
-              const matchingBook = MOCK_TITLES.find(
-                (book) => book.id === item.titleId
-              );
-
-              return h(
-                Pressable,
-                {
-                  key: item.id,
-                  style: styles.historyCard,
-                  onPress: () => {
-                    if (matchingBook) {
-                      openBookDetail(matchingBook);
-                    }
-                  },
-                },
-                renderBookCover(
-                  item.coverAuthorTop,
-                  item.coverTitle,
-                  item.coverTheme,
-                  "md"
-                ),
-                h(
-                  View,
-                  { style: styles.bookRowInfo },
-                  h(
-                    Text,
-                    { style: styles.bookRowTitle },
-                    item.bookTitle
-                  ),
-                  h(
-                    View,
-                    { style: styles.inlineMeta },
-                    h(Ionicons, {
-                      name: "locate-outline",
-                      size: 13,
-                      color: TEAL,
-                    }),
-                    h(
-                      Text,
-                      { style: styles.bookRowSub },
-                      item.campusName
+            historyQuery.isLoading
+              ? h(LoadingView)
+              : historyQuery.isError
+                ? h(ErrorView, {
+                    message: (historyQuery.error as Error)?.message ?? "Lỗi tải lịch sử",
+                    onRetry: () => historyQuery.refetch(),
+                  })
+                : historyList.length === 0
+                  ? h(EmptyView, { title: "Chưa có lịch sử trả sách" })
+                  : h(
+                      React.Fragment,
+                      null,
+                      ...historyList.map((item) =>
+                        h(
+                          Pressable,
+                          {
+                            key: item.id,
+                            style: styles.historyCard,
+                            onPress: () => openBookDetail(item.titleId),
+                          },
+                          renderBookCover(
+                            item.coverAuthorTop,
+                            item.coverTitle,
+                            item.coverTheme,
+                            "md"
+                          ),
+                          h(
+                            View,
+                            { style: styles.bookRowInfo },
+                            h(Text, { style: styles.bookRowTitle }, item.bookTitle),
+                            h(
+                              View,
+                              { style: styles.inlineMeta },
+                              h(Ionicons, { name: "locate-outline", size: 13, color: TEAL }),
+                              h(Text, { style: styles.bookRowSub }, item.campusName)
+                            ),
+                            h(
+                              View,
+                              { style: styles.inlineMeta },
+                              h(Ionicons, { name: "calendar-outline", size: 13, color: TEXT_MUTED }),
+                              h(Text, { style: styles.bookRowSub }, `Mượn: ${item.borrowedAt}`)
+                            ),
+                            h(
+                              View,
+                              { style: styles.inlineMeta },
+                              h(Ionicons, { name: "calendar-outline", size: 13, color: TEXT_MUTED }),
+                              h(Text, { style: styles.bookRowSub }, `Trả: ${item.returnedAt ?? item.dueDate}`)
+                            ),
+                            h(
+                              View,
+                              { style: styles.returnedBadge },
+                              h(Text, { style: styles.returnedBadgeText }, "✓  Đã trả")
+                            )
+                          ),
+                          h(Ionicons, { name: "chevron-forward", size: 18, color: TEXT_MUTED })
+                        )
+                      )
                     )
-                  ),
-                  h(
-                    View,
-                    { style: styles.inlineMeta },
-                    h(Ionicons, {
-                      name: "calendar-outline",
-                      size: 13,
-                      color: TEXT_MUTED,
-                    }),
-                    h(
-                      Text,
-                      { style: styles.bookRowSub },
-                      `Mượn: ${item.borrowedAt}`
-                    )
-                  ),
-                  h(
-                    View,
-                    { style: styles.inlineMeta },
-                    h(Ionicons, {
-                      name: "calendar-outline",
-                      size: 13,
-                      color: TEXT_MUTED,
-                    }),
-                    h(
-                      Text,
-                      { style: styles.bookRowSub },
-                      `Trả: ${item.returnedAt}`
-                    )
-                  ),
-                  h(
-                    View,
-                    { style: styles.returnedBadge },
-                    h(
-                      Text,
-                      { style: styles.returnedBadgeText },
-                      "✓  Đã trả"
-                    )
-                  )
-                ),
-                h(Ionicons, {
-                  name: "chevron-forward",
-                  size: 18,
-                  color: TEXT_MUTED,
-                })
-              );
-            })
           ),
 
+        // SUB-TAB 4: YÊU THÍCH (Lưu theo từng tài khoản)
         subTab === "favorites" &&
           h(
             ScrollView,
@@ -1579,11 +1199,7 @@ export default function LibraryScreen() {
               h(
                 View,
                 null,
-                h(
-                  Text,
-                  { style: styles.sectionHeading },
-                  "Sách yêu thích"
-                ),
+                h(Text, { style: styles.sectionHeading }, "Sách yêu thích"),
                 h(
                   Text,
                   { style: styles.bookRowSub },
@@ -1593,109 +1209,77 @@ export default function LibraryScreen() {
               h(
                 View,
                 { style: styles.sortPicker },
-                h(
-                  Text,
-                  { style: styles.sortText },
-                  "Mới lưu nhất"
-                ),
-                h(Ionicons, {
-                  name: "chevron-down",
-                  size: 14,
-                  color: TEXT_MUTED,
-                })
+                h(Text, { style: styles.sortText }, "Mới lưu nhất"),
+                h(Ionicons, { name: "chevron-down", size: 14, color: TEXT_MUTED })
               )
             ),
-            favoriteBooks.length === 0
-              ? h(EmptyView, {
-                  title: "Chưa có sách yêu thích nào",
-                })
-              : h(
-                  View,
-                  { style: styles.favGrid },
-                  ...favoriteBooks.map((book) => {
-                    const cs1 = book.stocks.find(
-                      (stock) => stock.campusCode === "CS1"
-                    );
+            favoritesQuery.isLoading
+              ? h(LoadingView)
+              : favoriteBooks.length === 0
+                ? h(EmptyView, { title: "Chưa có sách yêu thích nào" })
+                : h(
+                    View,
+                    { style: styles.favGrid },
+                    ...favoriteBooks.map((book) => {
+                      const cs1 = book.stocks.find((s) => s.campusCode === "CS1");
+                      const cs2 = book.stocks.find((s) => s.campusCode === "CS2");
+                      const isOut = cs1 && cs1.total > 0 && cs1.available === 0;
+                      const stockLabel = isOut
+                        ? "CS1 hết sách"
+                        : cs1 && cs1.available > 0
+                          ? `CS1 còn ${cs1.available}`
+                          : cs2 && cs2.available > 0
+                            ? `CS2 còn ${cs2.available}`
+                            : "Xem tồn kho";
 
-                    const cs2 = book.stocks.find(
-                      (stock) => stock.campusCode === "CS2"
-                    );
-
-                    const isOut =
-                      cs1 &&
-                      cs1.total > 0 &&
-                      cs1.available === 0;
-
-                    const stockLabel = isOut
-                      ? "CS1 hết sách"
-                      : cs1 && cs1.available > 0
-                      ? `CS1 còn ${cs1.available}`
-                      : cs2 && cs2.available > 0
-                      ? `CS2 còn ${cs2.available}`
-                      : "Còn sách";
-
-                    return h(
-                      Pressable,
-                      {
-                        key: book.id,
-                        style: styles.favCard,
-                        onPress: () => openBookDetail(book),
-                      },
-                      h(
-                        View,
-                        { style: styles.favCoverWrap },
-                        renderBookCover(
-                          book.coverAuthorTop,
-                          book.coverTitle,
-                          book.coverTheme,
-                          "lg"
-                        ),
-                        h(
-                          Pressable,
-                          {
-                            style: styles.favHeartCircle,
-                            onPress: () =>
-                              toggleFavorite(book.id),
-                          },
-                          h(Ionicons, {
-                            name: "heart",
-                            size: 15,
-                            color: DANGER,
-                          })
-                        )
-                      ),
-                      h(
-                        Text,
+                      return h(
+                        Pressable,
                         {
-                          style: styles.favTitle,
-                          numberOfLines: 2,
+                          key: book.id,
+                          style: styles.favCard,
+                          onPress: () => openBookDetail(book.id),
                         },
-                        book.title
-                      ),
-                      h(
-                        View,
-                        { style: styles.inlineMeta },
-                        h(Ionicons, {
-                          name: "locate-outline",
-                          size: 13,
-                          color: isOut ? DANGER : TEAL,
-                        }),
                         h(
-                          Text,
-                          {
-                            style: [
-                              styles.dotStatusText,
-                              {
-                                color: isOut ? DANGER : TEAL,
-                              },
-                            ],
-                          },
-                          stockLabel
+                          View,
+                          { style: styles.favCoverWrap },
+                          renderBookCover(
+                            book.coverAuthorTop,
+                            book.coverTitle,
+                            book.coverTheme,
+                            "lg"
+                          ),
+                          h(
+                            Pressable,
+                            {
+                              style: styles.favHeartCircle,
+                              onPress: () => toggleFavMutation.mutate(book.id),
+                            },
+                            h(Ionicons, { name: "heart", size: 15, color: DANGER })
+                          )
+                        ),
+                        h(Text, { style: styles.favTitle, numberOfLines: 2 }, book.title),
+                        h(
+                          View,
+                          { style: styles.inlineMeta },
+                          h(Ionicons, {
+                            name: "locate-outline",
+                            size: 13,
+                            color: isOut ? DANGER : TEAL,
+                          }),
+                          h(
+                            Text,
+                            {
+                              style: [
+                                styles.dotStatusText,
+                                { color: isOut ? DANGER : TEAL },
+                              ],
+                            },
+                            stockLabel
+                          )
                         )
-                      )
-                    );
-                  })
-                )
+                      );
+                    })
+                  )
           )
       ),
 
@@ -1703,29 +1287,17 @@ export default function LibraryScreen() {
       visible: scannerState.visible,
       mode: scannerState.mode,
       expectedBarcode: scannerState.loan?.barcode,
-      isSubmitting:
-        borrowMutation.isPending || returnMutation.isPending,
-      onClose: () =>
-        setScannerState({
-          visible: false,
-          mode: "borrow",
-        }),
+      isSubmitting: borrowMutation.isPending || returnMutation.isPending,
+      onClose: () => setScannerState({ visible: false, mode: "borrow" }),
       onConfirmCode: handleConfirmBarcode,
     })
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BG_PAGE,
-  },
-  flex: {
-    flex: 1,
-  },
-  iconHit: {
-    padding: 4,
-  },
+  container: { flex: 1, backgroundColor: BG_PAGE },
+  flex: { flex: 1 },
+  iconHit: { padding: 4 },
   appHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1734,21 +1306,18 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 2,
     backgroundColor: "#FFFFFF",
   },
-  brandRow: {
+  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  brandTitle: { fontSize: 22, fontWeight: "800", color: TEXT_DARK },
+  headerScanQuickBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
+    gap: 5,
+    backgroundColor: TEAL_LIGHT,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.md,
   },
-  brandTitle: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: TEXT_DARK,
-  },
-  headerIcons: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
+  headerScanQuickText: { fontSize: fontSize.xs, fontWeight: "700", color: TEAL },
   topTabs: {
     flexDirection: "row",
     backgroundColor: "#FFFFFF",
@@ -1762,28 +1331,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2.5,
     borderBottomColor: "transparent",
   },
-  topTabItemActive: {
-    borderBottomColor: TEAL,
-  },
-  topTabText: {
-    fontSize: fontSize.md,
-    fontWeight: "600",
-    color: TEXT_MUTED,
-  },
-  topTabTextActive: {
-    color: TEAL,
-    fontWeight: "700",
-  },
-  bodyScroll: {
-    padding: spacing.md,
-    gap: spacing.md,
-    paddingBottom: 40,
-  },
-  searchBarRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    alignItems: "center",
-  },
+  topTabItemActive: { borderBottomColor: TEAL },
+  topTabText: { fontSize: fontSize.md, fontWeight: "600", color: TEXT_MUTED },
+  topTabTextActive: { color: TEAL, fontWeight: "700" },
+
+  bodyScroll: { padding: spacing.md, gap: spacing.md, paddingBottom: 40 },
+  searchBarRow: { flexDirection: "row", gap: spacing.sm, alignItems: "center" },
   searchBox: {
     flex: 1,
     flexDirection: "row",
@@ -1796,11 +1349,7 @@ const styles = StyleSheet.create({
     height: 44,
     gap: spacing.sm,
   },
-  searchInput: {
-    flex: 1,
-    fontSize: fontSize.sm,
-    color: TEXT_DARK,
-  },
+  searchInput: { flex: 1, fontSize: fontSize.sm, color: TEXT_DARK },
   filterBtnSquare: {
     width: 44,
     height: 44,
@@ -1811,9 +1360,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  chipList: {
-    gap: spacing.sm,
-  },
+  chipList: { gap: spacing.sm },
   chipItem: {
     flexDirection: "row",
     alignItems: "center",
@@ -1825,51 +1372,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: BORDER_COLOR,
   },
-  chipItemActive: {
-    backgroundColor: TEAL_LIGHT,
-    borderColor: TEAL,
-  },
-  chipDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  chipLabel: {
-    fontSize: fontSize.xs,
-    fontWeight: "600",
-    color: TEXT_DARK,
-  },
-  chipLabelActive: {
-    color: TEAL,
-    fontWeight: "700",
-  },
-  sortRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  countLabel: {
-    fontSize: fontSize.sm,
-    fontWeight: "600",
-    color: TEXT_MUTED,
-  },
-  sortPicker: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  sortText: {
-    fontSize: fontSize.sm,
-    fontWeight: "600",
-    color: TEXT_DARK,
-  },
-  coverSm: {
-    width: 56,
-    height: 76,
-    borderRadius: radius.sm,
-    padding: 6,
-    overflow: "hidden",
-  },
+  chipItemActive: { backgroundColor: TEAL_LIGHT, borderColor: TEAL },
+  chipDot: { width: 6, height: 6, borderRadius: 3 },
+  chipLabel: { fontSize: fontSize.xs, fontWeight: "600", color: TEXT_DARK },
+  chipLabelActive: { color: TEAL, fontWeight: "700" },
+  sortRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  countLabel: { fontSize: fontSize.sm, fontWeight: "600", color: TEXT_MUTED },
+  sortPicker: { flexDirection: "row", alignItems: "center", gap: 4 },
+  sortText: { fontSize: fontSize.sm, fontWeight: "600", color: TEXT_DARK },
+
+  coverSm: { width: 56, height: 76, borderRadius: radius.sm, padding: 6, overflow: "hidden" },
   coverMd: {
     width: 72,
     height: 98,
@@ -1888,21 +1400,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     overflow: "hidden",
   },
-  coverAuthor: {
-    fontSize: 7,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-  },
-  coverTitle: {
-    fontSize: 11,
-    fontWeight: "800",
-    lineHeight: 14,
-  },
-  coverTitleLg: {
-    fontSize: 15,
-    fontWeight: "800",
-    lineHeight: 20,
-  },
+  coverAuthor: { fontSize: 7, fontWeight: "700", letterSpacing: 0.4 },
+  coverTitle: { fontSize: 11, fontWeight: "800", lineHeight: 14 },
+  coverTitleLg: { fontSize: 15, fontWeight: "800", lineHeight: 20 },
   coverDecorCircle: {
     position: "absolute",
     right: -12,
@@ -1911,6 +1411,7 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: 23,
   },
+
   bookRowCard: {
     flexDirection: "row",
     backgroundColor: "#FFFFFF",
@@ -1921,38 +1422,33 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     alignItems: "center",
   },
-  bookRowInfo: {
-    flex: 1,
-    gap: 4,
-  },
-  bookRowTitle: {
-    fontSize: fontSize.md,
-    fontWeight: "700",
-    color: TEXT_DARK,
-  },
-  bookRowSub: {
-    fontSize: fontSize.xs,
-    color: TEXT_MUTED,
-  },
-  dotStatusRow: {
+  bookRowInfo: { flex: 1, gap: 4 },
+  bookRowTitle: { fontSize: fontSize.md, fontWeight: "700", color: TEXT_DARK },
+  bookRowSub: { fontSize: fontSize.xs, color: TEXT_MUTED },
+  dotStatusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  dotStatusText: { fontSize: fontSize.xs, fontWeight: "700" },
+  dotStatusMuted: { fontSize: fontSize.xs, color: TEXT_MUTED },
+
+  fineAlertBanner: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    gap: 6,
-    marginTop: 4,
+    backgroundColor: "#FEF2F2",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: "#FECACA",
   },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+  fineAlertText: { fontSize: fontSize.xs, fontWeight: "700", color: DANGER },
+  finePayBtn: {
+    backgroundColor: DANGER,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.sm,
   },
-  dotStatusText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-  },
-  dotStatusMuted: {
-    fontSize: fontSize.xs,
-    color: TEXT_MUTED,
-  },
+  finePayBtnText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
+
   subTabBar: {
     flexDirection: "row",
     paddingHorizontal: spacing.md,
@@ -1969,18 +1465,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#F1F5F3",
   },
-  subTabBtnActive: {
-    backgroundColor: TEAL_MINT,
-  },
-  subTabText: {
-    fontSize: fontSize.xs,
-    fontWeight: "600",
-    color: TEXT_MUTED,
-  },
-  subTabTextActive: {
-    color: TEAL_DARK,
-    fontWeight: "700",
-  },
+  subTabBtnActive: { backgroundColor: TEAL_MINT },
+  subTabText: { fontSize: fontSize.xs, fontWeight: "600", color: TEXT_MUTED },
+  subTabTextActive: { color: TEAL_DARK, fontWeight: "700" },
+
   tealActionBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -1990,16 +1478,9 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: radius.md,
   },
-  tealActionBtnText: {
-    color: "#FFFFFF",
-    fontSize: fontSize.md,
-    fontWeight: "700",
-  },
-  sectionHeading: {
-    fontSize: fontSize.lg,
-    fontWeight: "800",
-    color: TEXT_DARK,
-  },
+  tealActionBtnText: { color: "#FFFFFF", fontSize: fontSize.md, fontWeight: "700" },
+  sectionHeading: { fontSize: fontSize.lg, fontWeight: "800", color: TEXT_DARK },
+
   myBookCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: radius.lg,
@@ -2008,28 +1489,11 @@ const styles = StyleSheet.create({
     borderColor: BORDER_COLOR,
     gap: spacing.md,
   },
-  myBookTop: {
-    flexDirection: "row",
-    gap: spacing.md,
-  },
-  inlineMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  daysTagText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-  },
-  overdueLine: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: DANGER,
-  },
-  cardBtnPair: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
+  myBookTop: { flexDirection: "row", gap: spacing.md },
+  inlineMeta: { flexDirection: "row", alignItems: "center", gap: 5 },
+  daysTagText: { fontSize: fontSize.xs, fontWeight: "700" },
+  overdueLine: { fontSize: fontSize.xs, fontWeight: "700", color: DANGER },
+  cardBtnPair: { flexDirection: "row", gap: spacing.sm },
   btnOutlineTeal: {
     flex: 1,
     flexDirection: "row",
@@ -2042,11 +1506,7 @@ const styles = StyleSheet.create({
     borderColor: TEAL,
     backgroundColor: "#FFFFFF",
   },
-  btnOutlineTealText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: TEAL,
-  },
+  btnOutlineTealText: { fontSize: fontSize.xs, fontWeight: "700", color: TEAL },
   btnSolidTeal: {
     flex: 1,
     flexDirection: "row",
@@ -2057,15 +1517,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: TEAL,
   },
-  btnSolidTealText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  btnDisabled: {
-    borderColor: "#CBD5E1",
-    opacity: 0.6,
-  },
+  btnSolidTealText: { fontSize: fontSize.xs, fontWeight: "700", color: "#FFFFFF" },
+  btnDisabled: { borderColor: "#CBD5E1", opacity: 0.6 },
+
   infoNoticeBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -2074,23 +1528,14 @@ const styles = StyleSheet.create({
     padding: spacing.sm + 4,
     borderRadius: radius.md,
   },
-  infoNoticeText: {
-    fontSize: fontSize.xs,
-    color: TEAL_DARK,
-    fontWeight: "600",
-    flex: 1,
-  },
+  infoNoticeText: { fontSize: fontSize.xs, color: TEAL_DARK, fontWeight: "600", flex: 1 },
   resActionRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginTop: 6,
   },
-  linkTealText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: TEAL,
-  },
+  linkTealText: { fontSize: fontSize.xs, fontWeight: "700", color: TEAL },
   btnCancelRed: {
     paddingHorizontal: 12,
     paddingVertical: 5,
@@ -2099,16 +1544,9 @@ const styles = StyleSheet.create({
     borderColor: "#FCA5A5",
     backgroundColor: "#FEF2F2",
   },
-  btnCancelRedText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: DANGER,
-  },
-  subHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
+  btnCancelRedText: { fontSize: fontSize.xs, fontWeight: "700", color: DANGER },
+
+  subHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   filterPillSmall: {
     flexDirection: "row",
     alignItems: "center",
@@ -2120,11 +1558,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  filterPillSmallText: {
-    fontSize: fontSize.xs,
-    fontWeight: "600",
-    color: TEXT_DARK,
-  },
+  filterPillSmallText: { fontSize: fontSize.xs, fontWeight: "600", color: TEXT_DARK },
   historyCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -2143,24 +1577,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     marginTop: 2,
   },
-  returnedBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: SUCCESS,
-  },
-  favGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    gap: spacing.md,
-  },
-  favCard: {
-    width: "47.5%",
-    gap: 6,
-  },
-  favCoverWrap: {
-    position: "relative",
-  },
+  returnedBadgeText: { fontSize: 11, fontWeight: "700", color: SUCCESS },
+
+  favGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: spacing.md },
+  favCard: { width: "47.5%", gap: 6 },
+  favCoverWrap: { position: "relative" },
   favHeartCircle: {
     position: "absolute",
     top: 8,
@@ -2172,11 +1593,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  favTitle: {
-    fontSize: fontSize.sm,
-    fontWeight: "700",
-    color: TEXT_DARK,
-  },
+  favTitle: { fontSize: fontSize.sm, fontWeight: "700", color: TEXT_DARK },
+
   detailNav: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -2185,20 +1603,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 2,
     backgroundColor: "#FFFFFF",
   },
-  detailNavLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  detailNavTitle: {
-    fontSize: fontSize.lg,
-    fontWeight: "700",
-    color: TEXT_DARK,
-  },
-  detailScroll: {
-    paddingBottom: 100,
-    gap: spacing.md,
-  },
+  detailNavLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  detailNavTitle: { fontSize: fontSize.lg, fontWeight: "700", color: TEXT_DARK },
+  detailScroll: { paddingBottom: 100, gap: spacing.md },
   detailHeroBanner: {
     flexDirection: "row",
     backgroundColor: "#E4EFEA",
@@ -2206,25 +1613,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     alignItems: "center",
   },
-  detailHeroInfo: {
-    flex: 1,
-    gap: 6,
-  },
-  detailMainTitle: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: TEXT_DARK,
-  },
-  detailAuthorText: {
-    fontSize: fontSize.sm,
-    color: TEXT_MUTED,
-  },
-  detailTagLine: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: TEAL_DARK,
-    marginTop: 4,
-  },
+  detailHeroInfo: { flex: 1, gap: 6 },
+  detailMainTitle: { fontSize: 22, fontWeight: "800", color: TEXT_DARK },
+  detailAuthorText: { fontSize: fontSize.sm, color: TEXT_MUTED },
+  detailTagLine: { fontSize: fontSize.xs, fontWeight: "700", color: TEAL_DARK, marginTop: 4 },
   detailSection: {
     backgroundColor: "#FFFFFF",
     marginHorizontal: spacing.md,
@@ -2240,69 +1632,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: spacing.sm,
   },
-  borderTop: {
-    borderTopWidth: 1,
-    borderTopColor: BORDER_COLOR,
-  },
-  campusLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  campusNameText: {
-    fontSize: fontSize.sm,
-    fontWeight: "700",
-    color: TEXT_DARK,
-  },
-  shelfPipe: {
-    color: "#CBD5E1",
-  },
-  shelfText: {
-    fontSize: fontSize.sm,
-    color: TEXT_MUTED,
-  },
-  stockNoneText: {
-    fontSize: fontSize.xs,
-    color: TEXT_MUTED,
-    fontWeight: "600",
-  },
+  borderTop: { borderTopWidth: 1, borderTopColor: BORDER_COLOR },
+  campusLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  campusNameText: { fontSize: fontSize.sm, fontWeight: "700", color: TEXT_DARK },
+  shelfPipe: { color: "#CBD5E1" },
+  shelfText: { fontSize: fontSize.sm, color: TEXT_MUTED },
+  stockNoneText: { fontSize: fontSize.xs, color: TEXT_MUTED, fontWeight: "600" },
   stockAvailBadge: {
     backgroundColor: "#DCFCE7",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.sm,
   },
-  stockAvailText: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: SUCCESS,
-  },
-  stockOutRight: {
-    alignItems: "flex-end",
-  },
-  stockOutTitle: {
-    fontSize: fontSize.xs,
-    fontWeight: "700",
-    color: DANGER,
-  },
-  stockOutSub: {
-    fontSize: 11,
-    color: TEXT_MUTED,
-  },
-  infoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 6,
-  },
-  infoLabel: {
-    fontSize: fontSize.sm,
-    color: TEXT_MUTED,
-  },
-  infoValue: {
-    fontSize: fontSize.sm,
-    fontWeight: "600",
-    color: TEXT_DARK,
-  },
+  stockAvailText: { fontSize: fontSize.xs, fontWeight: "700", color: SUCCESS },
+  stockOutRight: { alignItems: "flex-end" },
+  stockOutTitle: { fontSize: fontSize.xs, fontWeight: "700", color: DANGER },
+  stockOutSub: { fontSize: 11, color: TEXT_MUTED },
+  infoRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 },
+  infoLabel: { fontSize: fontSize.sm, color: TEXT_MUTED },
+  infoValue: { fontSize: fontSize.sm, fontWeight: "600", color: TEXT_DARK },
   detailFooter: {
     padding: spacing.md,
     backgroundColor: "#FFFFFF",

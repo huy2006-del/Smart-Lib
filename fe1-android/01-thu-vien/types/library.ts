@@ -13,17 +13,17 @@ export interface BookTitle {
   isbn: string;
   title: string;
   author: string;
-  bookType: "Sách in" | "Luận văn" | "Tài liệu tham khảo";
+  bookType: string;
   subject: string;
   publishYear: number;
   edition?: string;
   language: string;
-  loanDurationDays: number;
+  loanDurationDays?: number;
+  borrowerRoleLabel?: string;
   readOnlyOnSite?: boolean;
   coverAuthorTop: string;
   coverTitle: string;
   coverTheme: "light_teal" | "dark_teal";
-  isFavorite?: boolean;
   stocks: CampusStock[];
 }
 
@@ -35,13 +35,16 @@ export interface LoanItem {
   coverAuthorTop: string;
   coverTitle: string;
   coverTheme: "light_teal" | "dark_teal";
+  campusId?: string;
   campusName: string;
   borrowedAt: string;
+  returnedAt?: string;
   dueDate: string;
   daysLeft: number;
+  renewDays?: number;
   renewCount: number;
   maxRenewals: number;
-  status: "ACTIVE" | "OVERDUE";
+  status: "ACTIVE" | "OVERDUE" | "RETURNED";
 }
 
 export interface ReservationItem {
@@ -51,27 +54,27 @@ export interface ReservationItem {
   coverAuthorTop: string;
   coverTitle: string;
   coverTheme: "light_teal" | "dark_teal";
+  pickupCampusId: string;
   campusName: string;
   createdAt: string;
   queuePosition?: number;
   pickupDeadline?: string;
-  status: "PENDING" | "READY" | "MANAGED_BY_ILS";
+  status: "PENDING" | "READY" | "MANAGED_BY_ILS" | "CANCELLED";
 }
 
-export interface LoanHistoryItem {
+export interface FineItem {
   id: string;
-  titleId: string;
+  loanId?: string;
   bookTitle: string;
-  coverAuthorTop: string;
-  coverTitle: string;
-  coverTheme: "light_teal" | "dark_teal";
-  campusName: string;
-  borrowedAt: string;
-  returnedAt: string;
+  reason: string;
+  amount: number;
+  status: "UNPAID" | "PAID";
+  createdAt: string;
 }
 
 export interface FineSummary {
   totalUnpaid: number;
   isBorrowBlocked: boolean;
   blockReason?: string;
+  items: FineItem[];
 }
